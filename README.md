@@ -43,7 +43,7 @@ Ningún módulo se integra sin superar las **4 Revisiones de Calidad**:
 
 ```text
 BIBLE/
-├── docs/                 # Documentación técnica, arquitectura, decisiones y pruebas
+├── docs/                 # Documentación técnica, arquitectura, módulos y CHANGELOG
 ├── src/
 │   ├── main/             # Proceso principal de Electron (seguridad, ventanas, servicios, IPC)
 │   ├── preload/          # Scripts Preload de contexto aislado (contextBridge seguro)
@@ -53,15 +53,17 @@ BIBLE/
 │   │   └── projection/   # Ventana congregacional (salida a TV/Proyector)
 │   ├── database/         # Repositorios SQLite, migraciones y esquemas
 │   └── assets/           # Tipografías, íconos y fondos base
-├── tests/                # Pruebas unitarias, funcionales, de integración y rendimiento
-└── scripts/              # Herramientas de compilación, empaquetado y mantenimiento
+├── tests/                # Pruebas unitarias (npm test)
+└── scripts/              # Empaquetado Windows/Linux y actualización CLI (bible update)
 ```
 
 ---
 
-## 5. Entorno de Ejecución
+## 5. Plataformas Soportadas y Documentación
 
-- **Desarrollo:** Linux Mint
-- **Destino de Distribución:** Windows 11 (64 bits, instalador ejecutable `.exe`)
-- **Control de Versiones:** Git / GitHub
+- **Linux (Linux Mint / Ubuntu / Debian):** Ejecución nativa con `npm start`, instalación local con `scripts/instalar-en-este-equipo-linux.sh` o empaquetado portable `bible-desktop-linux.tar.gz` via `scripts/package-desktop.sh`.
+- **Windows 10 y Windows 11 (64 bits):** Instalador ejecutable `BIBLE-Instalador-Windows.exe`, paquete portable `BIBLE-Windows-Portable.zip` y comandos globales `bible` / `bible update`.
+- **Pruebas Automatizadas:** Ejecutar `npm test` (123 pruebas unitarias).
+- **Documentación por Módulos:** Consulta [docs/modules/](docs/modules/), [docs/architecture/01-system-overview.md](docs/architecture/01-system-overview.md) y el historial de versiones en [docs/releases/CHANGELOG.md](docs/releases/CHANGELOG.md).
+- **Control de Versiones:** Git / GitHub (`main`).
 

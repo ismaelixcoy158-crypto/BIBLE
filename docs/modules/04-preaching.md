@@ -3,13 +3,19 @@
 ## 1. Objetivo y Problema que Resuelve
 Permitir a pastores y predicadores proyectar sus sermones y presentaciones preparadas (PDF y PowerPoint), avanzando y retrocediendo diapositivas con fluidez, con la capacidad crítica de **alternar a la lectura bíblica en vivo (`Ctrl + T`) y regresar a la presentación exactamente en la misma diapositiva** sin que la congregación note la transición ni vea búsquedas.
 
-## 2. Formatos Soportados y Límites de Compatibilidad
-- **Formato Recomendado — PDF:**
-  - Máxima fidelidad tipográfica, vectorial y gráfica.
-  - Idéntica visualización en cualquier equipo o proyector sin depender de software de terceros.
-- **Formato PowerPoint (.pptx):**
-  - Admite importación de presentaciones de diapositivas estándar.
-  - *Límites Técnicos Honestos:* Las transiciones tridimensionales complejas, animaciones automáticas por tiempo y macros de Microsoft Office no son reproducibles nativamente en navegadores sin Office instalado. BIBLE extrae las diapositivas como imágenes de alta resolución para garantizar estabilidad absoluta y cero cuelgues durante el culto.
+## 2. Formatos Soportados y Canal de Conversión Multiplataforma
+
+- **Imágenes Directas (Fidelidad 100%):**
+  - Soporta importación individual o por lotes ordenada naturalmente: `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.gif`, `.jfif`, `.svg`, `.avif`, `.tif`, `.tiff`, `.ico`.
+  - Mantiene colores, fondos y diseños originales intactos sin alterarlos.
+- **Formato PDF (`.pdf`):**
+  - **En Linux:** Renderizado mediante `pdftoppm` (Poppler) y extracción de texto con `pdftotext`.
+  - **En Windows 10/11:** Si `pdftoppm` no está instalado, utiliza automáticamente la API nativa de Windows Runtime (`Windows.Data.Pdf.PdfDocument`) a `1920px` de ancho sin requerir programas externos.
+- **Formato PowerPoint (`.pptx` / `.ppt`) — Pipeline en 3 Capas (`PresentationConverter`):**
+  1. **Capa 1 — Microsoft PowerPoint COM Automation (Windows):** Si Office está instalado, exporta cada diapositiva de forma invisible en PNG `1920x1080` preservando diseño, tipografías, sombras y gráficos al 100%.
+  2. **Capa 2 — LibreOffice Headless (Windows y Linux):** Si `libreoffice` / `soffice` está presente, convierte a PDF temporal aislado y luego a PNG de alta resolución. Incluye modal auxiliar en la UI con acceso directo de descarga si el operador desea instalar LibreOffice.
+  3. **Capa 3 — Motor Nativo Autónomo BIBLE (`.pptx`, sin dependencias externas):** Extrae el archivo OpenXML internamente con `zlib` (o `.NET ZipFile` en Windows / `unzip` en Linux como respaldo), conserva imágenes/fondos originales incrustados en `media/` o genera diapositivas vectoriales Full HD (`1920x1080` SVG) respetando el color de fondo y contraste de texto, además de leer títulos y notas del orador.
+- **Modo de Renderizado Configurable:** El operador puede alternar entre fidelidad gráfica de diapositiva y modos de visualización según las preferencias del culto (migración `016_preaching_fidelity_and_modes.sql`).
 
 ## 3. Integración Fluida con la Biblia (Bible Switch)
 1. El predicador está en la diapositiva 12.

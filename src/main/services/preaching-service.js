@@ -38,6 +38,18 @@ class PreachingService {
   }
 
   /**
+   * Comprueba el estado de LibreOffice en el equipo
+   */
+  checkLibreOffice() {
+    const loPath = PresentationConverter.findLibreOfficeExecutable();
+    return {
+      installed: Boolean(loPath),
+      path: loPath || null,
+      downloadUrl: 'https://www.libreoffice.org/download/download-libreoffice/'
+    };
+  }
+
+  /**
    * Asegura que los archivos multimedia de la presentación inicial sembrada existan
    */
   ensureSeedMedia() {

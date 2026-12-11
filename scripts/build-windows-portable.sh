@@ -58,6 +58,14 @@ cp -r "$ROOT_DIR/node_modules/file-uri-to-path/"* "$APP_DIR/node_modules/file-ur
 # Copiar icono oficial
 cp "$ROOT_DIR/src/renderer/shared/assets/icon.ico" "$OUT_DIR/BIBLE.ico"
 
+# Copiar scripts CLI de terminal y actualización ("bible" y "bible update")
+cp "$ROOT_DIR/scripts/bible.cmd" "$OUT_DIR/bible.cmd"
+cp "$ROOT_DIR/scripts/bible.cmd" "$OUT_DIR/bible.bat"
+cp "$ROOT_DIR/scripts/bible.ps1" "$OUT_DIR/bible.ps1"
+cp "$ROOT_DIR/scripts/bible-update.cmd" "$OUT_DIR/bible-update.cmd"
+cp "$ROOT_DIR/scripts/bible-update.cmd" "$OUT_DIR/bible-update.bat"
+cp "$ROOT_DIR/scripts/bible-update.ps1" "$OUT_DIR/bible-update.ps1"
+
 echo "5. Creando instalador de acceso directo para Windows con VBScript nativo..."
 cat << 'EOF' > "$OUT_DIR/make-shortcuts.vbs"
 Option Explicit
@@ -84,6 +92,64 @@ oLink.WorkingDirectory = sAppDir
 oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
 oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
 oLink.Save
+
+' Habilitar comandos de terminal globales: "bible" y "bible update" desde cualquier CMD o PowerShell
+Dim sWindowsApps, oFile
+sWindowsApps = oWS.ExpandEnvironmentStrings("%LOCALAPPDATA%\Microsoft\WindowsApps")
+If fso.FolderExists(sWindowsApps) Then
+    ' bible.cmd
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.cmd", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible.cmd"" %*"
+    oFile.Close
+
+    ' bible.bat
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.bat", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible.cmd"" %*"
+    oFile.Close
+
+    ' bible.ps1
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.ps1", True)
+    oFile.WriteLine "& """ & sAppDir & "\bible.ps1"" @args"
+    oFile.Close
+
+    ' bible-update.cmd
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.cmd", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible-update.cmd"" %*"
+    oFile.Close
+
+    ' bible-update.bat
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.bat", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible-update.cmd"" %*"
+    oFile.Close
+
+    ' bible-update.ps1
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.ps1", True)
+    oFile.WriteLine "& """ & sAppDir & "\bible-update.ps1"" @args"
+    oFile.Close
+End If
+
+' Agregar la ruta al PATH del usuario para que "bible" funcione directamente en cualquier consola
+Dim userPath
+userPath = ""
+On Error Resume Next
+userPath = oWS.RegRead("HKCU\Environment\Path")
+On Error GoTo 0
+If InStr(1, userPath, sAppDir, vbTextCompare) = 0 Then
+    If Len(userPath) > 0 Then
+        oWS.RegWrite "HKCU\Environment\Path", userPath & ";" & sAppDir, "REG_EXPAND_SZ"
+    Else
+        oWS.RegWrite "HKCU\Environment\Path", sAppDir, "REG_EXPAND_SZ"
+    End If
+End If
+
+' Optimizar Windows para proyeccion profesional (ocultar barra de tareas en monitores secundarios estilo Holyrics)
+On Error Resume Next
+oWS.RegWrite "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\MMTaskbarEnabled", 0, "REG_DWORD"
+On Error GoTo 0
 EOF
 
 cat << 'EOF' > "$OUT_DIR/Crear-Acceso-Directo.bat"

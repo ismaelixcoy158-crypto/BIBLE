@@ -37,28 +37,32 @@ BIBLE se basa en el modelo de separación de procesos de Electron, aplicando el 
 - **Comportamiento:** El operador puede cambiar de pestañas, buscar versículos, escribir o navegar entre módulos sin que ninguna de estas acciones afecte la pantalla pública hasta pulsar `Enter` o el botón de proyectar.
 
 ### 2.2. Ventana Pública (`PublicWindow`)
-- **Propósito:** Mostrar únicamente el contenido aprobado a la congregación en el monitor secundario/proyector HDMI.
+- **Propósito:** Mostrar únicamente el contenido aprobado a la congregación en el monitor secundario/proyector HDMI (televisores o proyectores de cualquier tamaño, incluyendo pantallas 4K / 100"-150").
 - **Propiedades de ventana:**
   - Sin marco (`frame: false`).
   - Sin barra de tareas (`skipTaskbar: true` cuando esté activa).
   - En pantalla completa sobre las coordenadas físicas del display secundario (`x`, `y`, `width`, `height`).
-- **Independencia:** Si la ventana del operador se minimiza, se congela o cambia de pestaña, la ventana pública conserva la última imagen proyectada sin parpadeos ni desconexiones.
+  - **Aislamiento por plataforma (`src/main/windows/window-manager.js`):**
+    - **Windows 10/11 (`process.platform === 'win32'`):** Aplica `thickFrame: false`, `roundedCorners: false`, `hasShadow: false`, `setFullScreen(true)`, `setKiosk(true)`, capa `screen-saver` y desactivación de barra de tareas secundaria (`MMTaskbarEnabled = 0`) para eliminar por completo la barra de tareas y bordes de ventana aunque la ventana del operador pierda foco o sea minimizada.
+    - **Linux (Linux Mint / Ubuntu / X11):** Preserva la gestión nativa de pantalla completa del gestor de ventanas sin aplicar bloqueos `kiosk` ni alterar la navegación del escritorio del operador.
+- **Independencia y Enfoque:** Las recuperaciones de minimización o eventos HDMI (`display-added`, `display-metrics-changed`, `display-removed` con retardo de reintento EDID de `1200ms`) usan `showInactive()` cuando corresponde para nunca robar el foco de otras aplicaciones que el operador esté usando.
 
 ---
 
 ## 3. Modelo de Seguridad en Electron
 
-De acuerdo con el Prompt 4, la seguridad de Electron sigue un estándar estricto:
+De acuerdo con el estándar de seguridad del proyecto, Electron aplica aislamiento estricto:
 
 1. **`nodeIntegration: false`**: Las ventanas del renderer no pueden ejecutar llamadas directas al sistema operativo (sin acceso a `fs`, `child_process`, `os`, etc.).
 2. **`contextIsolation: true`**: El script `preload.js` y el código del navegador residen en contextos de memoria separados para evitar la contaminación de prototipos.
 3. **`sandbox: true`**: Los renderers operan en el sandbox de Chromium.
 4. **API Estricta vía `contextBridge`**:
-   - Se expone únicamente un objeto seguro (ej. `window.bibleAPI`) con métodos tipados y validados.
+   - Se expone únicamente el objeto seguro `window.bibleAPI` con métodos tipados y validados.
    - Toda llamada desde la interfaz al proceso principal se realiza a través de canales IPC con validación de parámetros.
-5. **Protocolo Seguro de Archivos (`bible-media://`)**:
-   - Los archivos locales (imágenes de la iglesia, fondos, videos) no se cargan mediante `file://` deshabilitando `webSecurity`.
-   - Se implementa un protocolo personalizado en el Main Process que valida que la ruta resuelta pertenezca exclusivamente a la carpeta autorizada de la aplicación (`userData/media`), previniendo vulnerabilidades de salto de directorio (*path traversal*).
+5. **Protocolo Seguro de Archivos y Streaming (`bible-media://`)**:
+   - Los archivos locales (imágenes de la iglesia, fondos, diapositivas y videos) no se cargan mediante `file://` deshabilitando `webSecurity`.
+   - `SecurityConfig.apply()` valida que la ruta resuelta pertenezca exclusivamente a `userData/media` (tolerando mayúsculas/minúsculas de unidad en Windows), previniendo vulnerabilidades de salto de directorio (*path traversal*).
+   - Para archivos de video (`.mp4`, `.webm`, `.mkv`, `.avi`, `.mov`, `.m4v`), responde con streams `HTTP 206 Partial Content` (`Accept-Ranges: bytes`) habilitando decodificación por hardware y reproducción fluida sin saturar memoria RAM.
 
 ---
 

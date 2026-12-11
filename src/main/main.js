@@ -10,8 +10,18 @@ const remoteControlService = require('./services/remote-control-service.js');
 const windowManager = require('./windows/window-manager.js');
 const registerIpcHandlers = require('./ipc/register-ipc-handlers.js');
 
-// 1. Registrar esquemas privilegiados y políticas de autoplay antes de app.whenReady
+// 1. Registrar esquemas privilegiados, políticas de autoplay, aceleración GPU y reproducción de video a 60 FPS
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-background-media-suspend'); // Evita que Chromium congele o baje FPS a videos en segundo plano
+app.commandLine.appendSwitch('ignore-gpu-blocklist'); // Habilita aceleración GPU en todas las tarjetas de video
+app.commandLine.appendSwitch('enable-gpu-rasterization'); // Renderizado y rasterización directa por GPU
+app.commandLine.appendSwitch('enable-zero-copy'); // Transferencia directa de frames de video a VRAM sin sobrecargar CPU
+app.commandLine.appendSwitch('enable-accelerated-video-decode'); // Decodificación por hardware nativa (MediaFoundation / D3D11)
+app.commandLine.appendSwitch('enable-hardware-overlays', 'single-fullscreen,single-on-top');
+app.commandLine.appendSwitch('high-dpi-support', '1'); // Renderizado vectorial nítido en pantallas 4K y TVs gigantes Hisense sin escalado borroso
 if (!app.commandLine.hasSwitch('remote-debugging-port')) {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
@@ -19,8 +29,39 @@ SecurityConfig.registerSchemes();
 
 // 2. Ciclo de vida principal
 app.whenReady().then(() => {
-  // Desactivar barra de menús genérica de Chromium para no interferir con atajos Alt del operador
-  Menu.setApplicationMenu(null);
+  // En Windows: optimizar configuración del sistema para proyección profesional
+  // Desactiva la barra de tareas en pantallas secundarias (TVs/Proyectores) exactamente como Holyrics
+  if (process.platform === 'win32') {
+    try {
+      const { exec } = require('child_process');
+      exec('reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced" /v MMTaskbarEnabled /t REG_DWORD /d 0 /f', (err) => {
+        if (!err) {
+          console.log('[Main] Windows 11: MMTaskbarEnabled configurado a 0.');
+        }
+      });
+    } catch (e) {}
+  }
+
+  // Configurar menú de edición nativo para que Windows habilite siempre
+  // los atajos de teclado (Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z, Ctrl+A) en cualquier campo o módulo
+  const editMenuTemplate = [
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo', label: 'Deshacer' },
+        { role: 'redo', label: 'Rehacer' },
+        { type: 'separator' },
+        { role: 'cut', label: 'Cortar' },
+        { role: 'copy', label: 'Copiar' },
+        { role: 'paste', label: 'Pegar' },
+        { role: 'pasteAndMatchStyle', label: 'Pegar sin formato' },
+        { role: 'delete', label: 'Eliminar' },
+        { type: 'separator' },
+        { role: 'selectAll', label: 'Seleccionar todo' }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(editMenuTemplate));
   // Inicializar Base de Datos SQLite (WAL + Migraciones)
   try {
     dbManager.init();
@@ -48,6 +89,11 @@ app.whenReady().then(() => {
   // Crear ventanas
   const operatorWindow = windowManager.createOperatorWindow();
   const publicWindow = windowManager.createPublicWindow();
+
+  // Asegurar que el foco permanezca siempre en el panel de control del operador
+  if (operatorWindow && !operatorWindow.isDestroyed()) {
+    operatorWindow.focus();
+  }
 
   // Conectar ventanas con el servicio central de proyección
   projectionService.setWindows({ operatorWindow, publicWindow });

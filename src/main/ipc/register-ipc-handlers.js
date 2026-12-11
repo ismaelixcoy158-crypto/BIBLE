@@ -1,4 +1,4 @@
-const { ipcMain } = require('electron');
+const { ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const dbManager = require('../../database/database.js');
@@ -124,6 +124,14 @@ function registerIpcHandlers() {
   // --- 3. PANTALLAS ---
   ipcMain.handle('system:get-displays', async () => {
     return windowManager.getDisplays();
+  });
+
+  ipcMain.handle('system:open-external', async (_event, url) => {
+    if (typeof url === 'string' && (url.startsWith('https://') || url.startsWith('http://'))) {
+      shell.openExternal(url);
+      return true;
+    }
+    return false;
   });
 
   ipcMain.handle('system:get-module-html', async (_event, moduleName) => {
@@ -346,6 +354,10 @@ function registerIpcHandlers() {
 
   ipcMain.handle('preaching:delete', async (_event, id) => {
     return preachingService.delete(id);
+  });
+
+  ipcMain.handle('preaching:check-libreoffice', async () => {
+    return preachingService.checkLibreOffice();
   });
 
   // --- 8. SPOTS MULTIMEDIA (IMÁGENES Y VIDEOS) ---

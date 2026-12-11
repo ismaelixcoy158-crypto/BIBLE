@@ -17,6 +17,8 @@ mv "$DIST_DIR/electron" "$DIST_DIR/bible-app" 2>/dev/null || true
 echo "2. Copiando código fuente de la aplicación BIBLE..."
 rm -rf "$DIST_DIR/resources/app/"*
 cp -r "$ROOT_DIR/src" "$DIST_DIR/resources/app/"
+rm -rf "$DIST_DIR/resources/app/src/main/services/downloads"
+mkdir -p "$DIST_DIR/resources/app/src/main/services/downloads"
 cp "$ROOT_DIR/package.json" "$DIST_DIR/resources/app/"
 if [ -d "$ROOT_DIR/userData" ]; then
   cp -r "$ROOT_DIR/userData" "$DIST_DIR/resources/app/"

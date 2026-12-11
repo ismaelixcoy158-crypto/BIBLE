@@ -45,6 +45,13 @@ export class PreachingController {
     this.btnBottomNext = document.getElementById('btnBottomNextPreaching');
     this.btnBottomProject = document.getElementById('btnBottomProjectPreaching');
 
+    // Modal LibreOffice
+    this.libreOfficeModal = document.getElementById('libreOfficeModal');
+    this.libreOfficeModalBackdrop = document.getElementById('libreOfficeModalBackdrop');
+    this.btnCloseLibreOffice = document.getElementById('btnCloseLibreOfficeModal');
+    this.btnCancelLibreOffice = document.getElementById('btnCancelLibreOfficeModal');
+    this.btnDownloadLibreOffice = document.getElementById('btnDownloadLibreOffice');
+
     this.init();
   }
 
@@ -335,6 +342,18 @@ export class PreachingController {
     this.selectSlide(this.activeSlideIndex);
   }
 
+  showLibreOfficeModal() {
+    if (this.libreOfficeModal) {
+      this.libreOfficeModal.style.display = 'flex';
+    }
+  }
+
+  hideLibreOfficeModal() {
+    if (this.libreOfficeModal) {
+      this.libreOfficeModal.style.display = 'none';
+    }
+  }
+
   async importFile() {
     try {
       if (this.btnImport) {
@@ -348,7 +367,8 @@ export class PreachingController {
         await this.selectPresentation(imported.id, 0);
       }
     } catch (err) {
-      alert(`Error al importar presentación: ${err.message}`);
+      const msg = err?.message || String(err);
+      alert(`Error al procesar presentación: ${msg}`);
     } finally {
       if (this.btnImport) {
         this.btnImport.innerHTML = `
@@ -383,6 +403,19 @@ export class PreachingController {
     this.btnResume?.addEventListener('click', () => this.resume());
     this.btnImport?.addEventListener('click', () => this.importFile());
     this.btnDelete?.addEventListener('click', () => this.deleteCurrent());
+
+    // Modal LibreOffice
+    this.btnCloseLibreOffice?.addEventListener('click', () => this.hideLibreOfficeModal());
+    this.btnCancelLibreOffice?.addEventListener('click', () => this.hideLibreOfficeModal());
+    this.libreOfficeModalBackdrop?.addEventListener('click', () => this.hideLibreOfficeModal());
+    this.btnDownloadLibreOffice?.addEventListener('click', async () => {
+      this.hideLibreOfficeModal();
+      if (window.bibleAPI?.system?.openExternal) {
+        await window.bibleAPI.system.openExternal('https://www.libreoffice.org/download/download-libreoffice/');
+      } else if (window.bibleAPI?.preaching?.openLibreOfficeDownload) {
+        await window.bibleAPI.preaching.openLibreOfficeDownload();
+      }
+    });
 
     // Barra inferior
     this.btnBottomPrev?.addEventListener('click', () => this.prev());

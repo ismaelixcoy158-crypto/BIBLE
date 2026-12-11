@@ -49,7 +49,8 @@ contextBridge.exposeInMainWorld('bibleAPI', {
   // Pantallas y hardware
   system: {
     getDisplays: () => ipcRenderer.invoke('system:get-displays'),
-    getModuleHtml: (moduleName) => ipcRenderer.invoke('system:get-module-html', moduleName)
+    getModuleHtml: (moduleName) => ipcRenderer.invoke('system:get-module-html', moduleName),
+    openExternal: (url) => ipcRenderer.invoke('system:open-external', url)
   },
 
   // Identidad de la iglesia
@@ -106,7 +107,9 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     updateRenderMode: (id, renderMode) => ipcRenderer.invoke('preaching:update-render-mode', { id, renderMode }),
     projectSlide: (preachingId, slideIndex, renderMode) => ipcRenderer.invoke('preaching:project-slide', { preachingId, slideIndex, renderMode }),
     resume: () => ipcRenderer.invoke('preaching:resume'),
-    delete: (id) => ipcRenderer.invoke('preaching:delete', id)
+    delete: (id) => ipcRenderer.invoke('preaching:delete', id),
+    checkLibreOffice: () => ipcRenderer.invoke('preaching:check-libreoffice'),
+    openLibreOfficeDownload: () => ipcRenderer.invoke('system:open-external', 'https://www.libreoffice.org/download/download-libreoffice/')
   },
 
   // Spots Multimedia (Videos e Imágenes)

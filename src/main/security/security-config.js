@@ -70,17 +70,9 @@ class SecurityConfig {
           return new Response('Archivo no encontrado', { status: 404 });
         }
 
-        // Método nativo recomendado en Electron: net.fetch con file://
-        // Gestiona rangos (seek de video), streaming y mime types de forma nativa en Chromium
-        if (net && typeof net.fetch === 'function') {
-          try {
-            return await net.fetch(pathToFileURL(resolvedPath).toString());
-          } catch (netErr) {
-            console.warn('[Security] net.fetch falló, usando lectura directa:', netErr.message);
-          }
-        }
-
         const ext = path.extname(resolvedPath).toLowerCase();
+        const isVideo = ['.mp4', '.webm', '.mkv', '.avi', '.mov', '.m4v'].includes(ext);
+
         const mimeTypes = {
           '.jpg': 'image/jpeg',
           '.jpeg': 'image/jpeg',
@@ -101,38 +93,67 @@ class SecurityConfig {
         };
         const contentType = mimeTypes[ext] || 'application/octet-stream';
 
-        const stats = fs.statSync(resolvedPath);
-        const fileSize = stats.size;
-        const range = request.headers.get('range');
+        // 1. ARCHIVOS DE VIDEO: Streaming de alto rendimiento y soporte nativo de HTTP Range Requests (206 Partial Content)
+        // Permite a Chromium solicitar trozos bajo demanda, buscar tiempo (seek) al instante y reproducir a 60 FPS sin tirones
+        if (isVideo) {
+          const stats = fs.statSync(resolvedPath);
+          const fileSize = stats.size;
+          const range = request.headers.get('range');
 
-        // Soporte de Range Requests (HTTP 206 Partial Content) para reproducción y streaming fluido de videos
-        if (range && (ext === '.mp4' || ext === '.webm' || ext === '.mkv' || ext === '.mov' || ext === '.m4v')) {
-          const parts = range.replace(/bytes=/, '').split('-');
-          const start = parseInt(parts[0], 10);
-          const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-          const chunksize = (end - start) + 1;
+          if (range) {
+            const parts = range.replace(/bytes=/, '').split('-');
+            const start = parseInt(parts[0], 10);
+            const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+            const chunksize = (end - start) + 1;
 
-          const stream = fs.createReadStream(resolvedPath, { start, end });
-          const { Readable } = require('stream');
-          const webStream = Readable.toWeb(stream);
+            const stream = fs.createReadStream(resolvedPath, { start, end });
+            const { Readable } = require('stream');
+            const webStream = Readable.toWeb(stream);
 
-          return new Response(webStream, {
-            status: 206,
-            statusText: 'Partial Content',
-            headers: {
-              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-              'Accept-Ranges': 'bytes',
-              'Content-Length': String(chunksize),
-              'Content-Type': contentType
-            }
-          });
+            return new Response(webStream, {
+              status: 206,
+              statusText: 'Partial Content',
+              headers: {
+                'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+                'Accept-Ranges': 'bytes',
+                'Content-Length': String(chunksize),
+                'Content-Type': contentType,
+                'Cache-Control': 'no-cache'
+              }
+            });
+          } else {
+            // Solicitud inicial sin Range: enviar stream con Accept-Ranges para habilitar streaming en Chromium
+            const stream = fs.createReadStream(resolvedPath);
+            const { Readable } = require('stream');
+            const webStream = Readable.toWeb(stream);
+
+            return new Response(webStream, {
+              status: 200,
+              headers: {
+                'Accept-Ranges': 'bytes',
+                'Content-Length': String(fileSize),
+                'Content-Type': contentType,
+                'Cache-Control': 'no-cache'
+              }
+            });
+          }
         }
 
+        // 2. ARCHIVOS DE IMAGEN Y OTROS: Uso de net.fetch optimizado
+        if (net && typeof net.fetch === 'function') {
+          try {
+            return await net.fetch(pathToFileURL(resolvedPath).toString());
+          } catch (netErr) {
+            console.warn('[Security] net.fetch falló, usando lectura directa:', netErr.message);
+          }
+        }
+
+        const stats = fs.statSync(resolvedPath);
         const fileBuffer = fs.readFileSync(resolvedPath);
         return new Response(fileBuffer, {
           headers: {
             'Content-Type': contentType,
-            'Content-Length': String(fileSize),
+            'Content-Length': String(stats.size),
             'Accept-Ranges': 'bytes'
           }
         });

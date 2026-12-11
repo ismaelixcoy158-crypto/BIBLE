@@ -229,4 +229,46 @@
       </button>
     </div>
   </footer>
+
+  <!-- Modal informativo y de descarga de LibreOffice para PowerPoint -->
+  <div id="libreOfficeModal" class="modal-overlay" style="display: none;">
+    <div class="modal-backdrop" id="libreOfficeModalBackdrop"></div>
+    <div class="modal-dialog" style="max-width: 540px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <svg class="icon icon-sm" style="color: var(--accent-primary);" viewBox="0 0 24 24">
+            <rect width="20" height="14" x="2" y="3" rx="2" />
+            <path d="M8 21h8M12 17v4" />
+          </svg>
+          <h3 class="modal-title">Conversión de PowerPoint (.pptx / .ppt)</h3>
+        </div>
+        <button id="btnCloseLibreOfficeModal" class="btn-icon" title="Cerrar">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 20px 24px; font-size: 14px; line-height: 1.6; color: var(--text-secondary);">
+        <p style="margin-bottom: 12px; color: var(--text-primary); font-weight: 600;">
+          Para importar y convertir archivos de PowerPoint (.pptx o .ppt) automáticamente en Windows, BIBLE utiliza LibreOffice.
+        </p>
+        <p style="margin-bottom: 14px;">
+          LibreOffice es una suite de oficina libre y gratuita que permite a BIBLE procesar las diapositivas conservando fielmente todos sus fondos, colores, tipografías e imágenes.
+        </p>
+        <div style="background: var(--bg-card); border-left: 3px solid var(--accent-primary); padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 16px;">
+          <strong style="color: var(--text-primary); display: block; margin-bottom: 4px;">💡 Alternativa Rápida (sin instalar nada):</strong>
+          En PowerPoint ve a <em>Archivo &gt; Guardar como</em>, elige el formato <strong>Imágenes PNG o JPG</strong> (todas las diapositivas) y luego importa esa carpeta de imágenes directamente en BIBLE.
+        </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--border-subtle);">
+        <button id="btnCancelLibreOfficeModal" class="btn btn-secondary">Cerrar</button>
+        <button id="btnDownloadLibreOffice" class="btn btn-primary" style="display: flex; align-items: center; gap: 8px;">
+          <svg class="icon icon-sm" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+          <span>Descargar LibreOffice Oficial</span>
+        </button>
+      </div>
+    </div>
+  </div>
 </div>

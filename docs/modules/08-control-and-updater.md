@@ -1,0 +1,37 @@
+# Módulo 8: Control Remoto, Proyección Multi-Monitor y Actualizaciones
+
+## 1. Control Remoto Wi-Fi y Nube (`RemoteControlService`)
+Permite controlar BIBLE desde un teléfono móvil o tableta en el púlpito o consola mediante navegador web o APK nativo (`bible-control.apk`).
+
+### Características Técnicas (`src/main/services/remote-control-service.js`)
+- **Servidor HTTP Local Embebido:** Escucha en el puerto `4545` en todas las interfaces locales, priorizando la IP de la red Wi-Fi activa.
+- **Emparejamiento Unificado (`Room ID` + `PIN`):** El Código de Sala (`BIB-XXXX`) está sincronizado con el PIN numérico de 4 dígitos. Al escanear el código QR (`/api/qr`) el móvil se autentica al instante.
+- **Relé Cloud (`bible-remote-ixcoy.web.app`):** Mediante cliente MQTT (`paho-mqtt`) y Firebase Hosting (`docs/remote/`), sincroniza estado y permite operar aunque cambie la IP de red local.
+- **Centro de Descargas Integrado (`GET /download`):** Distribuye en red local el instalador para Windows (`BIBLE-Instalador-Windows.exe`), versión portable Windows (`BIBLE-Windows-Portable.zip`), versión Linux (`bible-desktop-linux.tar.gz`), APK Android (`bible-control.apk`) y el manifiesto `version.json`.
+
+---
+
+## 2. Salida Multi-Monitor (Windows 10/11 y Linux)
+Gestionada por `WindowManager` (`src/main/windows/window-manager.js`) y aceleración gráfica configurada en `src/main/main.js`:
+- **Ventana del Operador:** Se abre maximizada en la pantalla principal con menú contextual de edición nativo (Deshacer, Rehacer, Cortar, Copiar, Pegar, Seleccionar todo) y barra de estado de pantallas (`F5` / botón *Pantalla Pública* para re-sincronizar).
+- **Ventana Pública Independiente:**
+  - Detecta automáticamente el televisor o proyector secundario por HDMI y reacciona ante conexiones/desconexiones (`display-added`, `display-metrics-changed`, `display-removed` con estabilización EDID).
+  - En **Windows 10/11**, suprime bordes (`thickFrame: false`, `roundedCorners: false`), barra de tareas secundaria (`MMTaskbarEnabled = 0`) y mantiene la capa `'screen-saver'` con `setKiosk(true)` para que el operador pueda minimizar la ventana principal o usar Chrome/YouTube sin interrumpir ni revelar el escritorio en el televisor.
+  - En **Linux**, mantiene el comportamiento nativo de pantalla completa del gestor de ventanas sin alteraciones intrusivas.
+- **Video a 60 FPS y Pantallas Gigantes (100"-150" / 4K):** Flags Chromium de GPU (`enable-gpu-rasterization`, `enable-zero-copy`, `enable-accelerated-video-decode`, `disable-background-media-suspend`, `high-dpi-support=1`) y streaming HTTP 206.
+
+---
+
+## 3. Sistema de Actualizaciones y Comandos CLI
+
+### Windows 10/11 (`scripts/bible.cmd`, `scripts/bible.ps1`, `scripts/bible-update.ps1`)
+Los instaladores y paquetes portables registran comandos globales en `%LOCALAPPDATA%\Microsoft\WindowsApps` y en el `PATH` del usuario:
+- `bible`: Inicia BIBLE (y refuerza `MMTaskbarEnabled = 0`).
+- `bible check`: Consulta si hay nueva versión en servidor local o GitHub Releases (usando TLS 1.2).
+- `bible update`: Descarga la nueva versión portable, verifica tamaño mínimo y firma criptográfica `SHA-256`, cierra procesos activos de BIBLE, realiza respaldo temporal para rollback automático si ocurre un error, actualiza los binarios manteniendo **intacta** la base de datos y archivos personales en `%APPDATA%\bible-church-media-system`, y relanza la aplicación.
+- `bible version`: Muestra la versión instalada en `resources/app/package.json`.
+
+### Linux (`scripts/instalar-en-este-equipo-linux.sh` / `scripts/package-desktop.sh`)
+- `instalar-en-este-equipo-linux.sh`: Instala los comandos locales `bible` y `start bible` en `~/.local/bin` y el lanzador `.desktop` en Escritorio y Menú de Aplicaciones.
+- `package-desktop.sh`: Empaqueta `bible-desktop-linux.tar.gz` con el runtime de Electron precompilado y `better-sqlite3` listo para equipos Linux sin Node.js.
+

@@ -40,15 +40,42 @@ oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
 oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
 oLink.Save
 
-' Habilitar comando de terminal: "bible" y "start bible" desde cualquier ventana CMD o PowerShell
+' Habilitar comandos de terminal globales: "bible" y "bible update" desde cualquier CMD o PowerShell
 Dim sWindowsApps, oFile
 sWindowsApps = oWS.ExpandEnvironmentStrings("%LOCALAPPDATA%\Microsoft\WindowsApps")
 If fso.FolderExists(sWindowsApps) Then
+    ' bible.cmd
     Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.cmd", True)
-    oFile.WriteLine "@start """" """ & sAppDir & "\BIBLE.exe"" %*"
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible.cmd"" %*"
     oFile.Close
+
+    ' bible.bat
     Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.bat", True)
-    oFile.WriteLine "@start """" """ & sAppDir & "\BIBLE.exe"" %*"
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible.cmd"" %*"
+    oFile.Close
+
+    ' bible.ps1
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible.ps1", True)
+    oFile.WriteLine "& """ & sAppDir & "\bible.ps1"" @args"
+    oFile.Close
+
+    ' bible-update.cmd
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.cmd", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible-update.cmd"" %*"
+    oFile.Close
+
+    ' bible-update.bat
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.bat", True)
+    oFile.WriteLine "@echo off"
+    oFile.WriteLine "call """ & sAppDir & "\bible-update.cmd"" %*"
+    oFile.Close
+
+    ' bible-update.ps1
+    Set oFile = fso.CreateTextFile(sWindowsApps & "\bible-update.ps1", True)
+    oFile.WriteLine "& """ & sAppDir & "\bible-update.ps1"" @args"
     oFile.Close
 End If
 
@@ -65,6 +92,11 @@ If InStr(1, userPath, sAppDir, vbTextCompare) = 0 Then
         oWS.RegWrite "HKCU\Environment\Path", sAppDir, "REG_EXPAND_SZ"
     End If
 End If
+
+' Optimizar Windows para proyeccion profesional (ocultar barra de tareas en monitores secundarios estilo Holyrics)
+On Error Resume Next
+oWS.RegWrite "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\MMTaskbarEnabled", 0, "REG_DWORD"
+On Error GoTo 0
 EOF
 
 cat << 'EOF' > "$SOURCE_DIR/setup-install.bat"
@@ -89,6 +121,7 @@ BeginPrompt="¿Desea instalar BIBLE en esta computadora?"
 ExtractDialogText="Instalando BIBLE en su equipo..."
 ExtractTitle="Instalando BIBLE..."
 InstallPath="%LOCALAPPDATA%\\Programs\\BIBLE"
+OverwriteMode="0"
 RunProgram="setup-install.bat"
 ;!@InstallEnd@!
 EOF
@@ -112,3 +145,38 @@ chmod +x "$OUTPUT_EXE"
 echo "=== Instalador creado exitosamente ==="
 ls -lh "$OUTPUT_EXE"
 file "$OUTPUT_EXE"
+
+echo "6. Generando archivo de metadatos de versión (version.json)..."
+VERSION=$(node -p "require('$ROOT_DIR/package.json').version")
+SHA256_EXE=$(sha256sum "$OUTPUT_EXE" | awk '{print $1}')
+SHA256_ZIP=$(sha256sum "$DOWNLOADS_DIR/BIBLE-Windows-Portable.zip" 2>/dev/null | awk '{print $1}' || echo "")
+SIZE_EXE=$(stat -c%s "$OUTPUT_EXE")
+SIZE_ZIP=$(stat -c%s "$DOWNLOADS_DIR/BIBLE-Windows-Portable.zip" 2>/dev/null || echo 0)
+
+cat << EOF > "$DOWNLOADS_DIR/version.json"
+{
+  "version": "$VERSION",
+  "name": "BIBLE",
+  "releaseDate": "$(date -u +'%Y-%m-%d')",
+  "files": {
+    "installer": {
+      "filename": "BIBLE-Instalador-Windows.exe",
+      "url": "/download/BIBLE-Instalador-Windows.exe",
+      "sha256": "$SHA256_EXE",
+      "size": $SIZE_EXE
+    },
+    "portable": {
+      "filename": "BIBLE-Windows-Portable.zip",
+      "url": "/download/BIBLE-Windows-Portable.zip",
+      "sha256": "$SHA256_ZIP",
+      "size": $SIZE_ZIP
+    }
+  },
+  "github": {
+    "owner": "ismaelixcoy158-crypto",
+    "repo": "BIBLE"
+  }
+}
+EOF
+echo "version.json generado correctamente en $DOWNLOADS_DIR/version.json"
+cat "$DOWNLOADS_DIR/version.json"

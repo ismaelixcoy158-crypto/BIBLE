@@ -363,11 +363,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           spotVideo.volume = state.activeContent.volume !== undefined ? state.activeContent.volume : 1.0;
           spotVideo.muted = false;
 
-          spotVideo.play().catch(e => {
-            console.warn('[Video Proyección] Intento autoplay con audio falló, reintentando:', e);
-            spotVideo.muted = true;
-            spotVideo.play().catch(err => console.error('[Video Proyección] Play bloqueado:', err));
-          });
+          if (spotVideo.paused) {
+            spotVideo.play().catch(e => {
+              console.warn('[Video Proyección] Intento autoplay con audio falló, reintentando silenciado:', e);
+              spotVideo.muted = true;
+              spotVideo.play().catch(err => console.error('[Video Proyección] Play bloqueado:', err));
+            });
+          }
         } else {
           spotVideo.pause();
           spotVideo.removeAttribute('src');
@@ -488,7 +490,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isFinished = Boolean(state.activeContent.countdown?.isFinished);
         if (isFinished) {
           contentLayer.classList.add('finished');
-          mainText.style.fontSize = `calc(clamp(2rem, 4.2vw, 4rem) * ${activeFontSize / 100})`;
+          mainText.style.fontSize = `calc(clamp(2rem, 4.5vw, 8rem) * ${activeFontSize / 100})`;
           mainText.style.whiteSpace = 'normal';
           mainText.style.letterSpacing = 'normal';
           mainText.style.lineHeight = '1.25';
@@ -496,7 +498,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
           contentLayer.classList.remove('finished');
           // Reloj digital de alta precisión: white-space nowrap y límite seguro para que nunca se desborde ni se corte
-          mainText.style.fontSize = `min(calc(clamp(3.2rem, 7.5vw, 7.2rem) * ${activeFontSize / 100}), 15vw, 32vh)`;
+          mainText.style.fontSize = `min(calc(clamp(3.2rem, 8vw, 14rem) * ${activeFontSize / 100}), 18vw, 36vh)`;
           mainText.style.whiteSpace = 'nowrap';
           mainText.style.letterSpacing = 'clamp(2px, 0.4vw, 8px)';
           mainText.style.lineHeight = '1';
@@ -505,7 +507,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       } else {
         contentLayer.classList.remove('module-countdown', 'finished');
-        mainText.style.fontSize = `calc(clamp(2.2rem, 5vw, 4.5rem) * ${activeFontSize / 100})`;
+        mainText.style.fontSize = `calc(clamp(2.2rem, 5.5vw, 12rem) * ${activeFontSize / 100})`;
         mainText.style.whiteSpace = 'pre-line';
         mainText.style.letterSpacing = 'normal';
         mainText.style.lineHeight = '1.25';
@@ -605,11 +607,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             bgVideoLayer.style.objectFit = (bgFit === 'ambient' ? 'contain' : bgFit);
             bgVideoLayer.style.objectPosition = positionCss;
             bgVideoLayer.style.transform = scaleTransform;
+            bgVideoLayer.muted = true;
+            bgVideoLayer.defaultMuted = true;
             if (bgVideoLayer.src !== bgUrl) {
               bgVideoLayer.src = bgUrl;
               bgVideoLayer.load();
             }
-            bgVideoLayer.play().catch(e => console.warn('[BgVideo] Autoplay error:', e));
+            if (bgVideoLayer.paused) {
+              bgVideoLayer.play().catch(e => console.warn('[BgVideo] Autoplay error:', e));
+            }
           }
         } else {
           if (bgVideoLayer) {
@@ -681,14 +687,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Eventos de control de reproducción y sincronización de video de Spots
   if (spotVideo) {
+    let lastTimeUpdateSent = 0;
     spotVideo.addEventListener('timeupdate', () => {
-      if (window.bibleAPI?.spots?.sendTimeUpdate) {
-        window.bibleAPI.spots.sendTimeUpdate({
-          currentTime: spotVideo.currentTime || 0,
-          duration: spotVideo.duration || 0,
-          paused: spotVideo.paused,
-          ended: spotVideo.ended
-        });
+      const now = performance.now();
+      // Limitar a máximo 4 actualizaciones por segundo para no saturar el canal IPC ni generar micro-tirones
+      if (now - lastTimeUpdateSent > 250) {
+        lastTimeUpdateSent = now;
+        if (window.bibleAPI?.spots?.sendTimeUpdate) {
+          window.bibleAPI.spots.sendTimeUpdate({
+            currentTime: spotVideo.currentTime || 0,
+            duration: spotVideo.duration || 0,
+            paused: spotVideo.paused,
+            ended: spotVideo.ended
+          });
+        }
       }
     });
 
