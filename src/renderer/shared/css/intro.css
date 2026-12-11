@@ -1,6 +1,6 @@
 /* ==========================================================================
    BIBLE · IXCOYDEV — Pantalla de Bienvenida e Intro de Marca al Iniciar
-   Diseñada para arrancar sin esperas en Windows 10/11 y Linux (GPU-composited)
+   Diseño atmosférico de estudio (Windows 10/11 y Linux, compositor GPU 60 FPS)
    ========================================================================== */
 
 .startup-intro-overlay {
@@ -12,9 +12,9 @@
   justify-content: center;
   padding: 24px;
   background:
-    radial-gradient(circle at 50% 24%, rgba(229, 184, 105, 0.16) 0%, rgba(229, 184, 105, 0) 48%),
-    radial-gradient(circle at 50% 82%, rgba(56, 189, 248, 0.10) 0%, rgba(56, 189, 248, 0) 55%),
-    linear-gradient(160deg, #050814 0%, #091124 52%, #060B18 100%);
+    radial-gradient(ellipse 75% 55% at 50% 15%, rgba(229, 184, 105, 0.18) 0%, rgba(229, 184, 105, 0) 65%),
+    radial-gradient(ellipse 80% 50% at 50% 90%, rgba(56, 189, 248, 0.14) 0%, rgba(56, 189, 248, 0) 65%),
+    linear-gradient(155deg, #040712 0%, #081024 48%, #040815 100%);
   color: #F8FAFC;
   opacity: 1;
   transform: scale(1);
@@ -25,7 +25,7 @@
 
 .startup-intro-overlay.is-exiting {
   opacity: 0;
-  transform: scale(1.018);
+  transform: scale(1.02);
   pointer-events: none;
 }
 
@@ -33,84 +33,114 @@
   display: none !important;
 }
 
-/* Destello sutil superior estilo reflector */
-.intro-spotlight-beam {
+/* Textura arquitectónica sutil de estudio */
+.intro-bg-grid {
   position: absolute;
-  top: -140px;
-  left: 50%;
-  width: 520px;
-  height: 460px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at top, rgba(244, 223, 176, 0.16) 0%, rgba(244, 223, 176, 0.04) 45%, transparent 72%);
+  inset: 0;
+  background-image:
+    radial-gradient(rgba(244, 223, 176, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.8) 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.8) 0%, transparent 72%);
   pointer-events: none;
-  animation: introBeamReveal 700ms ease-out forwards;
 }
 
-/* Tarjeta central limpia */
+/* Haz de luz cálido estilo altar */
+.intro-spotlight-beam {
+  position: absolute;
+  top: -160px;
+  left: 50%;
+  width: 640px;
+  height: 520px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at top, rgba(244, 223, 176, 0.22) 0%, rgba(229, 184, 105, 0.05) 45%, transparent 72%);
+  pointer-events: none;
+  animation: introBeamReveal 650ms ease-out forwards;
+}
+
+/* Escenario Central Panorámico */
 .intro-stage {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 620px;
+  max-width: 720px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 34px 36px 26px;
-  border-radius: 22px;
-  background: linear-gradient(180deg, rgba(16, 25, 48, 0.86) 0%, rgba(9, 14, 28, 0.94) 100%);
-  border: 1px solid rgba(229, 184, 105, 0.28);
+  padding: 34px 40px 28px;
+  border-radius: 26px;
+  background: linear-gradient(175deg, rgba(16, 26, 52, 0.88) 0%, rgba(7, 12, 26, 0.96) 100%);
+  border: 1px solid rgba(229, 184, 105, 0.34);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(244, 223, 176, 0.16);
+    0 30px 80px rgba(0, 0, 0, 0.72),
+    0 0 60px rgba(229, 184, 105, 0.09),
+    inset 0 1px 0 rgba(244, 223, 176, 0.24);
   animation: introStageEnter 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Sello superior de marca IXCOYDEV */
+/* Sello superior de estudio creador */
 .intro-studio-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 14px;
+  padding: 6px 16px;
   border-radius: 999px;
-  background: rgba(229, 184, 105, 0.12);
-  border: 1px solid rgba(229, 184, 105, 0.42);
-  color: #F4DFB0;
+  background: rgba(229, 184, 105, 0.13);
+  border: 1px solid rgba(244, 223, 176, 0.44);
+  color: #F6E3B7;
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 1.8px;
+  letter-spacing: 2px;
   text-transform: uppercase;
   margin-bottom: 18px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
 .intro-studio-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #E5B869;
-  box-shadow: 0 0 10px rgba(229, 184, 105, 0.9);
+  background: #F4DFB0;
+  box-shadow: 0 0 10px rgba(244, 223, 176, 0.95);
 }
 
-/* Contenedor animado del logotipo */
+/* Halo orbital animado alrededor del emblema */
+.intro-logo-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.intro-logo-aura {
+  position: absolute;
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(229, 184, 105, 0.28) 0%, rgba(56, 189, 248, 0.08) 52%, transparent 72%);
+  pointer-events: none;
+}
+
 .intro-logo-wrap {
   position: relative;
-  width: 104px;
-  height: 104px;
-  border-radius: 24px;
-  padding: 4px;
-  background: linear-gradient(145deg, rgba(244, 223, 176, 0.5), rgba(56, 189, 248, 0.22));
+  width: 112px;
+  height: 112px;
+  border-radius: 26px;
+  padding: 3px;
+  background: linear-gradient(145deg, rgba(247, 228, 183, 0.78), rgba(217, 164, 78, 0.35), rgba(56, 189, 248, 0.42));
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.55),
-    0 0 36px rgba(229, 184, 105, 0.18);
-  margin-bottom: 16px;
-  animation: introLogoPop 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    0 16px 38px rgba(0, 0, 0, 0.65),
+    0 0 40px rgba(229, 184, 105, 0.22);
+  animation: introLogoPop 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .intro-logo-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 20px;
+  border-radius: 23px;
   display: block;
   background: #070B16;
 }
@@ -118,35 +148,39 @@
 /* Título principal */
 .intro-app-title {
   margin: 0;
-  font-size: 38px;
+  font-size: 42px;
   font-weight: 900;
-  letter-spacing: 7px;
-  line-height: 1.08;
-  background: linear-gradient(180deg, #FFF7E2 0%, #E8C073 100%);
+  letter-spacing: 9px;
+  padding-left: 9px;
+  line-height: 1.05;
+  background: linear-gradient(180deg, #FFF9EB 0%, #F2D391 55%, #D39B43 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 4px 16px rgba(229, 184, 105, 0.2));
 }
 
 .intro-app-subtitle {
-  margin: 6px 0 0;
-  font-size: 13.5px;
+  margin: 7px 0 0;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.5px;
   color: #CBD5E1;
 }
 
 /* Bloque destacado de Marca IXCOYDEV */
 .intro-brand-card {
   width: 100%;
-  margin-top: 18px;
-  padding: 13px 18px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(229, 184, 105, 0.10) 0%, rgba(56, 189, 248, 0.08) 100%);
-  border: 1px solid rgba(229, 184, 105, 0.24);
+  margin-top: 20px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(229, 184, 105, 0.13) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(56, 189, 248, 0.10) 100%);
+  border: 1px solid rgba(229, 184, 105, 0.30);
+  border-left: 4px solid #E5B869;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .intro-brand-headline {
@@ -155,78 +189,105 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 13px;
-  color: #F8FAFC;
+  font-size: 13.5px;
+  color: #E2E8F0;
 }
 
 .intro-brand-name {
   font-weight: 900;
-  letter-spacing: 1.4px;
-  color: #F4DFB0;
-  font-size: 14px;
+  letter-spacing: 2px;
+  color: #F7E4B7;
+  font-size: 16px;
 }
 
 .intro-brand-badge {
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
-  background: rgba(16, 185, 129, 0.16);
+  background: rgba(16, 185, 129, 0.18);
   color: #34D399;
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  border: 1px solid rgba(52, 211, 153, 0.38);
 }
 
 .intro-brand-mission {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: #94A3B8;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #CBD5E1;
 }
 
-/* Resumen de capacidades ("y lo demás") */
-.intro-features-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 14px;
-}
-
-.intro-feature-chip {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #E2E8F0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-}
-
-/* Barra de progreso y estado */
-.intro-progress-area {
+/* Cuadrícula elegante de 4 módulos del ecosistema */
+.intro-capabilities-grid {
   width: 100%;
-  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.intro-cap-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.intro-cap-icon {
+  color: #F4DFB0;
+  opacity: 0.92;
+}
+
+.intro-cap-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #F1F5F9;
+  line-height: 1.2;
+}
+
+.intro-cap-sub {
+  font-size: 9.5px;
+  color: #94A3B8;
+  line-height: 1.2;
+}
+
+/* Zona inferior de progreso + Botón Iniciar */
+.intro-action-panel {
+  width: 100%;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.intro-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .intro-progress-track {
   width: 100%;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.09);
   overflow: hidden;
 }
 
 .intro-progress-fill {
   height: 100%;
-  width: 12%;
+  width: 15%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #D9A44E 0%, #F4DFB0 55%, #38BDF8 100%);
-  transition: width 160ms linear;
+  background: linear-gradient(90deg, #C79345 0%, #F4DFB0 50%, #38BDF8 100%);
+  transition: width 120ms linear;
 }
 
 .intro-status-row {
@@ -250,76 +311,122 @@
   color: #38BDF8;
   font-weight: 700;
   flex-shrink: 0;
-  max-width: 240px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Pie del intro: versión, plataforma y salto rápido */
+/* Fila final con metadatos + Botón Protagonista "Iniciar" */
 .intro-footer-row {
-  width: 100%;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 11px;
-  color: #94A3B8;
+  gap: 14px;
 }
 
 .intro-meta-badges {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .intro-meta-pill {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   color: #CBD5E1;
+  font-size: 11px;
   font-weight: 600;
 }
 
-.intro-skip-btn {
+.intro-start-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 8px;
+  justify-content: center;
+  gap: 10px;
+  min-width: 184px;
+  padding: 11px 24px;
+  border-radius: 12px;
   border: 1px solid rgba(229, 184, 105, 0.35);
-  background: rgba(229, 184, 105, 0.10);
-  color: #F4DFB0;
-  font-size: 11px;
-  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #94A3B8;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  cursor: wait;
+  transition:
+    background 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+}
+
+.intro-start-btn.is-ready {
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  color: #070B16;
+  border-color: #F7E4B7;
+  background: linear-gradient(135deg, #F6E2B3 0%, #DFA44B 100%);
+  box-shadow:
+    0 8px 24px rgba(229, 184, 105, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.18) inset;
 }
 
-.intro-skip-btn:hover {
-  background: rgba(229, 184, 105, 0.22);
-  border-color: rgba(244, 223, 176, 0.65);
+.intro-start-btn.is-ready:hover {
+  transform: translateY(-1px) scale(1.015);
+  box-shadow:
+    0 12px 30px rgba(229, 184, 105, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.28) inset;
 }
 
-.intro-skip-btn kbd {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #F8FAFC;
+.intro-start-btn.is-ready:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.intro-start-btn .intro-btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(244, 223, 176, 0.3);
+  border-top-color: #F4DFB0;
+  border-radius: 50%;
+  animation: introSpin 700ms linear infinite;
+}
+
+.intro-start-btn.is-ready .intro-btn-spinner {
+  display: none;
+}
+
+.intro-start-btn .intro-btn-arrow {
+  display: none;
+}
+
+.intro-start-btn.is-ready .intro-btn-arrow {
+  display: inline-flex;
+}
+
+.intro-start-kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
   font-size: 10px;
+  font-weight: 700;
   font-family: inherit;
+  background: rgba(7, 11, 22, 0.14);
+  border: 1px solid rgba(7, 11, 22, 0.22);
+  color: #1E1B14;
+  display: none;
+}
+
+.intro-start-btn.is-ready .intro-start-kbd {
+  display: inline-block;
 }
 
 @keyframes introStageEnter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.975);
+    transform: translateY(12px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -330,7 +437,7 @@
 @keyframes introLogoPop {
   from {
     opacity: 0;
-    transform: scale(0.88);
+    transform: scale(0.86);
   }
   to {
     opacity: 1;
@@ -347,12 +454,35 @@
   }
 }
 
+@keyframes introSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 680px) {
+  .intro-stage {
+    padding: 24px 20px 20px;
+  }
+  .intro-capabilities-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .intro-footer-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .intro-meta-badges {
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .startup-intro-overlay,
   .intro-stage,
   .intro-logo-wrap,
   .intro-spotlight-beam,
-  .intro-progress-fill {
+  .intro-progress-fill,
+  .intro-start-btn {
     animation: none !important;
     transition: opacity 120ms linear !important;
   }
@@ -438,4 +568,3 @@
   color: var(--accent-primary);
   background: var(--accent-surface);
 }
-

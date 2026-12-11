@@ -5,7 +5,7 @@ const path = require('path');
 
 const appInfoService = require('../../src/main/services/app-info-service.js');
 
-describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplataforma', () => {
+describe('StartupIntro — Bienvenida IXCOYDEV, Botón Iniciar y Términos Únicos', () => {
   const rootDir = path.join(__dirname, '../..');
   const sharedDir = path.join(rootDir, 'src/renderer/shared');
 
@@ -30,19 +30,21 @@ describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplatafo
     assert.ok(preloadSrc.includes('getAppInfo:'), 'preload debe exponer system.getAppInfo');
   });
 
-  it('debe incluir la pantalla de intro de marca IXCOYDEV en shell.html sin afectar la TV congregacional', () => {
+  it('debe incluir la pantalla de intro de marca IXCOYDEV con botón Iniciar en shell.html sin afectar la TV congregacional', () => {
     const shellHtml = fs.readFileSync(path.join(sharedDir, 'shell.html'), 'utf8');
     const projectionHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/projection.html'), 'utf8');
     const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
 
     assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
     assert.ok(shellHtml.includes('IXCOYDEV'), 'la intro debe promocionar visiblemente la marca IXCOYDEV');
-    assert.ok(shellHtml.includes('id="btnSkipStartupIntro"'), 'debe incluir botón para saltar al instante');
+    assert.ok(shellHtml.includes('id="btnStartBibleIntro"'), 'debe incluir botón protagonista Iniciar');
+    assert.ok(shellHtml.includes('id="introStartBtnLabel"'), 'debe incluir etiqueta dinámica Cargando/Iniciar');
     assert.ok(shellHtml.includes('id="sidebarBrandFooter"'), 'debe incluir sello discreto en barra lateral');
     assert.ok(shellHtml.includes('id="btnReplayIntro"'), 'debe permitir re-reproducir la intro desde la barra lateral');
     assert.ok(shellHtml.includes('css/intro.css'), 'debe enlazar la hoja de estilos intro.css');
 
     assert.ok(introCss.includes('prefers-reduced-motion'), 'intro.css debe respetar accesibilidad de movimiento reducido');
+    assert.ok(introCss.includes('.intro-start-btn.is-ready'), 'intro.css debe estilizar el estado activo Iniciar');
     assert.equal(
       projectionHtml.includes('startupIntroOverlay'),
       false,
@@ -50,15 +52,32 @@ describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplatafo
     );
   });
 
-  it('debe mantener duración ágil (<= 2500ms) y limpiar listeners al omitir o finalizar', async () => {
+  it('debe persistir y leer la aceptación única de Términos en SQLite (bibleAPI.db) además de localStorage', () => {
+    const shellJs = fs.readFileSync(path.join(sharedDir, 'js/shell.js'), 'utf8');
+
+    assert.equal(
+      shellJs.includes('window.electronAPI'),
+      false,
+      'no debe usar window.electronAPI inexistente; debe usar window.bibleAPI'
+    );
+    assert.ok(
+      shellJs.includes("getSetting?.('terms_accepted')") || shellJs.includes("getSetting('terms_accepted')"),
+      'debe consultar terms_accepted en SQLite al iniciar'
+    );
+    assert.ok(
+      shellJs.includes("setSetting?.('terms_accepted', true)") || shellJs.includes("setSetting('terms_accepted', true)"),
+      'debe persistir terms_accepted en SQLite con firma (key, value)'
+    );
+  });
+
+  it('debe cargar rápido (<= 1200ms), habilitar botón Iniciar y esperar acción del usuario antes de entrar', async () => {
     const introJs = fs.readFileSync(path.join(sharedDir, 'js/startup-intro.js'), 'utf8');
-    const durationMatch = introJs.match(/DEFAULT_INTRO_DURATION_MS\s*=\s*(\d+)/);
+    const loadMatch = introJs.match(/DEFAULT_INTRO_LOAD_MS\s*=\s*(\d+)/);
 
-    assert.ok(durationMatch, 'debe definir DEFAULT_INTRO_DURATION_MS');
-    const duration = Number(durationMatch[1]);
-    assert.ok(duration > 1000 && duration <= 2500, `la duración debe ser rápida y legible (recibido: ${duration}ms)`);
+    assert.ok(loadMatch, 'debe definir DEFAULT_INTRO_LOAD_MS');
+    const loadMs = Number(loadMatch[1]);
+    assert.ok(loadMs > 300 && loadMs <= 1200, `la fase de carga debe ser veloz (recibido: ${loadMs}ms)`);
 
-    // Verificar ciclo de vida real cargando módulo ES sin dependencias externas
     const overlayEl = {
       hidden: false,
       style: {},
@@ -70,18 +89,30 @@ describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplatafo
       },
       setAttribute(k, v) { this.attributes[k] = v; }
     };
-    const skipBtnEl = {
+    const startBtnEl = {
+      disabled: true,
+      focused: false,
       listeners: {},
+      classList: {
+        classes: new Set(),
+        add(c) { this.classes.add(c); },
+        remove(c) { this.classes.delete(c); }
+      },
+      focus() { this.focused = true; },
       addEventListener(evt, fn) { this.listeners[evt] = fn; },
       removeEventListener(evt, fn) {
         if (this.listeners[evt] === fn) delete this.listeners[evt];
       }
     };
+    const startBtnLabelEl = { textContent: '' };
+    const statusTextEl = { textContent: '' };
+
     const elements = {
       startupIntroOverlay: overlayEl,
       introProgressFill: { style: {} },
-      introStatusText: { textContent: '' },
-      btnSkipStartupIntro: skipBtnEl
+      introStatusText: statusTextEl,
+      btnStartBibleIntro: startBtnEl,
+      introStartBtnLabel: startBtnLabelEl
     };
 
     const windowListeners = new Map();
@@ -106,20 +137,29 @@ describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplatafo
       const { StartupIntroController } = await import('../../src/renderer/shared/js/startup-intro.js');
       let finishedCalled = false;
       const ctrl = new StartupIntroController({
-        durationMs: 1800,
+        loadDurationMs: 600,
+        waitForUserStart: true,
         onFinish: () => { finishedCalled = true; }
       });
 
       ctrl.start(Promise.resolve());
       assert.equal(overlayEl.hidden, false);
-      assert.ok(windowListeners.has('keydown'), 'debe registrar atajo Escape/Enter');
+      assert.equal(startBtnEl.disabled, true);
+      assert.equal(startBtnLabelEl.textContent, 'Cargando...');
 
-      // Simular salto inmediato (clic / Esc)
-      ctrl.finish(true);
+      // Al completar carga, debe activar "Iniciar" y PERMANECER visible esperando clic del usuario
+      ctrl.markReady();
+      assert.equal(startBtnEl.disabled, false);
+      assert.equal(startBtnEl.classList.classes.has('is-ready'), true);
+      assert.equal(startBtnLabelEl.textContent, 'Iniciar');
+      assert.equal(finishedCalled, false, 'no debe cerrarse sola antes de que el usuario pulse Iniciar');
+
+      // Simular clic del usuario en botón "Iniciar"
+      startBtnEl.listeners.click({ stopPropagation() {} });
       assert.equal(overlayEl.classList.classes.has('is-exiting'), true);
-      assert.equal(windowListeners.has('keydown'), false, 'debe liberar listener de teclado al finalizar');
+      assert.equal(windowListeners.has('keydown'), false, 'debe liberar listener de teclado al entrar');
 
-      await new Promise((r) => setTimeout(r, 190));
+      await new Promise((r) => setTimeout(r, 220));
       assert.equal(overlayEl.hidden, true);
       assert.equal(finishedCalled, true);
     } finally {
@@ -130,4 +170,3 @@ describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplatafo
     }
   });
 });
-

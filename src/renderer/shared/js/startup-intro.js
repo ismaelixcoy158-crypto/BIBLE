@@ -1,14 +1,17 @@
 /**
  * BIBLE · IXCOYDEV — Controlador de Intro y Bienvenida de Marca
- * Presenta la marca Ixcoydev al abrir BIBLE sin bloquear ni retrasar la operación del culto.
+ * Carga el sistema en paralelo, muestra progreso real, habilita el botón "Iniciar"
+ * al instante y mantiene visible la bienvenida de marca hasta que el usuario pulsa Iniciar.
  */
 
-export const DEFAULT_INTRO_DURATION_MS = 2100;
+export const DEFAULT_INTRO_LOAD_MS = 850;
 
 export class StartupIntroController {
-  constructor({ durationMs = DEFAULT_INTRO_DURATION_MS, onFinish = null } = {}) {
-    this.durationMs = durationMs;
+  constructor({ loadDurationMs = DEFAULT_INTRO_LOAD_MS, waitForUserStart = true, onFinish = null } = {}) {
+    this.loadDurationMs = loadDurationMs;
+    this.waitForUserStart = waitForUserStart;
     this.onFinish = onFinish;
+
     this.overlay = document.getElementById('startupIntroOverlay');
     this.progressFill = document.getElementById('introProgressFill');
     this.statusText = document.getElementById('introStatusText');
@@ -17,19 +20,21 @@ export class StartupIntroController {
     this.platformBadge = document.getElementById('introPlatformBadge');
     this.brandNameEl = document.getElementById('introBrandName');
     this.brandMissionEl = document.getElementById('introBrandMission');
-    this.skipBtn = document.getElementById('btnSkipStartupIntro');
+    this.startBtn = document.getElementById('btnStartBibleIntro');
+    this.startBtnLabel = document.getElementById('introStartBtnLabel');
 
+    this._ready = false;
     this._finished = false;
     this._rafId = null;
-    this._finishTimer = null;
+    this._fallbackReadyTimer = null;
     this._exitTimer = null;
     this._boundKeyDown = null;
-    this._boundClickSkip = null;
+    this._boundClickStart = null;
   }
 
   /**
-   * Inicia la bienvenida de marca en paralelo con la carga real del sistema
-   * @param {Promise<void>} [readyPromise] Promesa opcional que indica carga de módulos lista
+   * Inicia la barra de carga en paralelo con el arranque del shell y habilita el botón "Iniciar"
+   * @param {Promise<void>} [readyPromise]
    */
   start(readyPromise = Promise.resolve()) {
     if (!this.overlay) {
@@ -37,6 +42,7 @@ export class StartupIntroController {
       return;
     }
 
+    this._ready = false;
     this._finished = false;
     this._clearTimers();
 
@@ -45,18 +51,25 @@ export class StartupIntroController {
     this.overlay.setAttribute('aria-hidden', 'false');
 
     if (this.progressFill) {
-      this.progressFill.style.width = '12%';
+      this.progressFill.style.width = '15%';
     }
     if (this.statusText) {
-      this.statusText.textContent = 'Inicializando sistema de proyección...';
+      this.statusText.textContent = 'Cargando motor de proyección...';
+    }
+    if (this.startBtn) {
+      this.startBtn.disabled = true;
+      this.startBtn.classList.remove('is-ready');
+    }
+    if (this.startBtnLabel) {
+      this.startBtnLabel.textContent = 'Cargando...';
     }
 
-    this._hydratingMetadata();
+    this._hydrateMetadata();
     this._bindInteractions();
 
     const prefersReducedMotion = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const targetDuration = prefersReducedMotion ? Math.min(this.durationMs, 1100) : this.durationMs;
+    const targetDuration = prefersReducedMotion ? Math.min(this.loadDurationMs, 400) : this.loadDurationMs;
 
     const startTime = performance.now();
     let coreReady = false;
@@ -67,27 +80,25 @@ export class StartupIntroController {
     });
 
     const tick = (now) => {
-      if (this._finished) return;
+      if (this._finished || this._ready) return;
       const elapsed = now - startTime;
       const ratio = Math.min(1, elapsed / targetDuration);
-      const pct = Math.round(12 + (88 * ratio));
+      const pct = Math.round(15 + (85 * ratio));
 
       if (this.progressFill) {
         this.progressFill.style.width = `${pct}%`;
       }
 
       if (this.statusText) {
-        if (ratio < 0.4) {
-          this.statusText.textContent = 'Inicializando motor de proyección...';
-        } else if (ratio < 0.8) {
-          this.statusText.textContent = 'Cargando Biblia, coritos y multimedia...';
+        if (ratio < 0.5) {
+          this.statusText.textContent = 'Cargando motor gráfico y multi-pantalla...';
         } else {
-          this.statusText.textContent = coreReady ? '¡Listo para el servicio!' : 'Finalizando preparación...';
+          this.statusText.textContent = 'Preparando Biblia, coritos y multimedia...';
         }
       }
 
       if (ratio >= 1 && coreReady) {
-        this.finish();
+        this.markReady();
         return;
       }
 
@@ -96,15 +107,51 @@ export class StartupIntroController {
 
     this._rafId = requestAnimationFrame(tick);
 
-    // Salvaguarda para nunca quedarse bloqueado si readyPromise demorase
-    this._finishTimer = setTimeout(() => {
-      if (!this._finished) {
-        this.finish();
+    // Salvaguarda para habilitar el botón "Iniciar" incluso si algún módulo demora
+    this._fallbackReadyTimer = setTimeout(() => {
+      if (!this._finished && !this._ready) {
+        this.markReady();
       }
-    }, Math.max(targetDuration + 900, 3200));
+    }, Math.max(targetDuration + 1200, 2200));
   }
 
-  async _hydratingMetadata() {
+  /**
+   * Activa visualmente el botón "Iniciar" y espera la confirmación del usuario
+   */
+  markReady() {
+    if (this._finished || this._ready) return;
+    this._ready = true;
+
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+    if (this._fallbackReadyTimer) {
+      clearTimeout(this._fallbackReadyTimer);
+      this._fallbackReadyTimer = null;
+    }
+
+    if (this.progressFill) {
+      this.progressFill.style.width = '100%';
+    }
+    if (this.statusText) {
+      this.statusText.textContent = '¡Sistema listo! Presiona Iniciar para comenzar.';
+    }
+    if (this.startBtn) {
+      this.startBtn.disabled = false;
+      this.startBtn.classList.add('is-ready');
+      this.startBtn.focus?.();
+    }
+    if (this.startBtnLabel) {
+      this.startBtnLabel.textContent = 'Iniciar';
+    }
+
+    if (!this.waitForUserStart) {
+      this.finish();
+    }
+  }
+
+  async _hydrateMetadata() {
     try {
       if (window.bibleAPI?.system?.getAppInfo) {
         const info = await window.bibleAPI.system.getAppInfo();
@@ -143,17 +190,19 @@ export class StartupIntroController {
   _bindInteractions() {
     this._unbindInteractions();
 
-    this._boundClickSkip = (e) => {
+    this._boundClickStart = (e) => {
       if (e) e.stopPropagation();
+      if (!this._ready) return;
       this.finish(true);
     };
-    this.skipBtn?.addEventListener('click', this._boundClickSkip);
+    this.startBtn?.addEventListener('click', this._boundClickStart);
 
     this._boundKeyDown = (e) => {
       if (this._finished) return;
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (!this._ready && e.key !== 'Escape') return;
         this.finish(true);
       }
     };
@@ -161,9 +210,9 @@ export class StartupIntroController {
   }
 
   _unbindInteractions() {
-    if (this._boundClickSkip) {
-      this.skipBtn?.removeEventListener('click', this._boundClickSkip);
-      this._boundClickSkip = null;
+    if (this._boundClickStart) {
+      this.startBtn?.removeEventListener('click', this._boundClickStart);
+      this._boundClickStart = null;
     }
     if (this._boundKeyDown) {
       window.removeEventListener('keydown', this._boundKeyDown, true);
@@ -176,9 +225,9 @@ export class StartupIntroController {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
-    if (this._finishTimer) {
-      clearTimeout(this._finishTimer);
-      this._finishTimer = null;
+    if (this._fallbackReadyTimer) {
+      clearTimeout(this._fallbackReadyTimer);
+      this._fallbackReadyTimer = null;
     }
     if (this._exitTimer) {
       clearTimeout(this._exitTimer);
@@ -187,11 +236,12 @@ export class StartupIntroController {
   }
 
   /**
-   * Cierra con transición suave el intro y notifica al shell principal
+   * Cierra suavemente la pantalla de bienvenida e inicia la interfaz del operador
    */
   finish(immediate = false) {
     if (this._finished) return;
     this._finished = true;
+    this._ready = true;
     this._clearTimers();
     this._unbindInteractions();
 
@@ -210,7 +260,7 @@ export class StartupIntroController {
     this.overlay.classList.add('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'true');
 
-    const hideDelay = immediate ? 140 : 280;
+    const hideDelay = immediate ? 180 : 280;
     this._exitTimer = setTimeout(() => {
       if (this.overlay) {
         this.overlay.hidden = true;
@@ -224,4 +274,3 @@ export class StartupIntroController {
     }, hideDelay);
   }
 }
-

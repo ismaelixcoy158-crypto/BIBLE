@@ -793,11 +793,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   initAgileScroll();
 
   /**
-   * Sistema de Aceptación de Términos, Reglas y Condiciones (Proyecto Ixcoydev)
-   * Requiere aceptación previa al primer uso del sistema tras ser descargado/instalado.
-   * Proporciona acceso posterior para consulta en cualquier momento.
+   * Sistema de Aceptación Única de Términos, Reglas y Condiciones (Proyecto Ixcoydev)
+   * Persiste en SQLite (userData/bible.db) y localStorage para que tras aceptarse una vez
+   * no vuelva a aparecer al abrir o actualizar la aplicación.
    */
-  function initTermsAndConditions() {
+  async function initTermsAndConditions() {
     const modal = document.getElementById('termsConditionsModal');
     const backdrop = document.getElementById('termsBackdrop');
     const chk = document.getElementById('chkAcceptTerms');
@@ -811,8 +811,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     const TERMS_KEY = 'bible_terms_accepted_v1';
     let isReviewMode = false;
 
-    // Verificar si ya fue aceptado previamente
-    const alreadyAccepted = localStorage.getItem(TERMS_KEY) === 'true';
+    const localAccepted = localStorage.getItem(TERMS_KEY) === 'true';
+    let dbAccepted = false;
+    try {
+      const saved = await window.bibleAPI?.db?.getSetting?.('terms_accepted');
+      dbAccepted = saved === true || saved === 'true' || saved === 1;
+    } catch {}
+
+    const alreadyAccepted = localAccepted || dbAccepted;
+
+    // Sincronizar ambos almacenes si uno ya contaba con aceptación previa
+    if (alreadyAccepted) {
+      if (!localAccepted) {
+        try { localStorage.setItem(TERMS_KEY, 'true'); } catch {}
+      }
+      if (!dbAccepted) {
+        try { await window.bibleAPI?.db?.setSetting?.('terms_accepted', true); } catch {}
+      }
+    }
 
     // Función global para abrir el modal (en modo obligatorio o en modo lectura)
     window.openTermsModal = function(reviewMode = false) {
@@ -851,14 +867,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-    btnAccept?.addEventListener('click', () => {
-      localStorage.setItem(TERMS_KEY, 'true');
+    btnAccept?.addEventListener('click', async () => {
+      try { localStorage.setItem(TERMS_KEY, 'true'); } catch {}
       try {
-        window.electronAPI?.db?.setSetting({ key: 'terms_accepted', value: true });
+        await window.bibleAPI?.db?.setSetting?.('terms_accepted', true);
       } catch (e) {
-        // Silencioso si no está disponible
+        console.warn('[Shell] No se pudo guardar aceptación de términos en SQLite:', e);
       }
+      pendingTermsModalOnIntroEnd = false;
       closeModal();
+      document.getElementById('bibleSearchInput')?.focus();
     });
 
     btnClose?.addEventListener('click', () => closeModal());
@@ -867,7 +885,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (isReviewMode) closeModal();
     });
 
-    // Si aún no ha sido aceptado por el usuario, abrir tras finalizar la intro de bienvenida
+    // Solo exigir aceptación la primera vez si no consta en localStorage ni en SQLite
     if (!alreadyAccepted) {
       if (introController && !introController._finished) {
         pendingTermsModalOnIntroEnd = true;
@@ -877,7 +895,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  initTermsAndConditions();
+  await initTermsAndConditions();
 
   // Botones discretos de marca Ixcoydev y re-reproducción de intro en la barra lateral
   const btnOpenBrandAbout = document.getElementById('btnOpenBrandAbout');

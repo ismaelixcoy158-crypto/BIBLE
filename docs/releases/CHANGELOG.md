@@ -4,6 +4,16 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.2] — 2026-12-11 (Botón "Iniciar" en Intro IXCOYDEV y Términos de Aceptación Única)
+
+### Intro de Marca Mejorada y Flujo de Inicio
+- **Rediseño Panorámico de Estudio (`src/renderer/shared/css/intro.css`, `shell.html`):** textura geométrica sutil, foco luminoso cálido, aura dorada del logotipo `bible-logo.png`, tarjeta destacada **IXCOYDEV** y cuadrícula visual de capacidades con íconos (*Biblia Rápida*, *Coritos en Vivo*, *Predicación*, *Spots & Remoto*).
+- **Carga Rápida -> Botón `Iniciar` (`src/renderer/shared/js/startup-intro.js`):** la barra de carga se completa en ~850 ms mientras inicializa la app y habilita el botón dorado **`Iniciar`** (`Enter` / `Espacio` / clic), esperando la confirmación del operador para que siempre sea visible la marca antes de entrar.
+- **Aceptación Única Real de Términos y Condiciones (`src/renderer/shared/js/shell.js`):** corregido bug previo que intentaba escribir en `window.electronAPI` inexistente; ahora consulta y persiste `'terms_accepted'` directamente en **SQLite** (`window.bibleAPI.db`) y `localStorage`, evitando que vuelva a aparecer después de aceptarse una vez tras descargar/actualizar.
+- **Pruebas y Documentación:** ampliada suite `tests/unit/startup-intro.test.js` (**128/128 pruebas aprobadas**) y actualizado [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.1] — 2026-12-11 (Intro de Bienvenida y Visibilidad de Marca IXCOYDEV)
 
 ### Experiencia de Arranque y Promoción de Marca (`Ixcoydev`)

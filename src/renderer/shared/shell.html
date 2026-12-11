@@ -22,15 +22,20 @@
 <body>
   <!-- Pantalla de Bienvenida e Intro de Marca IXCOYDEV (visible desde el primer fotograma) -->
   <div id="startupIntroOverlay" class="startup-intro-overlay" role="dialog" aria-label="Bienvenida BIBLE por Ixcoydev">
+    <div class="intro-bg-grid"></div>
     <div class="intro-spotlight-beam"></div>
+
     <div class="intro-stage">
       <div class="intro-studio-pill">
         <span class="intro-studio-dot"></span>
         <span>IXCOYDEV · MINISTERIO DIGITAL</span>
       </div>
 
-      <div class="intro-logo-wrap">
-        <img src="assets/bible-logo.png" alt="Logotipo oficial de BIBLE" class="intro-logo-img">
+      <div class="intro-logo-stage">
+        <div class="intro-logo-aura"></div>
+        <div class="intro-logo-wrap">
+          <img src="assets/bible-logo.png" alt="Logotipo oficial de BIBLE" class="intro-logo-img">
+        </div>
       </div>
 
       <h1 class="intro-app-title">BIBLE</h1>
@@ -38,7 +43,7 @@
 
       <div class="intro-brand-card">
         <div class="intro-brand-headline">
-          <span>Desarrollado por</span>
+          <span>Creado por</span>
           <span class="intro-brand-name" id="introBrandName">IXCOYDEV</span>
           <span class="intro-brand-badge">100% Gratuito · Sin Fines de Lucro</span>
         </div>
@@ -47,32 +52,67 @@
         </p>
       </div>
 
-      <div class="intro-features-row">
-        <span class="intro-feature-chip">Biblia RV1909 / RVG</span>
-        <span class="intro-feature-chip">Coritos Pentecostales</span>
-        <span class="intro-feature-chip">Predicación PPTX / PDF</span>
-        <span class="intro-feature-chip">Spots 4K · Control Remoto</span>
+      <div class="intro-capabilities-grid">
+        <div class="intro-cap-item">
+          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/>
+            <path d="M6 6h10M6 10h10"/>
+          </svg>
+          <span class="intro-cap-title">Biblia Rápida</span>
+          <span class="intro-cap-sub">RV1909 · RVG</span>
+        </div>
+        <div class="intro-cap-item">
+          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
+            <path d="M9 18V5l12-2v13"/>
+            <circle cx="6" cy="18" r="3"/>
+            <circle cx="18" cy="16" r="3"/>
+          </svg>
+          <span class="intro-cap-title">Coritos en Vivo</span>
+          <span class="intro-cap-sub">600+ · Repertorios</span>
+        </div>
+        <div class="intro-cap-item">
+          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
+            <rect width="20" height="14" x="2" y="3" rx="2"/>
+            <path d="M8 21h8M12 17v4"/>
+          </svg>
+          <span class="intro-cap-title">Predicación</span>
+          <span class="intro-cap-sub">PPTX · PDF · Imágenes</span>
+        </div>
+        <div class="intro-cap-item">
+          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
+            <rect width="18" height="18" x="3" y="3" rx="2"/>
+            <path d="m10 8 6 4-6 4V8Z"/>
+          </svg>
+          <span class="intro-cap-title">Spots &amp; Remoto</span>
+          <span class="intro-cap-sub">4K · Ruleta · Wi-Fi</span>
+        </div>
       </div>
 
-      <div class="intro-progress-area">
-        <div class="intro-progress-track">
-          <div id="introProgressFill" class="intro-progress-fill"></div>
+      <div class="intro-action-panel">
+        <div class="intro-progress-wrap">
+          <div class="intro-progress-track">
+            <div id="introProgressFill" class="intro-progress-fill"></div>
+          </div>
+          <div class="intro-status-row">
+            <span id="introStatusText" class="intro-status-text">Cargando sistema y base bíblica...</span>
+            <span id="introChurchWelcome" class="intro-church-welcome" style="display: none;"></span>
+          </div>
         </div>
-        <div class="intro-status-row">
-          <span id="introStatusText" class="intro-status-text">Inicializando sistema de proyección...</span>
-          <span id="introChurchWelcome" class="intro-church-welcome" style="display: none;"></span>
-        </div>
-      </div>
 
-      <div class="intro-footer-row">
-        <div class="intro-meta-badges">
-          <span class="intro-meta-pill" id="introVersionBadge">v0.2.1</span>
-          <span class="intro-meta-pill" id="introPlatformBadge">Escritorio</span>
+        <div class="intro-footer-row">
+          <div class="intro-meta-badges">
+            <span class="intro-meta-pill" id="introVersionBadge">v0.2.2</span>
+            <span class="intro-meta-pill" id="introPlatformBadge">Escritorio</span>
+          </div>
+          <button type="button" id="btnStartBibleIntro" class="intro-start-btn" disabled title="Iniciar BIBLE">
+            <span class="intro-btn-spinner" aria-hidden="true"></span>
+            <span class="intro-btn-label" id="introStartBtnLabel">Cargando...</span>
+            <span class="intro-btn-arrow" aria-hidden="true">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </span>
+            <kbd class="intro-start-kbd">Enter</kbd>
+          </button>
         </div>
-        <button type="button" id="btnSkipStartupIntro" class="intro-skip-btn" title="Entrar ahora sin esperar (Esc / Enter)">
-          <span>Entrar ahora</span>
-          <kbd>Esc</kbd>
-        </button>
       </div>
     </div>
   </div>
@@ -223,7 +263,7 @@
         <button type="button" class="sidebar-brand-btn" id="btnOpenBrandAbout" title="Acerca del proyecto Ixcoydev y reglas de uso">
           <div class="sidebar-brand-top">
             <span class="sidebar-brand-tag">IXCOYDEV</span>
-            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.1</span>
+            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.2</span>
           </div>
           <div class="sidebar-brand-sub">Software Ministerial Libre</div>
         </button>
