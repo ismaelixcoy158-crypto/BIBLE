@@ -4,8 +4,28 @@
  */
 
 import { cloudRemoteRelay } from './cloud-remote-relay.js';
+import { StartupIntroController } from './startup-intro.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Iniciar pantalla de bienvenida e intro de marca Ixcoydev en paralelo con la carga
+  let resolveCoreReady = () => {};
+  const coreReadyPromise = new Promise((resolve) => {
+    resolveCoreReady = resolve;
+  });
+
+  let pendingTermsModalOnIntroEnd = false;
+  const introController = new StartupIntroController({
+    onFinish: () => {
+      if (pendingTermsModalOnIntroEnd && typeof window.openTermsModal === 'function') {
+        pendingTermsModalOnIntroEnd = false;
+        window.openTermsModal(false);
+      } else {
+        document.getElementById('bibleSearchInput')?.focus();
+      }
+    }
+  });
+  introController.start(coreReadyPromise);
+
   // Elementos de la interfaz
   const tallyBadge = document.getElementById('tallyStatusBadge');
   const previewBg = document.getElementById('previewBg');
@@ -847,14 +867,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (isReviewMode) closeModal();
     });
 
-    // Si aún no ha sido aceptado por el usuario, abrir inmediatamente
+    // Si aún no ha sido aceptado por el usuario, abrir tras finalizar la intro de bienvenida
     if (!alreadyAccepted) {
-      window.openTermsModal(false);
+      if (introController && !introController._finished) {
+        pendingTermsModalOnIntroEnd = true;
+      } else {
+        window.openTermsModal(false);
+      }
     }
   }
 
   initTermsAndConditions();
 
+  // Botones discretos de marca Ixcoydev y re-reproducción de intro en la barra lateral
+  const btnOpenBrandAbout = document.getElementById('btnOpenBrandAbout');
+  const btnReplayIntro = document.getElementById('btnReplayIntro');
+
+  btnOpenBrandAbout?.addEventListener('click', () => {
+    if (typeof window.openTermsModal === 'function') {
+      window.openTermsModal(true);
+    }
+  });
+
+  btnReplayIntro?.addEventListener('click', () => {
+    const replayCtrl = new StartupIntroController({
+      onFinish: () => {
+        document.getElementById('bibleSearchInput')?.focus();
+      }
+    });
+    replayCtrl.start(Promise.resolve());
+  });
+
   // Carga inicial
-  switchModule(currentActiveModule);
+  await switchModule(currentActiveModule);
+  resolveCoreReady();
 });

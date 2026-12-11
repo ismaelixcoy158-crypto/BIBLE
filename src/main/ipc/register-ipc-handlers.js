@@ -13,6 +13,7 @@ const BibleRepository = require('../../database/repositories/bible.repository.js
 const ChorusesRepository = require('../../database/repositories/choruses.repository.js');
 const RouletteRepository = require('../../database/repositories/roulette.repository.js');
 const windowManager = require('../windows/window-manager.js');
+const { getAppInfo } = require('../services/app-info-service.js');
 
 /**
  * Registra todos los manejadores IPC con validación estricta de parámetros
@@ -121,7 +122,11 @@ function registerIpcHandlers() {
     ).all(safeLimit);
   });
 
-  // --- 3. PANTALLAS ---
+  // --- 3. PANTALLAS Y METADATOS DE SISTEMA ---
+  ipcMain.handle('system:get-app-info', async () => {
+    return getAppInfo();
+  });
+
   ipcMain.handle('system:get-displays', async () => {
     return windowManager.getDisplays();
   });

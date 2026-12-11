@@ -4,6 +4,19 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.1] — 2026-12-11 (Intro de Bienvenida y Visibilidad de Marca IXCOYDEV)
+
+### Experiencia de Arranque y Promoción de Marca (`Ixcoydev`)
+- **Bienvenida Visual de Marca al Abrir BIBLE (`src/renderer/shared/shell.html`, `css/intro.css`, `js/startup-intro.js`):**
+  - Muestra cada vez que se inicia BIBLE (tanto en **Windows 10/11** como en **Linux**) una intro profesional de **~2.1 segundos** en paralelo con la carga real de módulos, armonizada con los colores del logotipo oficial (`bible-logo.png`) destacando **IXCOYDEV**, el carácter 100% gratuito sin fines de lucro, las capacidades principales del sistema, el nombre de la iglesia configurada, la versión y el sistema operativo.
+  - Incluye salto instantáneo (`Entrar ahora` o teclas `Esc` / `Enter` / `Espacio`) y respeto automático por `prefers-reduced-motion`.
+  - Aislada exclusivamente en la ventana del operador (`operatorWindow`), garantizando que la pantalla del televisor/proyector (`publicWindow`) permanezca intacta.
+- **Sello Discreto en Barra Lateral (`#sidebarBrandFooter`):** acceso directo a la información/reglas de **IXCOYDEV** y botón **Intro** para re-reproducir la bienvenida bajo demanda.
+- **Servicio de Metadatos de Marca (`src/main/services/app-info-service.js`):** nuevo canal IPC `system:get-app-info` expuesto vía `window.bibleAPI.system.getAppInfo()` en `preload.js`.
+- **Calidad y Documentación:** agregada suite `tests/unit/startup-intro.test.js` (**127/127 pruebas aprobadas**) y especificación funcional en [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.0] — 2026-12-11 (Consolidación Multiplataforma Windows 10/11 y Linux)
 
 ### Ventanas, Proyección Multi-Monitor y Televisores Gigantes

@@ -46,8 +46,9 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     recordHistory: (entry) => ipcRenderer.invoke('db:record-history', entry)
   },
 
-  // Pantallas y hardware
+  // Pantallas, hardware y metadatos de marca/sistema
   system: {
+    getAppInfo: () => ipcRenderer.invoke('system:get-app-info'),
     getDisplays: () => ipcRenderer.invoke('system:get-displays'),
     getModuleHtml: (moduleName) => ipcRenderer.invoke('system:get-module-html', moduleName),
     openExternal: (url) => ipcRenderer.invoke('system:open-external', url)

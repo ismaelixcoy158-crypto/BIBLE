@@ -1,0 +1,133 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const appInfoService = require('../../src/main/services/app-info-service.js');
+
+describe('StartupIntro — Bienvenida de Marca IXCOYDEV y Metadatos Multiplataforma', () => {
+  const rootDir = path.join(__dirname, '../..');
+  const sharedDir = path.join(rootDir, 'src/renderer/shared');
+
+  it('debe exponer metadatos oficiales de marca Ixcoydev y versión de package.json', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    const info = appInfoService.getAppInfo();
+
+    assert.equal(info.name, 'BIBLE');
+    assert.equal(info.brand, 'IXCOYDEV');
+    assert.equal(info.brandFullName, 'Ixcoydev Studio');
+    assert.equal(info.version, pkg.version);
+    assert.ok(info.mission.toLowerCase().includes('gratuito'), 'debe destacar la misión gratuita');
+    assert.equal(appInfoService.getPlatformLabel('win32'), 'Windows 10 / 11');
+    assert.equal(appInfoService.getPlatformLabel('linux'), 'Linux Escritorio');
+  });
+
+  it('debe registrar system:get-app-info en IPC y exponerlo en preload.js', () => {
+    const ipcSrc = fs.readFileSync(path.join(rootDir, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(rootDir, 'src/preload/preload.js'), 'utf8');
+
+    assert.ok(ipcSrc.includes("ipcMain.handle('system:get-app-info'"), 'IPC debe registrar system:get-app-info');
+    assert.ok(preloadSrc.includes('getAppInfo:'), 'preload debe exponer system.getAppInfo');
+  });
+
+  it('debe incluir la pantalla de intro de marca IXCOYDEV en shell.html sin afectar la TV congregacional', () => {
+    const shellHtml = fs.readFileSync(path.join(sharedDir, 'shell.html'), 'utf8');
+    const projectionHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/projection.html'), 'utf8');
+    const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
+
+    assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
+    assert.ok(shellHtml.includes('IXCOYDEV'), 'la intro debe promocionar visiblemente la marca IXCOYDEV');
+    assert.ok(shellHtml.includes('id="btnSkipStartupIntro"'), 'debe incluir botón para saltar al instante');
+    assert.ok(shellHtml.includes('id="sidebarBrandFooter"'), 'debe incluir sello discreto en barra lateral');
+    assert.ok(shellHtml.includes('id="btnReplayIntro"'), 'debe permitir re-reproducir la intro desde la barra lateral');
+    assert.ok(shellHtml.includes('css/intro.css'), 'debe enlazar la hoja de estilos intro.css');
+
+    assert.ok(introCss.includes('prefers-reduced-motion'), 'intro.css debe respetar accesibilidad de movimiento reducido');
+    assert.equal(
+      projectionHtml.includes('startupIntroOverlay'),
+      false,
+      'la salida pública al televisor jamás debe mostrar pantallas promocionales al abrir'
+    );
+  });
+
+  it('debe mantener duración ágil (<= 2500ms) y limpiar listeners al omitir o finalizar', async () => {
+    const introJs = fs.readFileSync(path.join(sharedDir, 'js/startup-intro.js'), 'utf8');
+    const durationMatch = introJs.match(/DEFAULT_INTRO_DURATION_MS\s*=\s*(\d+)/);
+
+    assert.ok(durationMatch, 'debe definir DEFAULT_INTRO_DURATION_MS');
+    const duration = Number(durationMatch[1]);
+    assert.ok(duration > 1000 && duration <= 2500, `la duración debe ser rápida y legible (recibido: ${duration}ms)`);
+
+    // Verificar ciclo de vida real cargando módulo ES sin dependencias externas
+    const overlayEl = {
+      hidden: false,
+      style: {},
+      attributes: {},
+      classList: {
+        classes: new Set(),
+        add(c) { this.classes.add(c); },
+        remove(c) { this.classes.delete(c); }
+      },
+      setAttribute(k, v) { this.attributes[k] = v; }
+    };
+    const skipBtnEl = {
+      listeners: {},
+      addEventListener(evt, fn) { this.listeners[evt] = fn; },
+      removeEventListener(evt, fn) {
+        if (this.listeners[evt] === fn) delete this.listeners[evt];
+      }
+    };
+    const elements = {
+      startupIntroOverlay: overlayEl,
+      introProgressFill: { style: {} },
+      introStatusText: { textContent: '' },
+      btnSkipStartupIntro: skipBtnEl
+    };
+
+    const windowListeners = new Map();
+    globalThis.document = {
+      getElementById: (id) => elements[id] || null
+    };
+    globalThis.window = {
+      bibleAPI: {
+        system: { getAppInfo: async () => appInfoService.getAppInfo() },
+        church: { getIdentity: async () => ({ name: 'Iglesia Central' }) }
+      },
+      matchMedia: () => ({ matches: false }),
+      addEventListener: (evt, fn) => windowListeners.set(evt, fn),
+      removeEventListener: (evt, fn) => {
+        if (windowListeners.get(evt) === fn) windowListeners.delete(evt);
+      }
+    };
+    globalThis.requestAnimationFrame = () => 1;
+    globalThis.cancelAnimationFrame = () => {};
+
+    try {
+      const { StartupIntroController } = await import('../../src/renderer/shared/js/startup-intro.js');
+      let finishedCalled = false;
+      const ctrl = new StartupIntroController({
+        durationMs: 1800,
+        onFinish: () => { finishedCalled = true; }
+      });
+
+      ctrl.start(Promise.resolve());
+      assert.equal(overlayEl.hidden, false);
+      assert.ok(windowListeners.has('keydown'), 'debe registrar atajo Escape/Enter');
+
+      // Simular salto inmediato (clic / Esc)
+      ctrl.finish(true);
+      assert.equal(overlayEl.classList.classes.has('is-exiting'), true);
+      assert.equal(windowListeners.has('keydown'), false, 'debe liberar listener de teclado al finalizar');
+
+      await new Promise((r) => setTimeout(r, 190));
+      assert.equal(overlayEl.hidden, true);
+      assert.equal(finishedCalled, true);
+    } finally {
+      delete globalThis.document;
+      delete globalThis.window;
+      delete globalThis.requestAnimationFrame;
+      delete globalThis.cancelAnimationFrame;
+    }
+  });
+});
+
