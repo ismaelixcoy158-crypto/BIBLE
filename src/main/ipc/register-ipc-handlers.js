@@ -215,8 +215,12 @@ function registerIpcHandlers() {
     return bibleRepo.searchReference(rawReference, version || 'RV1909');
   });
 
-  ipcMain.handle('bible:search-text', async (_event, { keyword, limit, version }) => {
-    return bibleRepo.searchByText(keyword, limit, version || 'RV1909');
+  ipcMain.handle('bible:search-text', async (_event, { keyword, limit, version, bookId }) => {
+    return bibleRepo.searchByText(keyword, limit, version || 'RV1909', { bookId });
+  });
+
+  ipcMain.handle('bible:find-books', async (_event, { query, limit }) => {
+    return bibleRepo.findBookMatches(query, limit || 8);
   });
 
   ipcMain.handle('bible:project-verse', async (_event, payload) => {

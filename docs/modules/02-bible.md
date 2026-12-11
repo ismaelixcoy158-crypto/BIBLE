@@ -4,21 +4,31 @@
 Facilitar la lectura, búsqueda ultrarrápida y proyección de las Sagradas Escrituras durante el servicio de predicación, lectura bíblica y momentos de adoración en la iglesia.
 Permite al operador localizar cualquier referencia en segundos mientras escribe, sin interrumpir jamás la pantalla pública hasta que el versículo es confirmado.
 
-## 2. Traducción Base
-- **Versión:** Reina-Valera 1909 (RV1909).
-- **Estatus Legal:** **Dominio público internacional**. 100% legal para distribución local preinstalada sin necesidad de licencias propietarias ni conexión a Internet.
-- **Alcance:** 66 libros canónicos (39 Antiguo Testamento, 27 Nuevo Testamento).
+## 2. Traducción Base y Versiones Disponibles
+- **Versiones integradas:** **Reina-Valera 1909 (`RV1909`)** y **Reina-Valera Gómez (`RVG`)**.
+- **Estatus Legal:** 100% disponibles en base de datos local SQLite + índice **FTS5** sin requerir conexión a Internet durante el servicio.
+- **Alcance:** 66 libros canónicos (39 Antiguo Testamento, 27 Nuevo Testamento, 31,102 versículos por versión).
 
-## 3. Motor Inteligente de Búsqueda por Teclado
-El operador puede escribir en cualquier momento en el campo de búsqueda rápida:
-- Nombres completos: `Juan 3:16`, `Génesis 1:1`, `Salmos 100:1`
-- Con o sin tildes: `Josue 1:9`, `Éxodo 20:3`
-- Abreviaturas estándar: `Jn 3:16`, `Gn 1:1`, `1Co 13:4`, `Sal 23:1`, `Ap 22:20`
-- Formatos compactos sin espacios: `juan3:16`, `jn3.16`, `1co13:4-8`, `gn1,1`
-- Rangos de versículos: `Juan 3:16-18`, `Romanos 8:28-30`
-- Tolerancia a errores menores tipográficos mediante normalización fonética y alias.
+## 3. Barra Dual de Búsqueda (`Por Referencia` vs `Por Frase / Lo que sabe`)
+En la parte superior del módulo (`#bibleSearchHeader`, enfocable con `Ctrl+F` / `Cmd+F`), el operador puede elegir explícitamente entre dos modos de búsqueda:
 
-**Regla de Emisión:** Escribir y explorar referencias es una operación en segundo plano local para el operador. La congregación conserva la proyección actual intacta hasta que el operador pulsa `Enter` o hace clic en "Proyectar".
+### 3.1 Modo **Por Referencia** (Completa o Parcial)
+Permite ubicar un pasaje aunque no se recuerde el capítulo o el versículo exacto:
+- **Solo libro o prefijo (sin capítulo ni versículo):** `Juan`, `hab`, `sa`, `1 Corintios`. Muestra la lista de libros coincidentes (`bible:find-books` / `BibleReferenceParser.findBookMatches`) y abre el libro seleccionado en la columna de libros y capítulos **sin interrumpir la pantalla pública**.
+- **Libro + capítulo (sin versículo):** `Salmos 23`, `Juan 3:`, `Génesis 1`. Abre el capítulo completo con vista previa de sus versículos para elegir manualmente o proyectar uno específico.
+- **Cita completa o rango:** `Juan 3:16`, `jn3.16`, `1co13:4-8`, `Romanos 8 28` (estilo Holyrics). Muestra vista previa inmediata con botones **Abrir** y **▶ Proyectar**.
+- **Sugerencia cruzada:** Si el usuario escribe palabras sin libro coincidente (ej. `"amor"` ya no se confunde con `"Amós"`), ofrece resultados por palabras con opción 1-clic para cambiar a modo frase.
+
+### 3.2 Modo **Por Frase / Lo que sabe** (Concordancia Bíblica FTS5)
+Pensado para cuando la persona recuerda palabras sueltas o una frase del versículo sin saber la cita:
+- Normalización Unicode segura que conserva tildes y `ñ` (`Jehová`, `Espíritu`, `niño`) y tolera búsquedas sin tildes (`jehova`, `espiritu`).
+- Rankeo que prioriza versículos donde la frase completa aparece unida, con resaltado visual (`<mark>`) insensible a tildes en los resultados.
+- **Filtro opcional por libro** (`#selectSearchBookScope`): permite buscar en **Toda la Biblia** o acotar la frase a un libro específico (`San Juan`, `Salmos`, etc.), con botón rápido para ampliar a toda la Biblia si no hubo coincidencias en ese libro.
+
+### 3.3 Escritura Directa en Pantalla (`HUD Cita Rápida`)
+Sin importar en qué columna esté mirando, escribir directamente fuera de campos de texto sigue abriendo el HUD flotante estilo Holyrics (`juan 3 16` + `Enter`). Si la referencia escrita es parcial (`Juan` o `Salmos 23` sin versículo), navega al libro o capítulo en el panel del operador sin proyectar de golpe `1:1` al televisor.
+
+**Regla de Emisión:** Escribir, buscar libros, abrir capítulos o revisar coincidencias de frase es una operación segura del operador. La congregación conserva la proyección actual intacta hasta que el operador confirma con **▶ Proyectar**, `Shift+Enter` o `Enter` sobre el versículo en pantalla.
 
 ## 4. Navegación Ágil por Teclado
 - `Flecha Derecha` (`ArrowRight`): Avanza al siguiente versículo. Si está proyectando, actualiza la proyección al instante.

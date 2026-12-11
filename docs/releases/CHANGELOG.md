@@ -4,6 +4,21 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.5] — 2026-12-11 (Módulo Biblia: Búsqueda Dual por Referencia Parcial/Completa y por Frase Conocida)
+
+### Mejoras en el Módulo de Biblia (`Windows 10/11` y `Linux`)
+- **Dos Modos Explícitos de Búsqueda en la Barra Superior (`bible.html`, `bible.js`, `bible.css`):**
+  - **Por Referencia:** admite tanto citas completas (`Juan 3:16`, `Salmos 23:1-6`) como referencias parciales sin versículo (`Salmos 23`, `Juan 3:`) e incluso solo el nombre o prefijo del libro sin capítulo ni versículo (`Juan`, `hab`, `sa`), mostrando libros coincidentes o los versículos del capítulo para abrir sin interrumpir accidentalmente la proyección en vivo.
+  - **Por Frase / Lo que sabe:** búsqueda concordante FTS5 con filtro opcional por libro específico (`#selectSearchBookScope`), tolerancia bidireccional a tildes y `ñ` (`Jehová` / `jehova`), ordenamiento priorizado de frases completas, resaltado seguro de palabras coincidentes y botones independientes **Abrir** y **▶ Proyectar**.
+- **Correcciones en Motor de Búsqueda y Contraste Visual:**
+  - `src/database/repositories/bible.repository.js`: corregida la normalización Unicode para preservar tildes y `ñ` durante búsquedas FTS5/fallback, devueltos capítulos completos en `searchReference` cuando no se especifica versículo y añadido `findBookMatches()` + filtro opcional `{ bookId }` en `searchByText()`.
+  - `src/main/services/bible-reference-parser.js`: añadida coincidencia de múltiples libros (`findBookMatches` incluyendo palabras internas de libros numerados como *Samuel*) y restringida la tolerancia Levenshtein a términos de `>= 5` letras para evitar que palabras comunes en español como `"amor"` se confundan con libros cortos (`"Amós"`).
+  - `src/renderer/modules/bible/css/bible.css`: corregido contraste de `.fts-book-name` y elementos del desplegable para los 8 temas claros y oscuros mediante variables semánticas (`--text-primary`, `--bg-surface`, `--accent-primary`).
+- **IPC y Preload (`register-ipc-handlers.js`, `preload.js`):** nuevo canal `bible:find-books` y soporte de `bookId` opcional en `bible:search-text`.
+- **Pruebas y Documentación:** ampliada verificación en `tests/unit/bible-dual-search.test.js` y documentado en [docs/modules/02-bible.md](../modules/02-bible.md).
+
+---
+
 ## [0.2.4] — 2026-12-11 (Intro Ultra-Minimalista "Startup IXCOY · Tecnología que avanza" Adaptativa al Tema)
 
 ### Rediseño Visual Puro y Sincronización con Temas del Desarrollador/Operador

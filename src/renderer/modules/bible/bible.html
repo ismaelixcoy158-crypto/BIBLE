@@ -48,8 +48,83 @@
     </div>
   </div>
 
-  <!-- Dropdown Flotante de Concordancia Bíblica FTS5 (Búsqueda por palabras) -->
-  <div id="ftsSearchResults" class="fts-search-results-floating" style="display: none;"></div>
+  <!-- Barra Superior de Búsqueda Dual (Por Referencia parcial/completa o Por Frase) -->
+  <div class="bible-search-header" id="bibleSearchHeader">
+    <div class="bible-search-bar-row">
+      <div class="bible-search-mode-switch" role="tablist" aria-label="Tipo de búsqueda bíblica">
+        <button
+          type="button"
+          id="btnModeReference"
+          class="search-mode-btn active"
+          data-search-mode="reference"
+          role="tab"
+          aria-selected="true"
+          title="Buscar por referencia completa o parcial (ej. Juan 3:16, Salmos 23 o solo Juan)"
+        >
+          Por Referencia
+        </button>
+        <button
+          type="button"
+          id="btnModePhrase"
+          class="search-mode-btn"
+          data-search-mode="phrase"
+          role="tab"
+          aria-selected="false"
+          title="Buscar por palabras o lo que recuerde del versículo"
+        >
+          Por Frase / Lo que sabe
+        </button>
+      </div>
+
+      <div class="bible-search-input-wrap">
+        <svg class="bible-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="text"
+          id="bibleSearchInput"
+          class="bible-search-input"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Ej: Juan 3:16, Salmos 23, o solo Juan..."
+          aria-label="Buscar en la Biblia"
+        />
+        <button
+          type="button"
+          id="btnClearBibleSearch"
+          class="bible-search-clear-btn"
+          style="display: none;"
+          title="Limpiar búsqueda (Esc)"
+          aria-label="Limpiar búsqueda"
+        >
+          &times;
+        </button>
+      </div>
+
+      <select
+        id="selectSearchBookScope"
+        class="search-book-scope-select"
+        style="display: none;"
+        title="Limitar búsqueda por frase a un libro específico"
+        aria-label="Filtrar búsqueda por libro"
+      >
+        <option value="">Toda la Biblia</option>
+      </select>
+
+      <button
+        type="button"
+        id="btnRunBibleSearch"
+        class="bible-search-submit-btn"
+        title="Ejecutar búsqueda (Enter)"
+      >
+        Buscar
+      </button>
+    </div>
+
+    <!-- Dropdown Flotante de Resultados (Libros, Referencias y Concordancia FTS5) -->
+    <div id="ftsSearchResults" class="fts-search-results-floating" style="display: none;"></div>
+  </div>
 
   <!-- Panel Principal Dividido en 3 Columnas con Separadores Arrastrables -->
   <div class="bible-main-grid" id="bibleMainGrid">
