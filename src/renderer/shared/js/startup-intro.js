@@ -1,10 +1,10 @@
 /**
- * BIBLE · IXCOYDEV — Controlador de Intro y Bienvenida de Marca
- * Carga el sistema en paralelo, muestra progreso real, habilita el botón "Iniciar"
- * al instante y mantiene visible la bienvenida de marca hasta que el usuario pulsa Iniciar.
+ * BIBLE · Startup IXCOY — Controlador de Intro Minimalista
+ * Carga el sistema en paralelo, ilumina el botón "Iniciar" y transmite
+ * con elegancia el propósito de Startup IXCOY: "Hacemos tecnología para la iglesia."
  */
 
-export const DEFAULT_INTRO_LOAD_MS = 850;
+export const DEFAULT_INTRO_LOAD_MS = 800;
 
 export class StartupIntroController {
   constructor({ loadDurationMs = DEFAULT_INTRO_LOAD_MS, waitForUserStart = true, onFinish = null } = {}) {
@@ -13,13 +13,14 @@ export class StartupIntroController {
     this.onFinish = onFinish;
 
     this.overlay = document.getElementById('startupIntroOverlay');
+    this.progressTrack = document.getElementById('introProgressTrack');
     this.progressFill = document.getElementById('introProgressFill');
     this.statusText = document.getElementById('introStatusText');
+    this.churchWelcomeWrap = document.getElementById('introChurchWelcomeWrap');
     this.churchWelcome = document.getElementById('introChurchWelcome');
     this.versionBadge = document.getElementById('introVersionBadge');
     this.platformBadge = document.getElementById('introPlatformBadge');
     this.brandNameEl = document.getElementById('introBrandName');
-    this.brandMissionEl = document.getElementById('introBrandMission');
     this.startBtn = document.getElementById('btnStartBibleIntro');
     this.startBtnLabel = document.getElementById('introStartBtnLabel');
 
@@ -33,7 +34,7 @@ export class StartupIntroController {
   }
 
   /**
-   * Inicia la barra de carga en paralelo con el arranque del shell y habilita el botón "Iniciar"
+   * Inicia la carga en paralelo con la app y prepara el botón "Iniciar"
    * @param {Promise<void>} [readyPromise]
    */
   start(readyPromise = Promise.resolve()) {
@@ -50,11 +51,14 @@ export class StartupIntroController {
     this.overlay.classList.remove('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'false');
 
+    if (this.progressTrack) {
+      this.progressTrack.classList.remove('is-complete');
+    }
     if (this.progressFill) {
       this.progressFill.style.width = '15%';
     }
     if (this.statusText) {
-      this.statusText.textContent = 'Cargando motor de proyección...';
+      this.statusText.textContent = 'Inicializando sistema...';
     }
     if (this.startBtn) {
       this.startBtn.disabled = true;
@@ -69,7 +73,7 @@ export class StartupIntroController {
 
     const prefersReducedMotion = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const targetDuration = prefersReducedMotion ? Math.min(this.loadDurationMs, 400) : this.loadDurationMs;
+    const targetDuration = prefersReducedMotion ? Math.min(this.loadDurationMs, 350) : this.loadDurationMs;
 
     const startTime = performance.now();
     let coreReady = false;
@@ -89,14 +93,6 @@ export class StartupIntroController {
         this.progressFill.style.width = `${pct}%`;
       }
 
-      if (this.statusText) {
-        if (ratio < 0.5) {
-          this.statusText.textContent = 'Cargando motor gráfico y multi-pantalla...';
-        } else {
-          this.statusText.textContent = 'Preparando Biblia, coritos y multimedia...';
-        }
-      }
-
       if (ratio >= 1 && coreReady) {
         this.markReady();
         return;
@@ -107,16 +103,15 @@ export class StartupIntroController {
 
     this._rafId = requestAnimationFrame(tick);
 
-    // Salvaguarda para habilitar el botón "Iniciar" incluso si algún módulo demora
     this._fallbackReadyTimer = setTimeout(() => {
       if (!this._finished && !this._ready) {
         this.markReady();
       }
-    }, Math.max(targetDuration + 1200, 2200));
+    }, Math.max(targetDuration + 1000, 2000));
   }
 
   /**
-   * Activa visualmente el botón "Iniciar" y espera la confirmación del usuario
+   * Activa el botón "Iniciar" y mantiene la bienvenida minimalista hasta la acción del usuario
    */
   markReady() {
     if (this._finished || this._ready) return;
@@ -134,8 +129,11 @@ export class StartupIntroController {
     if (this.progressFill) {
       this.progressFill.style.width = '100%';
     }
+    if (this.progressTrack) {
+      this.progressTrack.classList.add('is-complete');
+    }
     if (this.statusText) {
-      this.statusText.textContent = '¡Sistema listo! Presiona Iniciar para comenzar.';
+      this.statusText.textContent = 'Listo · Presiona Iniciar o Enter';
     }
     if (this.startBtn) {
       this.startBtn.disabled = false;
@@ -162,11 +160,8 @@ export class StartupIntroController {
           if (this.platformBadge && info.platformLabel) {
             this.platformBadge.textContent = info.platformLabel;
           }
-          if (this.brandNameEl && info.brand) {
-            this.brandNameEl.textContent = info.brand;
-          }
-          if (this.brandMissionEl && info.mission) {
-            this.brandMissionEl.textContent = info.mission;
+          if (this.brandNameEl && info.brandFullName) {
+            this.brandNameEl.textContent = info.brandFullName.toUpperCase();
           }
           const sidebarVer = document.getElementById('sidebarVersionBadge');
           if (sidebarVer && info.version) {
@@ -181,7 +176,9 @@ export class StartupIntroController {
         const identity = await window.bibleAPI.church.getIdentity();
         if (identity?.name && identity.name !== 'Mi Iglesia' && this.churchWelcome) {
           this.churchWelcome.textContent = identity.name;
-          this.churchWelcome.style.display = 'inline';
+          if (this.churchWelcomeWrap) {
+            this.churchWelcomeWrap.style.display = 'inline';
+          }
         }
       }
     } catch {}
@@ -236,7 +233,7 @@ export class StartupIntroController {
   }
 
   /**
-   * Cierra suavemente la pantalla de bienvenida e inicia la interfaz del operador
+   * Cierra suavemente la bienvenida minimalista
    */
   finish(immediate = false) {
     if (this._finished) return;
@@ -249,7 +246,7 @@ export class StartupIntroController {
       this.progressFill.style.width = '100%';
     }
     if (this.statusText) {
-      this.statusText.textContent = '¡Bienvenido!';
+      this.statusText.textContent = 'Bienvenido';
     }
 
     if (!this.overlay) {
@@ -260,7 +257,7 @@ export class StartupIntroController {
     this.overlay.classList.add('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'true');
 
-    const hideDelay = immediate ? 180 : 280;
+    const hideDelay = immediate ? 180 : 300;
     this._exitTimer = setTimeout(() => {
       if (this.overlay) {
         this.overlay.hidden = true;

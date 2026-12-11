@@ -20,100 +20,60 @@
   <link rel="stylesheet" href="../modules/control/css/control.css">
 </head>
 <body>
-  <!-- Pantalla de Bienvenida e Intro de Marca IXCOYDEV (visible desde el primer fotograma) -->
-  <div id="startupIntroOverlay" class="startup-intro-overlay" role="dialog" aria-label="Bienvenida BIBLE por Ixcoydev">
-    <div class="intro-bg-grid"></div>
-    <div class="intro-spotlight-beam"></div>
+  <!-- Pantalla de Bienvenida Minimalista Startup IXCOY (visible desde el primer fotograma) -->
+  <div id="startupIntroOverlay" class="startup-intro-overlay" role="dialog" aria-label="Bienvenida Startup IXCOY - BIBLE">
+    <div class="intro-ambient-halo" aria-hidden="true"></div>
+    <div class="intro-orbital-ring" aria-hidden="true"></div>
 
-    <div class="intro-stage">
-      <div class="intro-studio-pill">
-        <span class="intro-studio-dot"></span>
-        <span>IXCOYDEV · MINISTERIO DIGITAL</span>
+    <div class="intro-minimal-canvas">
+      <div class="intro-emblem-wrap">
+        <img src="assets/bible-logo.png" alt="BIBLE por Startup IXCOY" class="intro-emblem-img">
       </div>
 
-      <div class="intro-logo-stage">
-        <div class="intro-logo-aura"></div>
-        <div class="intro-logo-wrap">
-          <img src="assets/bible-logo.png" alt="Logotipo oficial de BIBLE" class="intro-logo-img">
-        </div>
+      <div class="intro-startup-signature">
+        <span class="intro-hairline"></span>
+        <span class="intro-startup-label" id="introBrandName">STARTUP IXCOY</span>
+        <span class="intro-hairline is-right"></span>
       </div>
 
-      <h1 class="intro-app-title">BIBLE</h1>
-      <p class="intro-app-subtitle">Presentación y Multimedia Profesional para Iglesias</p>
+      <h1 class="intro-hero-manifesto" id="introHeroManifesto">
+        Hacemos
+        <span class="intro-hero-highlight">tecnología para la iglesia.</span>
+      </h1>
 
-      <div class="intro-brand-card">
-        <div class="intro-brand-headline">
-          <span>Creado por</span>
-          <span class="intro-brand-name" id="introBrandName">IXCOYDEV</span>
-          <span class="intro-brand-badge">100% Gratuito · Sin Fines de Lucro</span>
+      <p class="intro-product-line">
+        <span class="intro-product-name">BIBLE</span>
+        <span class="intro-dot-sep">·</span>
+        <span>Presentación y multimedia gratuita</span>
+        <span id="introChurchWelcomeWrap" style="display: none;">
+          <span class="intro-dot-sep">·</span>
+          <span id="introChurchWelcome" class="intro-church-welcome"></span>
+        </span>
+      </p>
+
+      <div class="intro-minimal-actions">
+        <div class="intro-progress-track" id="introProgressTrack">
+          <div id="introProgressFill" class="intro-progress-fill"></div>
         </div>
-        <p class="intro-brand-mission" id="introBrandMission">
-          Software diseñado para bendecir a cada congregación en la predicación y adoración.
-        </p>
+
+        <button type="button" id="btnStartBibleIntro" class="intro-start-btn" disabled title="Iniciar BIBLE">
+          <span class="intro-btn-spinner" aria-hidden="true"></span>
+          <span class="intro-btn-label" id="introStartBtnLabel">Cargando...</span>
+          <span class="intro-btn-arrow" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </span>
+        </button>
+
+        <span id="introStatusText" class="intro-status-text">Inicializando sistema...</span>
       </div>
+    </div>
 
-      <div class="intro-capabilities-grid">
-        <div class="intro-cap-item">
-          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
-            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/>
-            <path d="M6 6h10M6 10h10"/>
-          </svg>
-          <span class="intro-cap-title">Biblia Rápida</span>
-          <span class="intro-cap-sub">RV1909 · RVG</span>
-        </div>
-        <div class="intro-cap-item">
-          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
-            <path d="M9 18V5l12-2v13"/>
-            <circle cx="6" cy="18" r="3"/>
-            <circle cx="18" cy="16" r="3"/>
-          </svg>
-          <span class="intro-cap-title">Coritos en Vivo</span>
-          <span class="intro-cap-sub">600+ · Repertorios</span>
-        </div>
-        <div class="intro-cap-item">
-          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
-            <rect width="20" height="14" x="2" y="3" rx="2"/>
-            <path d="M8 21h8M12 17v4"/>
-          </svg>
-          <span class="intro-cap-title">Predicación</span>
-          <span class="intro-cap-sub">PPTX · PDF · Imágenes</span>
-        </div>
-        <div class="intro-cap-item">
-          <svg class="icon icon-sm intro-cap-icon" viewBox="0 0 24 24">
-            <rect width="18" height="18" x="3" y="3" rx="2"/>
-            <path d="m10 8 6 4-6 4V8Z"/>
-          </svg>
-          <span class="intro-cap-title">Spots &amp; Remoto</span>
-          <span class="intro-cap-sub">4K · Ruleta · Wi-Fi</span>
-        </div>
-      </div>
-
-      <div class="intro-action-panel">
-        <div class="intro-progress-wrap">
-          <div class="intro-progress-track">
-            <div id="introProgressFill" class="intro-progress-fill"></div>
-          </div>
-          <div class="intro-status-row">
-            <span id="introStatusText" class="intro-status-text">Cargando sistema y base bíblica...</span>
-            <span id="introChurchWelcome" class="intro-church-welcome" style="display: none;"></span>
-          </div>
-        </div>
-
-        <div class="intro-footer-row">
-          <div class="intro-meta-badges">
-            <span class="intro-meta-pill" id="introVersionBadge">v0.2.2</span>
-            <span class="intro-meta-pill" id="introPlatformBadge">Escritorio</span>
-          </div>
-          <button type="button" id="btnStartBibleIntro" class="intro-start-btn" disabled title="Iniciar BIBLE">
-            <span class="intro-btn-spinner" aria-hidden="true"></span>
-            <span class="intro-btn-label" id="introStartBtnLabel">Cargando...</span>
-            <span class="intro-btn-arrow" aria-hidden="true">
-              <svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            </span>
-            <kbd class="intro-start-kbd">Enter</kbd>
-          </button>
-        </div>
-      </div>
+    <div class="intro-bottom-caption">
+      <span class="intro-caption-brand">Startup IXCOY</span>
+      <span>·</span>
+      <span>BIBLE <span id="introVersionBadge">v0.2.3</span></span>
+      <span>·</span>
+      <span id="introPlatformBadge">Escritorio</span>
     </div>
   </div>
 
@@ -258,14 +218,14 @@
         </div>
       </button>
 
-      <!-- Sello discreto de marca creadora Ixcoydev -->
+      <!-- Sello discreto de marca creadora Startup IXCOY -->
       <div class="sidebar-brand-footer" id="sidebarBrandFooter">
-        <button type="button" class="sidebar-brand-btn" id="btnOpenBrandAbout" title="Acerca del proyecto Ixcoydev y reglas de uso">
+        <button type="button" class="sidebar-brand-btn" id="btnOpenBrandAbout" title="Acerca de Startup IXCOY y reglas de uso">
           <div class="sidebar-brand-top">
-            <span class="sidebar-brand-tag">IXCOYDEV</span>
-            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.2</span>
+            <span class="sidebar-brand-tag">STARTUP IXCOY</span>
+            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.3</span>
           </div>
-          <div class="sidebar-brand-sub">Software Ministerial Libre</div>
+          <div class="sidebar-brand-sub">Tecnología para la iglesia</div>
         </button>
         <button type="button" class="sidebar-replay-intro-btn" id="btnReplayIntro" title="Reproducir introducción de bienvenida">
           <svg class="icon icon-xs" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -574,16 +534,16 @@
     </div>
   </div>
 
-  <!-- Modal Global de Bienvenida, Términos, Reglas y Condiciones (Proyecto Ixcoydev) -->
+  <!-- Modal Global de Bienvenida, Términos, Reglas y Condiciones (Startup IXCOY) -->
   <div id="termsConditionsModal" class="modal-overlay terms-modal-overlay" style="display: none;">
     <div class="modal-backdrop terms-modal-backdrop" id="termsBackdrop"></div>
     <div class="modal-dialog terms-modal-dialog">
       <div class="modal-header terms-modal-header">
         <div class="terms-title-group">
-          <div class="terms-header-badge">PROYECTO IXCOYDEV · MINISTERIO SIN FINES DE LUCRO</div>
+          <div class="terms-header-badge">STARTUP IXCOY · TECNOLOGÍA PARA LA IGLESIA</div>
           <h2 class="modal-title terms-modal-title">Términos, Condiciones y Reglas de Uso</h2>
           <p class="modal-subtitle terms-modal-subtitle">
-            Bienvenido a <strong>BIBLE</strong> — Sistema de Proyección y Medios para Iglesias. Antes de comenzar a utilizar la plataforma en tu congregación, por favor lee y acepta las reglas de uso.
+            Bienvenido a <strong>BIBLE</strong> — Sistema de Proyección y Medios para Iglesias desarrollado por <strong>Startup IXCOY</strong>. Antes de comenzar a utilizar la plataforma en tu congregación, por favor lee y acepta las reglas de uso.
           </p>
         </div>
         <button id="btnCloseTermsModal" class="btn-icon-close" title="Cerrar" style="display: none;">
@@ -600,10 +560,10 @@
             <svg class="icon icon-sm" viewBox="0 0 24 24" style="color: var(--accent-primary);">
               <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
             </svg>
-            <span class="terms-section-title">1. Misión y Visión sin Fines de Lucro</span>
+            <span class="terms-section-title">1. Misión: Hacer Tecnología para la Iglesia</span>
           </div>
           <p class="terms-text">
-            Esta aplicación ha sido concebida, diseñada y desarrollada por la startup de proyecto <strong>Ixcoydev</strong> con la visión de <strong>ayudar y bendecir a las iglesias, pastores y ministerios cristianos sin ningún fin de lucro ni costo de suscripción</strong>. Su propósito es servir como una herramienta gratuita, ágil y profesional para la predicación de las Sagradas Escrituras y la adoración congregacional.
+            Esta aplicación ha sido concebida, diseñada y desarrollada por <strong>Startup IXCOY</strong> con la misión de <strong>hacer tecnología para la iglesia y bendecir a congregaciones, pastores y ministerios sin ningún fin de lucro ni costo de suscripción</strong>. Su propósito es servir como una herramienta gratuita, ágil y profesional para la predicación de las Sagradas Escrituras y la adoración congregacional.
           </p>
         </div>
 
@@ -620,7 +580,7 @@
             <li><strong>Gratuidad Incondicional:</strong> Queda estrictamente prohibida la venta, comercialización, cobro por descarga o cobro por instalación de este software. Debe permanecer siempre como un recurso libre para toda la Iglesia del Señor.</li>
             <li><strong>Uso Libre en Congregaciones:</strong> Se autoriza la instalación y uso en templos, misiones, cultos juveniles, eventos al aire libre y grupos familiares sin limitación de pantallas o computadoras.</li>
             <li><strong>Responsabilidad del Operador:</strong> La iglesia y los operadores son responsables del contenido proyectado (letras de cantos, citas bíblicas, videos, spots y material visual proyectado a la congregación).</li>
-            <li><strong>Integridad y Atribución:</strong> Se debe respetar la autoría original y atribución al proyecto <strong>Ixcoydev</strong>, promoviendo su espíritu de ayuda desinteresada a la comunidad cristiana.</li>
+            <li><strong>Integridad y Atribución:</strong> Se debe respetar la autoría original y atribución a <strong>Startup IXCOY</strong>, promoviendo su espíritu de ayuda desinteresada a la comunidad cristiana.</li>
           </ul>
         </div>
 
@@ -633,7 +593,7 @@
             <span class="terms-section-title">3. Actualizaciones Continuas — ¡Mantente Atento!</span>
           </div>
           <p class="terms-text">
-            El equipo de <strong>Ixcoydev</strong> trabaja activamente en mejoras de estabilidad, nuevas funciones visuales, optimizaciones de velocidad y herramientas solicitadas por las congregaciones. <strong>Les pedimos estar siempre atentos a las próximas actualizaciones y versiones</strong> que se publicarán periódicamente para disfrutar de las últimas mejoras del sistema.
+            El equipo de <strong>Startup IXCOY</strong> trabaja activamente en mejoras de estabilidad, nuevas funciones visuales, optimizaciones de velocidad y herramientas solicitadas por las congregaciones. <strong>Les pedimos estar siempre atentos a las próximas actualizaciones y versiones</strong> que se publicarán periódicamente para disfrutar de las últimas mejoras del sistema.
           </p>
         </div>
 
@@ -641,7 +601,7 @@
         <div class="terms-agreement-box" id="termsAgreementBox">
           <label class="terms-checkbox-label">
             <input type="checkbox" id="chkAcceptTerms" class="terms-checkbox">
-            <span>He leído, comprendo y acepto las reglas, condiciones y visión ministerial del proyecto <strong>Ixcoydev</strong>.</span>
+            <span>He leído, comprendo y acepto las reglas, condiciones y visión ministerial de <strong>Startup IXCOY</strong>.</span>
           </label>
         </div>
       </div>
@@ -649,7 +609,7 @@
       <div class="modal-footer terms-modal-footer">
         <div class="terms-footer-author">
           <span class="author-dot"></span>
-          <span>Desarrollado con dedicación por <strong>Ixcoydev</strong></span>
+          <span>Desarrollado con dedicación por <strong>Startup IXCOY</strong></span>
         </div>
         <div class="terms-footer-actions">
           <button id="btnCloseTermsRead" class="btn btn-secondary" style="display: none;">Cerrar</button>

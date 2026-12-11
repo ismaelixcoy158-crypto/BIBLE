@@ -1,6 +1,6 @@
 /* ==========================================================================
-   BIBLE · IXCOYDEV — Pantalla de Bienvenida e Intro de Marca al Iniciar
-   Diseño atmosférico de estudio (Windows 10/11 y Linux, compositor GPU 60 FPS)
+   BIBLE · Startup IXCOY — Bienvenida Minimalista de Estudio
+   Composición abierta sin recuadros pesados · "Hacemos tecnología para la iglesia"
    ========================================================================== */
 
 .startup-intro-overlay {
@@ -8,24 +8,25 @@
   inset: 0;
   z-index: 99999;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 32px 24px 56px;
   background:
-    radial-gradient(ellipse 75% 55% at 50% 15%, rgba(229, 184, 105, 0.18) 0%, rgba(229, 184, 105, 0) 65%),
-    radial-gradient(ellipse 80% 50% at 50% 90%, rgba(56, 189, 248, 0.14) 0%, rgba(56, 189, 248, 0) 65%),
-    linear-gradient(155deg, #040712 0%, #081024 48%, #040815 100%);
+    radial-gradient(circle 480px at 50% 34%, rgba(229, 184, 105, 0.14) 0%, rgba(229, 184, 105, 0) 70%),
+    radial-gradient(circle 680px at 50% 90%, rgba(56, 189, 248, 0.08) 0%, rgba(56, 189, 248, 0) 70%),
+    linear-gradient(180deg, #030611 0%, #070D1F 55%, #040814 100%);
   color: #F8FAFC;
   opacity: 1;
   transform: scale(1);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
   overflow: hidden;
 }
 
 .startup-intro-overlay.is-exiting {
   opacity: 0;
-  transform: scale(1.02);
+  transform: scale(1.015);
   pointer-events: none;
 }
 
@@ -33,313 +34,175 @@
   display: none !important;
 }
 
-/* Textura arquitectónica sutil de estudio */
-.intro-bg-grid {
+/* Halo respiratorio sutil (sin ruido ni bordes) */
+.intro-ambient-halo {
   position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(rgba(244, 223, 176, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.8) 0%, transparent 72%);
-  -webkit-mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.8) 0%, transparent 72%);
-  pointer-events: none;
-}
-
-/* Haz de luz cálido estilo altar */
-.intro-spotlight-beam {
-  position: absolute;
-  top: -160px;
+  top: 50%;
   left: 50%;
-  width: 640px;
-  height: 520px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at top, rgba(244, 223, 176, 0.22) 0%, rgba(229, 184, 105, 0.05) 45%, transparent 72%);
+  width: 560px;
+  height: 560px;
+  transform: translate(-50%, -56%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(244, 223, 176, 0.11) 0%, rgba(56, 189, 248, 0.04) 45%, transparent 72%);
   pointer-events: none;
-  animation: introBeamReveal 650ms ease-out forwards;
+  animation: introHaloPulse 5s ease-in-out infinite alternate;
 }
 
-/* Escenario Central Panorámico */
-.intro-stage {
+/* Anillo arquitectónico ultra fino */
+.intro-orbital-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 420px;
+  height: 420px;
+  transform: translate(-50%, -56%);
+  border-radius: 50%;
+  border: 1px solid rgba(244, 223, 176, 0.07);
+  box-shadow: 0 0 80px rgba(229, 184, 105, 0.05) inset;
+  pointer-events: none;
+}
+
+/* Lienzo minimalista central */
+.intro-minimal-canvas {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 720px;
+  max-width: 680px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 34px 40px 28px;
-  border-radius: 26px;
-  background: linear-gradient(175deg, rgba(16, 26, 52, 0.88) 0%, rgba(7, 12, 26, 0.96) 100%);
-  border: 1px solid rgba(229, 184, 105, 0.34);
-  box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.72),
-    0 0 60px rgba(229, 184, 105, 0.09),
-    inset 0 1px 0 rgba(244, 223, 176, 0.24);
-  animation: introStageEnter 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Sello superior de estudio creador */
-.intro-studio-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: 999px;
-  background: rgba(229, 184, 105, 0.13);
-  border: 1px solid rgba(244, 223, 176, 0.44);
-  color: #F6E3B7;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  margin-bottom: 18px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-}
-
-.intro-studio-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #F4DFB0;
-  box-shadow: 0 0 10px rgba(244, 223, 176, 0.95);
-}
-
-/* Halo orbital animado alrededor del emblema */
-.intro-logo-stage {
+/* Emblema limpio flotante */
+.intro-emblem-wrap {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 16px;
-}
-
-.intro-logo-aura {
-  position: absolute;
-  width: 146px;
-  height: 146px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(229, 184, 105, 0.28) 0%, rgba(56, 189, 248, 0.08) 52%, transparent 72%);
-  pointer-events: none;
-}
-
-.intro-logo-wrap {
-  position: relative;
-  width: 112px;
-  height: 112px;
-  border-radius: 26px;
-  padding: 3px;
-  background: linear-gradient(145deg, rgba(247, 228, 183, 0.78), rgba(217, 164, 78, 0.35), rgba(56, 189, 248, 0.42));
+  width: 96px;
+  height: 96px;
+  margin-bottom: 26px;
+  border-radius: 24px;
   box-shadow:
-    0 16px 38px rgba(0, 0, 0, 0.65),
-    0 0 40px rgba(229, 184, 105, 0.22);
-  animation: introLogoPop 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    0 20px 50px rgba(0, 0, 0, 0.72),
+    0 0 42px rgba(229, 184, 105, 0.16);
+  animation: introFadeRise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.intro-logo-img {
+.intro-emblem-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 23px;
+  border-radius: 24px;
   display: block;
-  background: #070B16;
 }
 
-/* Título principal */
-.intro-app-title {
-  margin: 0;
-  font-size: 42px;
-  font-weight: 900;
-  letter-spacing: 9px;
-  padding-left: 9px;
-  line-height: 1.05;
-  background: linear-gradient(180deg, #FFF9EB 0%, #F2D391 55%, #D39B43 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 4px 16px rgba(229, 184, 105, 0.2));
-}
-
-.intro-app-subtitle {
-  margin: 7px 0 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #CBD5E1;
-}
-
-/* Bloque destacado de Marca IXCOYDEV */
-.intro-brand-card {
-  width: 100%;
-  margin-top: 20px;
-  padding: 16px 20px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(229, 184, 105, 0.13) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(56, 189, 248, 0.10) 100%);
-  border: 1px solid rgba(229, 184, 105, 0.30);
-  border-left: 4px solid #E5B869;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.intro-brand-headline {
+/* Firma superior: STARTUP IXCOY con líneas finas */
+.intro-startup-signature {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13.5px;
-  color: #E2E8F0;
+  gap: 14px;
+  margin-bottom: 14px;
+  animation: introFadeRise 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
 }
 
-.intro-brand-name {
-  font-weight: 900;
-  letter-spacing: 2px;
-  color: #F7E4B7;
-  font-size: 16px;
+.intro-hairline {
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(244, 223, 176, 0.55));
 }
 
-.intro-brand-badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 10px;
+.intro-hairline.is-right {
+  background: linear-gradient(90deg, rgba(244, 223, 176, 0.55), transparent);
+}
+
+.intro-startup-label {
+  font-size: 11.5px;
   font-weight: 800;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.32em;
+  padding-left: 0.32em;
   text-transform: uppercase;
-  background: rgba(16, 185, 129, 0.18);
-  color: #34D399;
-  border: 1px solid rgba(52, 211, 153, 0.38);
+  color: #E8C073;
 }
 
-.intro-brand-mission {
+/* Declaración principal de la Startup */
+.intro-hero-manifesto {
   margin: 0;
+  font-size: clamp(1.75rem, 3.4vw, 2.55rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  color: rgba(248, 250, 252, 0.94);
+  animation: introFadeRise 600ms cubic-bezier(0.16, 1, 0.3, 1) 150ms both;
+}
+
+.intro-hero-highlight {
+  display: block;
+  font-weight: 800;
+  background: linear-gradient(120deg, #FFF7E2 0%, #F2D391 52%, #D49B42 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Identidad sobria del producto debajo del manifiesto */
+.intro-product-line {
+  margin: 14px 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: rgba(203, 213, 225, 0.72);
+  animation: introFadeRise 620ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+}
+
+.intro-product-name {
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: #F8FAFC;
   font-size: 12.5px;
-  line-height: 1.5;
-  color: #CBD5E1;
 }
 
-/* Cuadrícula elegante de 4 módulos del ecosistema */
-.intro-capabilities-grid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 16px;
+.intro-dot-sep {
+  opacity: 0.45;
 }
 
-.intro-cap-item {
+.intro-church-welcome {
+  color: #38BDF8;
+  font-weight: 600;
+}
+
+/* Zona inferior minimalista: línea sutil de carga + botón Iniciar */
+.intro-minimal-actions {
+  margin-top: 38px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 8px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-}
-
-.intro-cap-icon {
-  color: #F4DFB0;
-  opacity: 0.92;
-}
-
-.intro-cap-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #F1F5F9;
-  line-height: 1.2;
-}
-
-.intro-cap-sub {
-  font-size: 9.5px;
-  color: #94A3B8;
-  line-height: 1.2;
-}
-
-/* Zona inferior de progreso + Botón Iniciar */
-.intro-action-panel {
-  width: 100%;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.intro-progress-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  gap: 16px;
+  animation: introFadeRise 640ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
 }
 
 .intro-progress-track {
-  width: 100%;
-  height: 5px;
+  width: 210px;
+  height: 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.10);
   overflow: hidden;
+  transition: opacity 250ms ease;
+}
+
+.intro-progress-track.is-complete {
+  opacity: 0.45;
 }
 
 .intro-progress-fill {
   height: 100%;
   width: 15%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #C79345 0%, #F4DFB0 50%, #38BDF8 100%);
+  background: linear-gradient(90deg, #D9A44E 0%, #F7E4B7 100%);
   transition: width 120ms linear;
-}
-
-.intro-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 11.5px;
-}
-
-.intro-status-text {
-  color: #CBD5E1;
-  font-weight: 500;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.intro-church-welcome {
-  color: #38BDF8;
-  font-weight: 700;
-  flex-shrink: 0;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Fila final con metadatos + Botón Protagonista "Iniciar" */
-.intro-footer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.intro-meta-badges {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.intro-meta-pill {
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  color: #CBD5E1;
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .intro-start-btn {
@@ -347,52 +210,52 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-width: 184px;
-  padding: 11px 24px;
-  border-radius: 12px;
-  border: 1px solid rgba(229, 184, 105, 0.35);
-  background: rgba(255, 255, 255, 0.08);
-  color: #94A3B8;
+  min-width: 190px;
+  padding: 13px 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(203, 213, 225, 0.72);
   font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   cursor: wait;
   transition:
-    background 220ms ease,
-    border-color 220ms ease,
-    color 220ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms ease;
+    background 240ms ease,
+    border-color 240ms ease,
+    color 240ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
 }
 
 .intro-start-btn.is-ready {
   cursor: pointer;
-  color: #070B16;
-  border-color: #F7E4B7;
-  background: linear-gradient(135deg, #F6E2B3 0%, #DFA44B 100%);
+  color: #060A16;
+  border-color: rgba(247, 228, 183, 0.9);
+  background: linear-gradient(135deg, #F8E7BE 0%, #E0A94E 100%);
   box-shadow:
-    0 8px 24px rgba(229, 184, 105, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.18) inset;
+    0 10px 32px rgba(229, 184, 105, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.22) inset;
 }
 
 .intro-start-btn.is-ready:hover {
-  transform: translateY(-1px) scale(1.015);
+  transform: translateY(-2px);
   box-shadow:
-    0 12px 30px rgba(229, 184, 105, 0.48),
-    0 0 0 1px rgba(255, 255, 255, 0.28) inset;
+    0 14px 38px rgba(229, 184, 105, 0.42),
+    0 0 0 1px rgba(255, 255, 255, 0.35) inset;
 }
 
 .intro-start-btn.is-ready:active {
-  transform: translateY(0) scale(0.99);
+  transform: translateY(0);
 }
 
 .intro-start-btn .intro-btn-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(244, 223, 176, 0.3);
+  border: 2px solid rgba(244, 223, 176, 0.25);
   border-top-color: #F4DFB0;
   border-radius: 50%;
-  animation: introSpin 700ms linear infinite;
+  animation: introSpin 750ms linear infinite;
 }
 
 .intro-start-btn.is-ready .intro-btn-spinner {
@@ -405,52 +268,61 @@
 
 .intro-start-btn.is-ready .intro-btn-arrow {
   display: inline-flex;
+  transition: transform 180ms ease;
 }
 
-.intro-start-kbd {
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 10px;
+.intro-start-btn.is-ready:hover .intro-btn-arrow {
+  transform: translateX(3px);
+}
+
+.intro-status-text {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  color: rgba(148, 163, 184, 0.85);
+  min-height: 16px;
+}
+
+/* Firma minimalista fija abajo */
+.intro-bottom-caption {
+  position: absolute;
+  bottom: 20px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.56);
+  z-index: 2;
+}
+
+.intro-caption-brand {
+  color: rgba(244, 223, 176, 0.78);
   font-weight: 700;
-  font-family: inherit;
-  background: rgba(7, 11, 22, 0.14);
-  border: 1px solid rgba(7, 11, 22, 0.22);
-  color: #1E1B14;
-  display: none;
 }
 
-.intro-start-btn.is-ready .intro-start-kbd {
-  display: inline-block;
-}
-
-@keyframes introStageEnter {
+@keyframes introFadeRise {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.97);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
-@keyframes introLogoPop {
+@keyframes introHaloPulse {
   from {
-    opacity: 0;
-    transform: scale(0.86);
+    opacity: 0.72;
+    transform: translate(-50%, -56%) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes introBeamReveal {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+    transform: translate(-50%, -56%) scale(1.04);
   }
 }
 
@@ -460,27 +332,14 @@
   }
 }
 
-@media (max-width: 680px) {
-  .intro-stage {
-    padding: 24px 20px 20px;
-  }
-  .intro-capabilities-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .intro-footer-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .intro-meta-badges {
-    justify-content: center;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .startup-intro-overlay,
-  .intro-stage,
-  .intro-logo-wrap,
-  .intro-spotlight-beam,
+  .intro-ambient-halo,
+  .intro-emblem-wrap,
+  .intro-startup-signature,
+  .intro-hero-manifesto,
+  .intro-product-line,
+  .intro-minimal-actions,
   .intro-progress-fill,
   .intro-start-btn {
     animation: none !important;
@@ -489,7 +348,7 @@
 }
 
 /* ==========================================================================
-   Tarjeta Discreta de Marca Ixcoydev en Barra Lateral
+   Tarjeta Discreta de Marca Startup IXCOY en Barra Lateral
    ========================================================================== */
 .sidebar-brand-footer {
   margin-top: auto;

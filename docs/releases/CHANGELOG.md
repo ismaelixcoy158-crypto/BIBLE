@@ -4,6 +4,15 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.3] — 2026-12-11 (Identidad Minimalista "Startup IXCOY — Hacemos tecnología para la iglesia")
+
+### Rediseño Minimalista y Marca Oficial de la Startup
+- **Nueva Identidad de Marca (`app-info-service.js`, `shell.html`, `startup-intro.js`):** adoptado oficialmente el nombre **`Startup IXCOY`** junto al lema central **"Hacemos tecnología para la iglesia."**, reflejado tanto en la intro inicial como en el pie de la barra lateral y en el modal de Términos y Reglas.
+- **Estética Minimalista Abierta (`src/renderer/shared/css/intro.css`):** eliminados los recuadros, bordes pesados y grillas secundarias en favor de una composición panorámica limpia con amplio espacio negativo, halo respiratorio sutil, anillo arquitectónico delgado, emblema flotante, línea de progreso minimalista (`2px`) y botón píldora dorado **`Iniciar`**.
+- **Verificación y Documentación:** actualizadas pruebas en `tests/unit/startup-intro.test.js` (**128/128 aprobadas**) y documentación en [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.2] — 2026-12-11 (Botón "Iniciar" en Intro IXCOYDEV y Términos de Aceptación Única)
 
 ### Intro de Marca Mejorada y Flujo de Inicio

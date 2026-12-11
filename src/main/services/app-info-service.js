@@ -14,7 +14,7 @@ function getAppVersion() {
       return String(pkg.version);
     }
   } catch {}
-  return '0.2.1';
+  return '0.2.3';
 }
 
 /**
@@ -30,15 +30,15 @@ function getPlatformLabel(platform = process.platform) {
 }
 
 /**
- * Retorna la ficha oficial de marca, versión y entorno para la intro y pie del shell
+ * Retorna la ficha oficial de marca de Startup IXCOY, versión y entorno
  */
 function getAppInfo() {
   return {
     name: 'BIBLE',
-    tagline: 'Presentación y Multimedia Profesional para Iglesias',
-    brand: 'IXCOYDEV',
-    brandFullName: 'Ixcoydev Studio',
-    mission: 'Software 100% gratuito y sin fines de lucro para iglesias',
+    tagline: 'Hacemos tecnología para la iglesia',
+    brand: 'IXCOY',
+    brandFullName: 'Startup IXCOY',
+    mission: 'Startup IXCOY — Hacemos tecnología para la iglesia de forma gratuita y sin fines de lucro.',
     version: getAppVersion(),
     platform: process.platform,
     platformLabel: getPlatformLabel(process.platform),
@@ -51,4 +51,3 @@ module.exports = {
   getPlatformLabel,
   getAppInfo
 };
-

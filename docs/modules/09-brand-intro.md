@@ -1,28 +1,34 @@
-# Módulo 9: Introducción, Bienvenida de Marca (IXCOYDEV) y Términos Únicos
+# Módulo 9: Introducción Minimalista Startup IXCOY y Términos Únicos
 
-## 1. Objetivo y Problema que Resuelve
-Fortalecer la identidad y visibilidad de la marca **Ixcoydev** cada vez que se inicia BIBLE (tanto en **Windows 10/11** como en **Linux**), con una presentación elegante y rápida que carga en paralelo, habilita el botón **Iniciar** y garantiza que los **Términos y Condiciones** se soliciten únicamente **una sola vez** al estrenar la instalación.
+## 1. Identidad y Propósito
+La pantalla de bienvenida al abrir BIBLE transmite de forma inmediata e inolvidable la marca y visión de la startup creadora:
+- **Startup:** **Startup IXCOY**
+- **Propósito:** **"Hacemos tecnología para la iglesia."**
+- **Alcance:** Multiplataforma nativa para **Windows 10/11** y **Linux** sin retrasar el arranque del culto ni interferir jamás con la salida del proyector/TV.
 
 ---
 
-## 2. Arquitectura y Flujo de Arranque (`StartupIntroController`)
+## 2. Estética Minimalista y Flujo de Inicio (`StartupIntroController`)
 
-- **Presentación Panorámica desde el Primer Fotograma (`shell.html` + `intro.css`):**
-  - El escenario `#startupIntroOverlay` combina fondo oscuro-zafiro (`#040712` -> `#081024`), textura geométrica sutil, foco de luz cálido y aura dorada alrededor del logotipo oficial (`bible-logo.png`).
-  - Destaca en primer plano el sello **IXCOYDEV · MINISTERIO DIGITAL**, la ficha ministerial **100% Gratuito · Sin Fines de Lucro** y la cuadrícula visual de 4 capacidades principales (*Biblia Rápida*, *Coritos en Vivo*, *Predicación*, *Spots & Remoto*).
-  - **Aislamiento Total del Proyector:** Se muestra exclusivamente en la ventana de control del operador (`operatorWindow`); `projection.html` (`PublicWindow`) permanece libre de pantallas promocionales al iniciar.
-- **Carga Veloz + Botón "Iniciar" (`startup-intro.js`):**
-  - Mientras `coreReadyPromise` inicializa temas, SQLite y módulo Biblia en paralelo (`DEFAULT_INTRO_LOAD_MS = 850`), el botón muestra `Cargando...`.
-  - Al finalizar la carga (~850 ms), el botón se ilumina en tono dorado champagne activo con la etiqueta **`Iniciar`** (atajos `Enter`, `Espacio` o `Esc`) y **permanece en pantalla hasta que el usuario pulsa Iniciar**, asegurando que el operador y presentes aprecien claramente la marca **IXCOYDEV**.
-- **Sello y Re-reproducción Permanente (`#sidebarBrandFooter`):**
-  - En la base de la barra lateral izquierda se muestra el sello **IXCOYDEV** con la versión activa y el botón **Intro** (`#btnReplayIntro`) para volver a mostrar la bienvenida bajo demanda.
+- **Lienzo Abierto de Estudio (`shell.html` + `intro.css`):**
+  - Prescinde de recuadros recargados o rejillas múltiples para dar protagonismo absoluto al espacio libre, un halo atmosférico suave, un anillo arquitectónico delgado y el emblema oficial (`bible-logo.png`).
+  - Jerarquía tipográfica limpia:
+    1. Emblema flotante de BIBLE.
+    2. Firma flanqueada por líneas finas: **`STARTUP IXCOY`**.
+    3. Manifiesto principal: **`Hacemos tecnología para la iglesia.`**
+    4. Identidad sobria del producto: `BIBLE · Presentación y multimedia gratuita` (junto al nombre de la congregación si está configurada).
+- **Carga Veloz + Botón `Iniciar` (`startup-intro.js`):**
+  - La línea de progreso sutil (`2px`) carga en ~800 ms en paralelo con la app (`coreReadyPromise`) mientras el botón tipo píldora muestra `Cargando...`.
+  - Al estar listo, ilumina el botón **`Iniciar`** (`Enter`, `Espacio` o clic) y **espera la acción del operador** para asegurar que quienes abran BIBLE vean y reconozcan a **Startup IXCOY** antes de entrar.
+- **Presencia Discreta en Cabina (`#sidebarBrandFooter`):**
+  - Pie fijo discreto en la barra lateral izquierda con la insignia **STARTUP IXCOY**, versión en vivo y botón **Intro** para re-reproducir la bienvenida bajo demanda.
+- **Aislamiento del Proyector:** `projection.html` (`PublicWindow`) nunca renderiza pantallas promocionales durante el arranque.
 
 ---
 
 ## 3. Aceptación Única de Términos y Ficha de Marca
 
-- **Persistencia Doble SQLite + `localStorage` (`shell.js`):**
-  - `initTermsAndConditions()` consulta y guarda `'terms_accepted'` tanto en **SQLite** (`window.bibleAPI.db.getSetting('terms_accepted')` / `setSetting('terms_accepted', true)` dentro de `userData/bible.db`) como en `localStorage` (`bible_terms_accepted_v1`).
-  - Tras aceptar la primera vez después de descargar/instalar BIBLE, las reglas **no vuelven a interrumpir** futuras aperturas ni actualizaciones mediante `bible update` (solo quedan disponibles en modo lectura en *Identidad Iglesia* o haciendo clic en *IXCOYDEV* en la barra lateral).
+- **Persistencia en SQLite + `localStorage` (`shell.js`):**
+  - `initTermsAndConditions()` lee y persiste `'terms_accepted'` tanto en SQLite (`window.bibleAPI.db`) como en `localStorage`, garantizando que tras aceptar una vez al descargar/instalar no vuelva a solicitarse en aperturas o actualizaciones futuras.
 - **Servicio de Metadatos (`src/main/services/app-info-service.js`):**
-  - `getAppInfo()` lee dinámicamente la versión de `package.json`, identifica la marca **IXCOYDEV** y traduce el entorno (`Windows 10 / 11` o `Linux Escritorio`) vía IPC `system:get-app-info`.
+  - `getAppInfo()` expone `brand: 'IXCOY'`, `brandFullName: 'Startup IXCOY'`, `tagline: 'Hacemos tecnología para la iglesia'`, la versión de `package.json` y el sistema operativo vía `system:get-app-info`.

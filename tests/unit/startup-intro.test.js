@@ -5,19 +5,20 @@ const path = require('path');
 
 const appInfoService = require('../../src/main/services/app-info-service.js');
 
-describe('StartupIntro — Bienvenida IXCOYDEV, Botón Iniciar y Términos Únicos', () => {
+describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos Únicos', () => {
   const rootDir = path.join(__dirname, '../..');
   const sharedDir = path.join(rootDir, 'src/renderer/shared');
 
-  it('debe exponer metadatos oficiales de marca Ixcoydev y versión de package.json', () => {
+  it('debe exponer metadatos oficiales de Startup IXCOY y versión de package.json', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
     const info = appInfoService.getAppInfo();
 
     assert.equal(info.name, 'BIBLE');
-    assert.equal(info.brand, 'IXCOYDEV');
-    assert.equal(info.brandFullName, 'Ixcoydev Studio');
+    assert.equal(info.brand, 'IXCOY');
+    assert.equal(info.brandFullName, 'Startup IXCOY');
+    assert.equal(info.tagline, 'Hacemos tecnología para la iglesia');
     assert.equal(info.version, pkg.version);
-    assert.ok(info.mission.toLowerCase().includes('gratuito'), 'debe destacar la misión gratuita');
+    assert.ok(info.mission.toLowerCase().includes('tecnología para la iglesia'), 'debe destacar el lema oficial');
     assert.equal(appInfoService.getPlatformLabel('win32'), 'Windows 10 / 11');
     assert.equal(appInfoService.getPlatformLabel('linux'), 'Linux Escritorio');
   });
@@ -30,19 +31,21 @@ describe('StartupIntro — Bienvenida IXCOYDEV, Botón Iniciar y Términos Únic
     assert.ok(preloadSrc.includes('getAppInfo:'), 'preload debe exponer system.getAppInfo');
   });
 
-  it('debe incluir la pantalla de intro de marca IXCOYDEV con botón Iniciar en shell.html sin afectar la TV congregacional', () => {
+  it('debe presentar la estética minimalista de Startup IXCOY en shell.html sin afectar la TV congregacional', () => {
     const shellHtml = fs.readFileSync(path.join(sharedDir, 'shell.html'), 'utf8');
     const projectionHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/projection.html'), 'utf8');
     const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
 
     assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
-    assert.ok(shellHtml.includes('IXCOYDEV'), 'la intro debe promocionar visiblemente la marca IXCOYDEV');
+    assert.ok(shellHtml.includes('STARTUP IXCOY'), 'debe mostrar explícitamente STARTUP IXCOY');
+    assert.ok(shellHtml.includes('tecnología para la iglesia'), 'debe transmitir el mensaje de hacer tecnología para la iglesia');
     assert.ok(shellHtml.includes('id="btnStartBibleIntro"'), 'debe incluir botón protagonista Iniciar');
     assert.ok(shellHtml.includes('id="introStartBtnLabel"'), 'debe incluir etiqueta dinámica Cargando/Iniciar');
-    assert.ok(shellHtml.includes('id="sidebarBrandFooter"'), 'debe incluir sello discreto en barra lateral');
+    assert.ok(shellHtml.includes('id="sidebarBrandFooter"'), 'debe incluir sello discreto Startup IXCOY en barra lateral');
     assert.ok(shellHtml.includes('id="btnReplayIntro"'), 'debe permitir re-reproducir la intro desde la barra lateral');
     assert.ok(shellHtml.includes('css/intro.css'), 'debe enlazar la hoja de estilos intro.css');
 
+    assert.ok(introCss.includes('intro-minimal-canvas'), 'debe usar lienzo minimalista abierto sin recuadros recargados');
     assert.ok(introCss.includes('prefers-reduced-motion'), 'intro.css debe respetar accesibilidad de movimiento reducido');
     assert.ok(introCss.includes('.intro-start-btn.is-ready'), 'intro.css debe estilizar el estado activo Iniciar');
     assert.equal(
