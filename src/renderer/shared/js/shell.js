@@ -19,8 +19,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (pendingTermsModalOnIntroEnd && typeof window.openTermsModal === 'function') {
         pendingTermsModalOnIntroEnd = false;
         window.openTermsModal(false);
-      } else {
-        document.getElementById('bibleSearchInput')?.focus();
+      } else if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
       }
     }
   });
@@ -879,7 +879,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       pendingTermsModalOnIntroEnd = false;
       closeModal();
-      document.getElementById('bibleSearchInput')?.focus();
+      document.activeElement?.blur?.();
     });
 
     btnClose?.addEventListener('click', () => closeModal());
@@ -913,7 +913,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnReplayIntro?.addEventListener('click', () => {
     const replayCtrl = new StartupIntroController({
       onFinish: () => {
-        document.getElementById('bibleSearchInput')?.focus();
+        document.activeElement?.blur?.();
       }
     });
     replayCtrl.start(Promise.resolve());

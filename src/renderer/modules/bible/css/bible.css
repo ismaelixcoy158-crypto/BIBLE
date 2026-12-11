@@ -2606,187 +2606,84 @@
   border: 1px solid var(--border-default);
   color: var(--text-primary);
 }
-.bible-workspace .fts-search-results-floating {
+/* ---------- HUD Flotante y Desplegable Inteligente (Todos los Temas) ---------- */
+.bible-workspace .bible-floating-quick-cite {
+  max-width: 94vw;
+}
+
+.bible-workspace .hud-capsule {
+  max-width: 94vw;
+  flex-wrap: wrap;
+  border-radius: 16px;
   background: var(--bg-surface);
-  border-radius: 12px;
   border: 1px solid var(--border-default);
   box-shadow: var(--shadow-lg);
-}
-.bible-workspace .fts-result-row:hover { background: var(--bg-surface-hover); }
-
-/* ---------- Barra Superior de Búsqueda Dual (Referencia + Frase) ---------- */
-.bible-workspace .bible-search-header {
-  flex-shrink: 0;
-  position: relative;
-  z-index: 80;
-  padding: 8px 12px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-default);
+  color: var(--text-primary);
 }
 
-.bible-workspace .bible-search-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.bible-workspace .hud-capsule-divider {
+  background-color: var(--border-default);
 }
 
-.bible-workspace .bible-search-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  gap: 3px;
+.bible-workspace .hud-segment-book,
+.bible-workspace .hud-segment-chapter,
+.bible-workspace .hud-segment-verse {
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
-  border-radius: 9px;
-  flex-shrink: 0;
-}
-
-.bible-workspace .search-mode-btn {
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all var(--transition-fast);
-}
-
-.bible-workspace .search-mode-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-surface-hover);
 }
 
-.bible-workspace .search-mode-btn.active {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
-  color: var(--text-inverse);
-  font-weight: 700;
-  box-shadow: var(--shadow-sm);
+.bible-workspace .hud-segment-chapter {
+  background: var(--accent-surface);
+  color: var(--accent-primary);
 }
 
-.bible-workspace .bible-search-input-wrap {
-  flex: 1;
-  min-width: 220px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-default);
-  border-radius: 9px;
-  transition: all var(--transition-fast);
-}
-
-.bible-workspace .bible-search-input-wrap:focus-within {
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px var(--accent-glow);
-  background: var(--bg-surface);
-}
-
-.bible-workspace .bible-search-icon {
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.bible-workspace .bible-search-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.bible-workspace .bible-search-input::placeholder {
+.bible-workspace .hud-segment-separator {
   color: var(--text-muted);
 }
 
-.bible-workspace .bible-search-clear-btn {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 999px;
-  background: var(--bg-surface-hover);
-  color: var(--text-secondary);
-  font-size: 15px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.bible-workspace .bible-search-clear-btn:hover {
-  background: var(--border-default);
-  color: var(--text-primary);
-}
-
-.bible-workspace .search-book-scope-select {
-  height: 36px;
-  max-width: 190px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-}
-
-.bible-workspace .search-book-scope-select:focus {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px var(--accent-glow);
-}
-
-.bible-workspace .bible-search-submit-btn {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 9px;
+.bible-workspace .hud-concordance-prompt {
+  background: var(--accent-surface);
   border: 1px solid var(--accent-primary);
-  background: var(--accent-primary);
-  color: var(--text-inverse);
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: all var(--transition-fast);
+  color: var(--accent-primary);
 }
 
-.bible-workspace .bible-search-submit-btn:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+.bible-workspace .hud-key-pill {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
 }
 
-.bible-workspace .bible-search-header .fts-search-results-floating {
+.bible-workspace .hud-pill-enter {
+  background: var(--accent-surface);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.bible-workspace .hud-key-pill kbd {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+}
+
+.bible-workspace .fts-search-results-floating {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 12px;
-  right: 12px;
-  transform: none;
-  width: auto;
-  max-width: 920px;
-  margin: 0 auto;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 760px;
+  max-width: 92vw;
   max-height: min(440px, 60vh);
   overflow-y: auto;
-  z-index: 120;
+  z-index: 990;
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
   border-radius: 12px;
+  border: 1px solid var(--border-default);
   box-shadow: var(--shadow-lg);
   color: var(--text-primary);
 }
+
+.bible-workspace .fts-result-row:hover { background: var(--bg-surface-hover); }
 
 .bible-workspace .fts-results-header {
   display: flex;

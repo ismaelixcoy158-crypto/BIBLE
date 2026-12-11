@@ -4,6 +4,24 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.6] — 2026-12-11 (Módulo Biblia: Búsqueda Inteligente por Teclado Directo y Borrado con `Delete` / `Backspace`)
+
+### Simplificación de Interfaz y Flujo 100% por Teclado (`Windows 10/11` y `Linux`)
+- **Interfaz Limpia Sin Buscador Superior ni Botones de Modo (`bible.html`, `shell.js`):**
+  - Eliminada la barra superior `#bibleSearchHeader` y los botones manuales *Por Referencia / Por Frase* para conservar intacto el espacio de las 3 columnas bíblicas.
+  - Al iniciar o cerrar modales en `shell.js`, el foco queda libre para que escribir directamente en el teclado active de inmediato la búsqueda inteligente.
+- **Detección Automática en el HUD Flotante (`bible.js`):**
+  - El HUD `#bibleFloatingQuickCite` y el desplegable flotante `#ftsSearchResults` detectan automáticamente si el operador escribe un **número de versículo**, un **libro solo o prefijo** (`Juan`, `hab`, `sa`), **libro + capítulo** (`Salmos 23`), una **cita completa** (`Juan 3:16`) o una **frase recordada** (`"de tal manera amo"`, `"jehova es mi pastor"`), actualizando los resultados en vivo sin botones adicionales.
+- **Borrado Inteligente con el Teclado (`smartDeleteQuickCite`):**
+  - **`Backspace` (`⌫`):** borra carácter por carácter en vivo manteniendo visible el HUD y actualizando los resultados instantáneamente.
+  - **`Ctrl + Backspace` (`Alt + Backspace`):** borra la última palabra completa escrita.
+  - **`Delete` (`Supr`):** limpia todo el texto buscado (o el filtro rápido de libros en Columna 1) sin tener que mover el ratón hacia ningún campo ni botón.
+  - **`↓` / `↑` + `Enter` (`Shift + Enter` para proyectar):** navegación directa en el desplegable flotante.
+- **Contraste Adaptable (`bible.css`):** unificados los colores del HUD flotante (`.hud-capsule`, `.hud-key-pill`, `.hud-segment-*`) y del desplegable `#ftsSearchResults` con variables semánticas para los 8 temas claros y oscuros.
+- **Pruebas y Documentación:** actualizadas pruebas en `tests/unit/bible-dual-search.test.js` y documentación en [docs/modules/02-bible.md](../modules/02-bible.md).
+
+---
+
 ## [0.2.5] — 2026-12-11 (Módulo Biblia: Búsqueda Dual por Referencia Parcial/Completa y por Frase Conocida)
 
 ### Mejoras en el Módulo de Biblia (`Windows 10/11` y `Linux`)

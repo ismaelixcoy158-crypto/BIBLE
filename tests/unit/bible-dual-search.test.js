@@ -141,22 +141,29 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
     }
   });
 
-  await t.test('UI, CSS, IPC y Preload exponen ambos modos de búsqueda con contraste adaptativo', () => {
+  await t.test('UI limpia por teclado (sin buscador superior ni botones de modo), CSS, IPC y Preload', () => {
     const html = fs.readFileSync(path.join(ROOT, 'src/renderer/modules/bible/bible.html'), 'utf8');
     const css = fs.readFileSync(path.join(ROOT, 'src/renderer/modules/bible/css/bible.css'), 'utf8');
     const js = fs.readFileSync(path.join(ROOT, 'src/renderer/modules/bible/js/bible.js'), 'utf8');
+    const shellJs = fs.readFileSync(path.join(ROOT, 'src/renderer/shared/js/shell.js'), 'utf8');
     const ipc = fs.readFileSync(path.join(ROOT, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
     const preload = fs.readFileSync(path.join(ROOT, 'src/preload/preload.js'), 'utf8');
 
-    assert.match(html, /id="bibleSearchHeader"/);
-    assert.match(html, /id="btnModeReference"[\s\S]*Por Referencia/);
-    assert.match(html, /id="btnModePhrase"[\s\S]*Por Frase/);
-    assert.match(html, /id="bibleSearchInput"/);
-    assert.match(html, /id="selectSearchBookScope"/);
+    // No debe existir la barra superior ni botones explícitos de modo
+    assert.doesNotMatch(html, /id="bibleSearchHeader"/);
+    assert.doesNotMatch(html, /id="btnModeReference"/);
+    assert.doesNotMatch(html, /id="btnModePhrase"/);
+    assert.doesNotMatch(html, /id="bibleSearchInput"/);
+    assert.doesNotMatch(shellJs, /bibleSearchInput/);
+
+    // Sí debe existir el HUD inteligente de escritura directa y el desplegable flotante
+    assert.match(html, /id="bibleFloatingQuickCite"/);
+    assert.match(html, /id="hudEnterActionText"/);
+    assert.match(html, /class="hud-key-pill hud-pill-del"/);
     assert.match(html, /id="ftsSearchResults"/);
 
-    assert.match(css, /\.bible-workspace \.bible-search-header/);
-    assert.match(css, /\.bible-workspace \.search-mode-btn\.active/);
+    assert.match(css, /\.bible-workspace \.hud-capsule/);
+    assert.match(css, /\.bible-workspace \.fts-search-results-floating/);
     assert.match(css, /\.bible-workspace \.fts-result-row\.kb-active/);
     assert.match(css, /\.fts-book-name\s*\{[\s\S]*?color:\s*var\(--text-primary\)/);
     assert.doesNotMatch(css, /\.fts-book-name\s*\{[^}]*#FFFFFF/i);
@@ -166,13 +173,14 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
     assert.match(preload, /findBooks:\s*\(query,\s*limit = 8\)/);
     assert.match(preload, /searchText:\s*\(keyword,\s*limit = 60,\s*version,\s*bookId = null\)/);
 
+    assert.match(js, /smartDeleteQuickCite\(/);
+    assert.match(js, /e\.key === 'Delete'/);
     assert.match(js, /buildReferenceSearchItems\(/);
     assert.match(js, /runPhraseSearchForDropdown\(/);
     assert.match(js, /buildAccentInsensitiveRegex\(/);
-    assert.match(js, /setSearchMode\(/);
   });
 
-  await t.test('BibleController buildAccentInsensitiveRegex resalta acentos y buildReferenceSearchItems no auto-proyecta libros sueltos', () => {
+  await t.test('BibleController soporta borrado inteligente por teclado (char/word/Delete), acentos y parciales', async () => {
     const rawSource = fs.readFileSync(path.join(ROOT, 'src/renderer/modules/bible/js/bible.js'), 'utf8');
     const scriptSource = rawSource
       .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
@@ -180,7 +188,7 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
 
     const createFakeElement = (tag = 'div') => ({
       tagName: tag.toUpperCase(),
-      style: {},
+      style: { display: 'none' },
       dataset: {},
       classList: {
         _set: new Set(),
@@ -206,7 +214,9 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
       select() {},
       innerHTML: '',
       value: '',
-      textContent: ''
+      textContent: '',
+      offsetTop: 14,
+      offsetHeight: 50
     });
 
     const context = {
@@ -241,6 +251,45 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
       { id: 43, name: 'San Juan', standard_abbrev: 'Jn', chapters_count: 21 },
       { id: 62, name: '1 Juan', standard_abbrev: '1 Jn', chapters_count: 5 }
     ];
+    ctrl.hudElement = createFakeElement('div');
+    ctrl.hudRawBuffer = createFakeElement('span');
+    ctrl.hudSegmentsGroup = createFakeElement('div');
+    ctrl.hudBookSegment = createFakeElement('span');
+    ctrl.hudChapterSegment = createFakeElement('span');
+    ctrl.hudVerseSegment = createFakeElement('span');
+    ctrl.hudConcordancePrompt = createFakeElement('div');
+    ctrl.hudEnterActionText = createFakeElement('span');
+    ctrl.ftsResultsBox = createFakeElement('div');
+    ctrl.inputBookFilter = createFakeElement('input');
+    ctrl.btnClearBookFilter = createFakeElement('button');
+    ctrl.searchRequestSeq = 0;
+
+    // Borrado inteligente por letra, palabra y tecla Delete/Supr
+    ctrl.quickCiteBuffer = 'de tal manera';
+    ctrl.hudElement.style.display = 'block';
+    ctrl.ftsResultsBox.style.display = 'block';
+    ctrl.updateQuickCiteHUD = async () => { ctrl.hudRawBuffer.textContent = ctrl.quickCiteBuffer; };
+
+    assert.equal(await ctrl.smartDeleteQuickCite('char'), true);
+    assert.equal(ctrl.quickCiteBuffer, 'de tal maner');
+
+    assert.equal(await ctrl.smartDeleteQuickCite('word'), true);
+    assert.equal(ctrl.quickCiteBuffer, 'de tal');
+
+    assert.equal(await ctrl.smartDeleteQuickCite('all'), true);
+    assert.equal(ctrl.quickCiteBuffer, '');
+    assert.equal(ctrl.hudElement.style.display, 'none');
+    assert.equal(ctrl.ftsResultsBox.style.display, 'none');
+
+    // Borrado inteligente de filtro rápido de libros sin necesidad de ir con el mouse
+    let renderBooksCalls = 0;
+    ctrl.bookSearchQuery = 'sal';
+    ctrl.inputBookFilter.value = 'sal';
+    ctrl.renderBooks = () => { renderBooksCalls += 1; };
+    assert.equal(await ctrl.smartDeleteQuickCite('all'), true);
+    assert.equal(ctrl.bookSearchQuery, '');
+    assert.equal(ctrl.inputBookFilter.value, '');
+    assert.equal(renderBooksCalls, 1);
 
     const regex = ctrl.buildAccentInsensitiveRegex('jehova espiritu');
     assert.equal(Object.prototype.toString.call(regex), '[object RegExp]');

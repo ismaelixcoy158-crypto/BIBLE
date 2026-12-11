@@ -16,28 +16,20 @@ export class BibleController {
     this.projectedReference = null; // { bookId, chapter, startVerse, endVerse, formatted }
     this.isCurrentlyProjecting = false;
 
-    // HUD Flotante de Cita Rápida (Estilo Holyrics / EasyWorship)
+    // HUD Flotante Inteligente de Cita y Búsqueda por Teclado (Sin barra estorbosa)
     this.quickCiteBuffer = '';
     this.lastParsedCite = null;
     this.hudElement = document.getElementById('bibleFloatingQuickCite');
     this.hudRawBuffer = document.getElementById('hudRawBuffer');
+    this.hudSegmentsGroup = document.getElementById('hudSegmentsGroup');
     this.hudBookSegment = document.getElementById('hudBookSegment');
     this.hudChapterSegment = document.getElementById('hudChapterSegment');
     this.hudVerseSegment = document.getElementById('hudVerseSegment');
     this.hudConcordancePrompt = document.getElementById('hudConcordancePrompt');
     this.hudConcordanceQuery = document.getElementById('hudConcordanceQuery');
+    this.hudEnterActionText = document.getElementById('hudEnterActionText');
 
-    // Barra Dual de Búsqueda (Por Referencia o Por Frase / Lo que sabe)
-    this.searchHeader = document.getElementById('bibleSearchHeader');
-    this.btnModeReference = document.getElementById('btnModeReference');
-    this.btnModePhrase = document.getElementById('btnModePhrase');
-    this.bibleSearchInput = document.getElementById('bibleSearchInput');
-    this.btnClearBibleSearch = document.getElementById('btnClearBibleSearch');
-    this.selectSearchBookScope = document.getElementById('selectSearchBookScope');
-    this.btnRunBibleSearch = document.getElementById('btnRunBibleSearch');
-    this.searchMode = 'reference';
-    this.searchBookScope = null;
-    this.searchInputDebounceTimer = null;
+    // Estado del desplegable inteligente de libros, capítulos y frases FTS5
     this.searchRequestSeq = 0;
     this.searchResultsItems = [];
     this.activeResultIndex = -1;
@@ -233,7 +225,6 @@ export class BibleController {
   async loadBooks() {
     try {
       this.books = await window.bibleAPI.bible.getBooks();
-      this.populateSearchBookScope();
       this.renderBooks();
     } catch (err) {
       console.error('[BibleController] Error al cargar libros:', err);
@@ -755,6 +746,8 @@ export class BibleController {
   }
 
   hideQuickCiteHUD() {
+    clearTimeout(this.ftsDebounceTimer);
+    this.searchRequestSeq += 1;
     this.quickCiteBuffer = '';
     this.lastParsedCite = null;
     if (this.hudElement) {
@@ -763,10 +756,66 @@ export class BibleController {
     if (this.hudRawBuffer) {
       this.hudRawBuffer.textContent = '—';
     }
+    if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
     if (this.hudBookSegment) this.hudBookSegment.textContent = '—';
     if (this.hudChapterSegment) this.hudChapterSegment.textContent = '—';
     if (this.hudVerseSegment) this.hudVerseSegment.textContent = '—';
     if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+    if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Proyectar';
+  }
+
+  positionFloatingDropdown() {
+    if (!this.ftsResultsBox || !this.hudElement) return;
+    if (this.hudElement.style.display !== 'none') {
+      const bottom = (this.hudElement.offsetTop || 14) + (this.hudElement.offsetHeight || 52);
+      this.ftsResultsBox.style.top = `${Math.max(72, bottom + 8)}px`;
+    } else {
+      this.ftsResultsBox.style.top = '18px';
+    }
+  }
+
+  async smartDeleteQuickCite(mode = 'char') {
+    const isHudVisible = this.hudElement && this.hudElement.style.display !== 'none';
+    const isFtsVisible = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
+
+    if (isHudVisible || isFtsVisible) {
+      if (mode === 'all') {
+        this.hideQuickCiteHUD();
+        this.hideFtsResults();
+        return true;
+      }
+      if (mode === 'word') {
+        this.quickCiteBuffer = (this.quickCiteBuffer || '').replace(/\s*\S+\s*$/, '');
+      } else {
+        this.quickCiteBuffer = (this.quickCiteBuffer || '').slice(0, -1);
+      }
+
+      if (!this.quickCiteBuffer.trim()) {
+        this.hideQuickCiteHUD();
+        this.hideFtsResults();
+      } else {
+        this.showQuickCiteHUD();
+        await this.updateQuickCiteHUD();
+      }
+      return true;
+    }
+
+    // Si hay texto en el filtro rápido de libros sin foco, permitir limpiarlo con Supr/Backspace
+    if (this.bookSearchQuery && this.inputBookFilter) {
+      this.bookSearchQuery = mode === 'all'
+        ? ''
+        : (mode === 'word'
+            ? this.bookSearchQuery.replace(/\s*\S+\s*$/, '')
+            : this.bookSearchQuery.slice(0, -1));
+      this.inputBookFilter.value = this.bookSearchQuery;
+      if (this.btnClearBookFilter) {
+        this.btnClearBookFilter.style.display = this.bookSearchQuery ? 'flex' : 'none';
+      }
+      this.renderBooks();
+      return true;
+    }
+
+    return false;
   }
 
   async updateQuickCiteHUD() {
@@ -777,10 +826,14 @@ export class BibleController {
 
     if (!raw) {
       this.hideQuickCiteHUD();
+      this.hideFtsResults();
       return;
     }
 
-    // 1. Caso A: Si solo escribió un número de versículo en el libro y capítulo actual (ej. "16" o ":16")
+    clearTimeout(this.ftsDebounceTimer);
+    const reqId = ++this.searchRequestSeq;
+
+    // 1. Caso A: Número de versículo en el capítulo actual (ej. "16" o ":16")
     const singleVerseMatch = raw.match(/^:?\s*(\d+)$/);
     if (singleVerseMatch && this.currentBook && this.currentVerses && this.currentVerses.length) {
       const targetVerse = parseInt(singleVerseMatch[1], 10);
@@ -790,19 +843,30 @@ export class BibleController {
           book: this.currentBook,
           chapter: this.currentChapter,
           startVerse: targetVerse,
-          endVerse: null
+          endVerse: null,
+          matchType: 'full_reference',
+          hasChapter: true,
+          hasVerse: true
         };
+        if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
         if (this.hudBookSegment) this.hudBookSegment.textContent = this.currentBook.name;
         if (this.hudChapterSegment) this.hudChapterSegment.textContent = `Cap. ${this.currentChapter}`;
         if (this.hudVerseSegment) this.hudVerseSegment.textContent = `Vers. ${targetVerse}`;
         if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+        if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Proyectar';
+        this.hideFtsResults();
         return;
       }
     }
 
-    // 2. Caso B: Cita bíblica canónica (ej. "juan 3 16", "sal 23", "1cor 13:4-8")
+    // 2. Caso B: Referencia bíblica automática (completa, libro+capítulo o solo libro/prefijo)
     try {
-      const res = await window.bibleAPI.bible.searchReference(raw, this.currentVersion);
+      const [res, bookMatches] = await Promise.all([
+        window.bibleAPI.bible.searchReference(raw, this.currentVersion),
+        window.bibleAPI.bible.findBooks(raw, 8)
+      ]);
+      if (reqId !== this.searchRequestSeq) return;
+
       if (res && res.success && res.parseInfo) {
         const book = this.books.find(b => b.id === res.parseInfo.bookId);
         if (book) {
@@ -822,6 +886,7 @@ export class BibleController {
             hasVerse
           };
 
+          if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
           if (this.hudBookSegment) this.hudBookSegment.textContent = book.name;
           if (this.hudChapterSegment) {
             this.hudChapterSegment.textContent = hasChapter ? `Cap. ${ch}` : 'Cap. —';
@@ -834,28 +899,92 @@ export class BibleController {
             }
           }
           if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+          if (this.hudEnterActionText) {
+            this.hudEnterActionText.textContent = hasVerse ? 'Proyectar' : (hasChapter ? 'Abrir Cap.' : 'Abrir Libro');
+          }
+
+          const refItems = this.buildReferenceSearchItems(res, bookMatches);
+          if (refItems.length > 0) {
+            const isBookList = refItems.every((it) => it.kind === 'book');
+            const offerPhraseSwitch = isBookList && raw.length >= 3 && /[a-zA-ZáéíóúÁÉÍÓÚñÑ]/.test(raw)
+              ? {
+                  label: `Buscar "${raw}" como frase`,
+                  onClick: async () => {
+                    this.lastParsedCite = null;
+                    await this.runPhraseSearchForDropdown(raw, this.searchRequestSeq, { isAuto: true });
+                  }
+                }
+              : null;
+
+            this.renderSearchDropdown({
+              headerTitle: isBookList
+                ? `Libros coincidentes (${refItems.length})`
+                : `Referencia detectada (${res.parseInfo.formattedReference || raw})`,
+              headerHint: hasVerse
+                ? 'Enter: Proyectar · Clic: Abrir · Supr: Borrar'
+                : '↓↑ Elegir · Enter: Abrir sin cambiar pantalla · Supr: Borrar',
+              items: refItems,
+              fallbackAction: offerPhraseSwitch
+            });
+          } else {
+            this.hideFtsResults();
+          }
           return;
         }
+      }
+
+      if (res && res.parseInfo && res.parseInfo.bookId && res.error) {
+        this.lastParsedCite = null;
+        if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
+        if (this.hudBookSegment) this.hudBookSegment.textContent = res.parseInfo.bookName;
+        if (this.hudChapterSegment) this.hudChapterSegment.textContent = 'Fuera rango';
+        if (this.hudVerseSegment) this.hudVerseSegment.textContent = '—';
+        if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+        if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Abrir Libro';
+
+        const matchedBook = this.books.find((b) => b.id === res.parseInfo.bookId);
+        this.renderSearchDropdown({
+          headerTitle: `Referencia fuera de rango en ${res.parseInfo.bookName}`,
+          headerHint: '⌫ Corregir · Supr Limpiar',
+          items: matchedBook ? [{
+            kind: 'book',
+            title: matchedBook.name,
+            meta: `${matchedBook.chapters_count} capítulos`,
+            snippet: res.error,
+            bookId: matchedBook.id,
+            chapter: 1,
+            verse: 1,
+            canProject: false
+          }] : []
+        });
+        return;
       }
     } catch (err) {
       console.warn('[BibleController] Error al parsear cita rápida:', err);
     }
 
-    // 3. Caso C: No coincide con cita canónica, pero tiene 3+ letras (búsqueda por concordancia de texto)
+    // 3. Caso C: Detección automática de Frase / Palabras que recuerda el operador
     this.lastParsedCite = null;
-    if (raw.length >= 3 && /[a-zA-ZáéíóúÁÉÍÓÚñÑ]/.test(raw)) {
-      if (this.hudBookSegment) this.hudBookSegment.textContent = '—';
-      if (this.hudChapterSegment) this.hudChapterSegment.textContent = '—';
-      if (this.hudVerseSegment) this.hudVerseSegment.textContent = '—';
+    if (raw.length >= 2 && /[a-zA-ZáéíóúÁÉÍÓÚñÑ]/.test(raw)) {
+      if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'none';
       if (this.hudConcordancePrompt && this.hudConcordanceQuery) {
-        this.hudConcordanceQuery.textContent = `Buscar "${raw}" en toda la Biblia (Enter)`;
+        this.hudConcordanceQuery.textContent = `Frase automática: "${raw}"`;
         this.hudConcordancePrompt.style.display = 'flex';
       }
+      if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Abrir';
+
+      this.ftsDebounceTimer = setTimeout(() => {
+        if (reqId === this.searchRequestSeq) {
+          this.runPhraseSearchForDropdown(raw, reqId, { isAuto: true });
+        }
+      }, 130);
     } else {
-      if (this.hudBookSegment) this.hudBookSegment.textContent = 'Buscando...';
+      if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
+      if (this.hudBookSegment) this.hudBookSegment.textContent = 'Escribiendo...';
       if (this.hudChapterSegment) this.hudChapterSegment.textContent = '—';
       if (this.hudVerseSegment) this.hudVerseSegment.textContent = '—';
       if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+      this.hideFtsResults();
     }
   }
 
@@ -967,18 +1096,14 @@ export class BibleController {
     if (this.btnGotItShortcuts) this.btnGotItShortcuts.addEventListener('click', closeShortcuts);
     if (this.shortcutsBackdrop) this.shortcutsBackdrop.addEventListener('click', closeShortcuts);
 
-    // 2.5 Barra Dual de Búsqueda (Por Referencia o Por Frase)
-    this.bindDualSearchEvents();
-
-    // Cerrar dropdown de resultados al hacer clic fuera
+    // Cerrar HUD y dropdown de resultados al hacer clic fuera
     document.addEventListener('click', (e) => {
       if (
-        this.ftsResultsBox &&
         !e.target.closest('#ftsSearchResults') &&
-        !e.target.closest('#bibleFloatingQuickCite') &&
-        !e.target.closest('#bibleSearchHeader')
+        !e.target.closest('#bibleFloatingQuickCite')
       ) {
         this.hideFtsResults();
+        this.hideQuickCiteHUD();
       }
     });
 
@@ -1007,16 +1132,6 @@ export class BibleController {
         return;
       }
 
-      // Ctrl+F / Cmd+F: Enfocar el buscador dual bíblico
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
-        if (this.bibleSearchInput) {
-          e.preventDefault();
-          this.bibleSearchInput.focus();
-          this.bibleSearchInput.select();
-        }
-        return;
-      }
-
       // Si el foco está en un elemento de texto editable (INPUT, TEXTAREA, SELECT), no interceptar
       const isInputFocusedAtStart = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
       if (isInputFocusedAtStart && e.key !== 'Escape') {
@@ -1035,22 +1150,12 @@ export class BibleController {
           this.bgPicker.close();
           return;
         }
-        if (this.hudElement && this.hudElement.style.display !== 'none') {
+        const hudVisible = this.hudElement && this.hudElement.style.display !== 'none';
+        const ftsVisible = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
+        if (hudVisible || ftsVisible) {
           e.preventDefault();
           this.hideQuickCiteHUD();
-          return;
-        }
-        if (this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none') {
-          e.preventDefault();
           this.hideFtsResults();
-          if (document.activeElement === this.bibleSearchInput) {
-            this.bibleSearchInput.blur();
-          }
-          return;
-        }
-        if (document.activeElement === this.bibleSearchInput) {
-          e.preventDefault();
-          this.bibleSearchInput.blur();
           return;
         }
       }
@@ -1136,6 +1241,22 @@ export class BibleController {
         }
       }
 
+      // Ctrl+Backspace / Alt+Backspace: Borrar última palabra escrita sin salir al ratón
+      if ((e.ctrlKey || e.altKey) && !e.metaKey && e.key === 'Backspace') {
+        if (await this.smartDeleteQuickCite('word')) {
+          e.preventDefault();
+          return;
+        }
+      }
+
+      // Tecla Delete / Supr (o Ctrl+Delete): Limpiar inmediatamente lo escrito o el filtro sin mover el mouse
+      if (!e.metaKey && !e.shiftKey && e.key === 'Delete') {
+        if (await this.smartDeleteQuickCite('all')) {
+          e.preventDefault();
+          return;
+        }
+      }
+
       // Ignorar teclas modificadoras restantes (Ctrl, Meta, F1-F12 reservadas para la consola global)
       if (e.ctrlKey || e.altKey || e.metaKey || /^F\d+$/.test(e.key)) {
         return;
@@ -1147,51 +1268,74 @@ export class BibleController {
       }
 
       const isHudVisible = this.hudElement && this.hudElement.style.display !== 'none';
+      const isFtsVisible = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
+
+      // Navegación dentro del desplegable flotante inteligente cuando está abierto
+      if (isFtsVisible && this.searchResultsItems.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          const nextIdx = (this.activeResultIndex + 1) % this.searchResultsItems.length;
+          this.highlightSearchDropdownRow(nextIdx);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          const prevIdx = this.activeResultIndex <= 0
+            ? this.searchResultsItems.length - 1
+            : this.activeResultIndex - 1;
+          this.highlightSearchDropdownRow(prevIdx);
+          return;
+        }
+      }
 
       // 4.1 Tecla ENTER:
-      // Si el HUD está abierto con una cita parsed, navegar y proyectar inmediatamente.
-      // Si el HUD está cerrado, proyectar el versículo actualmente seleccionado.
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (isHudVisible) {
+        if (isHudVisible || isFtsVisible) {
+          if (this.lastParsedCite?.matchType === 'full_reference' && this.activeResultIndex <= 0) {
+            const citeToExecute = this.lastParsedCite;
+            this.hideQuickCiteHUD();
+            this.hideFtsResults();
+            await this.executeParsedCite(citeToExecute, true);
+            return;
+          }
+          if (isFtsVisible && this.searchResultsItems.length > 0) {
+            const targetIdx = this.activeResultIndex >= 0 ? this.activeResultIndex : 0;
+            await this.activateSearchItem(this.searchResultsItems[targetIdx], Boolean(e.shiftKey));
+            return;
+          }
           if (this.lastParsedCite) {
             const citeToExecute = this.lastParsedCite;
             const shouldProject = citeToExecute.hasVerse !== false;
             this.hideQuickCiteHUD();
+            this.hideFtsResults();
             await this.executeParsedCite(citeToExecute, shouldProject);
             return;
-          } else if (this.quickCiteBuffer && this.quickCiteBuffer.trim().length >= 3) {
+          }
+          if (this.quickCiteBuffer && this.quickCiteBuffer.trim().length >= 2) {
             const q = this.quickCiteBuffer.trim();
-            this.hideQuickCiteHUD();
             await this.performFtsSearch(q);
             return;
-          } else {
-            this.hideQuickCiteHUD();
-            return;
           }
+          this.hideQuickCiteHUD();
+          this.hideFtsResults();
+          return;
         } else {
           await this.projectSelectedVerse();
           return;
         }
       }
 
-      // 4.2 Tecla BACKSPACE:
-      // Si el HUD está abierto, borrar el último caracter sin tocar la pantalla.
+      // 4.2 Tecla BACKSPACE: borrar letra por letra en tiempo real (mantiene HUD y actualiza resultados)
       if (e.key === 'Backspace') {
-        if (isHudVisible) {
+        if (await this.smartDeleteQuickCite('char')) {
           e.preventDefault();
-          this.quickCiteBuffer = this.quickCiteBuffer.slice(0, -1);
-          if (!this.quickCiteBuffer) {
-            this.hideQuickCiteHUD();
-          } else {
-            await this.updateQuickCiteHUD();
-          }
           return;
         }
       }
 
-      // 4.3 Navegación entre versículos (Solo si el HUD NO está abierto):
-      if (!isHudVisible) {
+      // 4.3 Navegación entre versículos (Solo si ni HUD ni resultados están abiertos):
+      if (!isHudVisible && !isFtsVisible) {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
           e.preventDefault();
           this.nextVerse();
@@ -1221,12 +1365,11 @@ export class BibleController {
         }
       }
 
-      // 4.4 ESCRITURA DIRECTA POR TECLADO (Tipo Holyrics):
-      // Captura cualquier letra, número, espacio, dos puntos, guión.
-      // ¡IMPORTANTE! NUNCA cambia la pantalla ni el proyector mientras se escribe.
+      // 4.4 ESCRITURA DIRECTA POR TECLADO (Tipo Holyrics + Detección Inteligente):
+      // Captura letras, números, espacio, dos puntos, guion sin salir del módulo.
+      // ¡IMPORTANTE! NUNCA cambia la pantalla pública mientras se escribe.
       const isPrintableChar = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
       if (isPrintableChar) {
-        // Ignorar espacio inicial si el buffer está vacío
         if (e.key === ' ' && !this.quickCiteBuffer) return;
 
         e.preventDefault();
@@ -1424,224 +1567,8 @@ export class BibleController {
   }
 
   // ==========================================================================
-  // Concordancia Bíblica FTS5 (Búsqueda por palabras en el texto bíblico)
+  // Búsqueda Inteligente Automática (Referencias parciales/completas y Frases FTS5)
   // ==========================================================================
-  populateSearchBookScope() {
-    if (!this.selectSearchBookScope) return;
-    const prevValue = this.selectSearchBookScope.value;
-    this.selectSearchBookScope.innerHTML = '<option value="">Toda la Biblia</option>';
-    (this.books || []).forEach((b) => {
-      const opt = document.createElement('option');
-      opt.value = String(b.id);
-      opt.textContent = b.name;
-      this.selectSearchBookScope.appendChild(opt);
-    });
-    if (prevValue && (this.books || []).some((b) => String(b.id) === prevValue)) {
-      this.selectSearchBookScope.value = prevValue;
-    } else {
-      this.searchBookScope = null;
-    }
-  }
-
-  setSearchMode(mode, triggerSearch = true) {
-    const normalizedMode = mode === 'phrase' ? 'phrase' : 'reference';
-    this.searchMode = normalizedMode;
-
-    if (this.btnModeReference) {
-      const isRef = normalizedMode === 'reference';
-      this.btnModeReference.classList.toggle('active', isRef);
-      this.btnModeReference.setAttribute('aria-selected', String(isRef));
-    }
-    if (this.btnModePhrase) {
-      const isPhrase = normalizedMode === 'phrase';
-      this.btnModePhrase.classList.toggle('active', isPhrase);
-      this.btnModePhrase.setAttribute('aria-selected', String(isPhrase));
-    }
-    if (this.selectSearchBookScope) {
-      this.selectSearchBookScope.style.display = normalizedMode === 'phrase' ? 'inline-block' : 'none';
-    }
-    if (this.bibleSearchInput) {
-      this.bibleSearchInput.placeholder = normalizedMode === 'reference'
-        ? 'Ej: Juan 3:16, Salmos 23, o solo Juan (sin capítulo/versículo)...'
-        : 'Escribe palabras o lo que recuerdes del versículo (ej: De tal manera amó Dios)...';
-      this.bibleSearchInput.focus();
-    }
-
-    if (triggerSearch && this.bibleSearchInput?.value.trim()) {
-      this.executeHeaderSearch({ autoOpenBest: false });
-    } else if (!this.bibleSearchInput?.value.trim()) {
-      this.hideFtsResults();
-    }
-  }
-
-  bindDualSearchEvents() {
-    this.btnModeReference?.addEventListener('click', () => this.setSearchMode('reference'));
-    this.btnModePhrase?.addEventListener('click', () => this.setSearchMode('phrase'));
-
-    this.selectSearchBookScope?.addEventListener('change', (e) => {
-      this.searchBookScope = e.target.value ? Number(e.target.value) : null;
-      if (this.bibleSearchInput?.value.trim()) {
-        this.executeHeaderSearch({ autoOpenBest: false });
-      }
-    });
-
-    this.btnClearBibleSearch?.addEventListener('click', () => {
-      if (this.bibleSearchInput) {
-        this.bibleSearchInput.value = '';
-        this.bibleSearchInput.focus();
-      }
-      if (this.btnClearBibleSearch) this.btnClearBibleSearch.style.display = 'none';
-      this.hideFtsResults();
-    });
-
-    this.btnRunBibleSearch?.addEventListener('click', () => {
-      this.executeHeaderSearch({ autoOpenBest: this.searchMode === 'reference', autoProject: false });
-    });
-
-    this.bibleSearchInput?.addEventListener('input', () => {
-      clearTimeout(this.searchInputDebounceTimer);
-      const raw = this.bibleSearchInput.value.trim();
-      if (this.btnClearBibleSearch) {
-        this.btnClearBibleSearch.style.display = raw.length > 0 ? 'inline-flex' : 'none';
-      }
-      if (!raw) {
-        this.searchRequestSeq += 1;
-        this.hideFtsResults();
-        return;
-      }
-      this.searchInputDebounceTimer = setTimeout(() => {
-        this.executeHeaderSearch({ autoOpenBest: false });
-      }, 140);
-    });
-
-    this.bibleSearchInput?.addEventListener('focus', () => {
-      const raw = this.bibleSearchInput.value.trim();
-      if (raw.length >= 2 && (!this.ftsResultsBox || this.ftsResultsBox.style.display === 'none')) {
-        this.executeHeaderSearch({ autoOpenBest: false });
-      }
-    });
-
-    this.bibleSearchInput?.addEventListener('keydown', async (e) => {
-      const isDropdownOpen = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
-
-      if (e.key === 'ArrowDown' && isDropdownOpen && this.searchResultsItems.length > 0) {
-        e.preventDefault();
-        const nextIdx = (this.activeResultIndex + 1) % this.searchResultsItems.length;
-        this.highlightSearchDropdownRow(nextIdx);
-        return;
-      }
-
-      if (e.key === 'ArrowUp' && isDropdownOpen && this.searchResultsItems.length > 0) {
-        e.preventDefault();
-        const prevIdx = this.activeResultIndex <= 0
-          ? this.searchResultsItems.length - 1
-          : this.activeResultIndex - 1;
-        this.highlightSearchDropdownRow(prevIdx);
-        return;
-      }
-
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        clearTimeout(this.searchInputDebounceTimer);
-        if (isDropdownOpen && this.activeResultIndex >= 0 && this.searchResultsItems[this.activeResultIndex]) {
-          await this.activateSearchItem(this.searchResultsItems[this.activeResultIndex], e.shiftKey);
-          return;
-        }
-        if (isDropdownOpen && this.searchMode === 'reference' && this.searchResultsItems.length > 0) {
-          await this.activateSearchItem(this.searchResultsItems[0], e.shiftKey);
-          return;
-        }
-        await this.executeHeaderSearch({
-          autoOpenBest: this.searchMode === 'reference',
-          autoProject: e.shiftKey
-        });
-      }
-    });
-  }
-
-  async executeHeaderSearch({ autoOpenBest = false, autoProject = false } = {}) {
-    if (!this.bibleSearchInput || !this.ftsResultsBox) return;
-    const raw = this.bibleSearchInput.value.trim();
-    if (!raw) {
-      this.hideFtsResults();
-      return;
-    }
-
-    const reqId = ++this.searchRequestSeq;
-
-    if (this.searchMode === 'phrase') {
-      if (raw.length < 2) {
-        this.renderSearchDropdown({
-          headerTitle: 'Búsqueda por frase',
-          headerHint: 'Escribe al menos 2 letras',
-          items: [],
-          emptyMessage: 'Escribe palabras o lo que recuerdes del versículo (mínimo 2 letras).'
-        });
-        return;
-      }
-      await this.runPhraseSearchForDropdown(raw, reqId, { isFallback: false });
-      return;
-    }
-
-    try {
-      const [refRes, bookMatches] = await Promise.all([
-        window.bibleAPI.bible.searchReference(raw, this.currentVersion),
-        window.bibleAPI.bible.findBooks(raw, 8)
-      ]);
-      if (reqId !== this.searchRequestSeq) return;
-
-      const items = this.buildReferenceSearchItems(refRes, bookMatches);
-      if (items.length > 0) {
-        if (autoOpenBest) {
-          const allowProject = items[0].kind === 'verse' && autoProject;
-          await this.activateSearchItem(items[0], allowProject);
-          return;
-        }
-
-        const isBookList = items.every((it) => it.kind === 'book');
-        this.renderSearchDropdown({
-          headerTitle: isBookList
-            ? `Libros coincidentes (${items.length})`
-            : `Referencia bíblica (${refRes?.parseInfo?.formattedReference || raw})`,
-          headerHint: isBookList
-            ? 'Clic o Enter para abrir libro · Sin cambiar pantalla'
-            : 'Clic para abrir · Proyectar para enviar al televisor',
-          items
-        });
-        return;
-      }
-
-      if (refRes && refRes.parseInfo && refRes.parseInfo.bookId && refRes.error) {
-        const matchedBook = this.books.find((b) => b.id === refRes.parseInfo.bookId);
-        this.renderSearchDropdown({
-          headerTitle: `Referencia fuera de rango en ${refRes.parseInfo.bookName}`,
-          headerHint: 'Esc para cerrar',
-          items: matchedBook ? [{
-            kind: 'book',
-            title: matchedBook.name,
-            meta: `${matchedBook.chapters_count} capítulos`,
-            snippet: refRes.error,
-            bookId: matchedBook.id,
-            chapter: 1,
-            verse: 1,
-            canProject: false
-          }] : []
-        });
-        return;
-      }
-
-      // Si no coincide con ningún libro pero parece una frase, sugerir coincidencias por palabras
-      if (raw.length >= 3 && /[a-zA-ZáéíóúÁÉÍÓÚñÑ]/.test(raw)) {
-        await this.runPhraseSearchForDropdown(raw, reqId, { isFallback: true });
-        return;
-      }
-
-      this.hideFtsResults();
-    } catch (err) {
-      console.warn('[BibleController] Error en búsqueda por referencia:', err);
-      this.hideFtsResults();
-    }
-  }
 
   buildReferenceSearchItems(refRes, bookMatches) {
     const items = [];
@@ -1727,9 +1654,9 @@ export class BibleController {
     return items;
   }
 
-  async runPhraseSearchForDropdown(query, reqId, { isFallback = false } = {}) {
+  async runPhraseSearchForDropdown(query, reqId, { bookId = null } = {}) {
     try {
-      const scopeId = !isFallback && this.searchBookScope ? Number(this.searchBookScope) : null;
+      const scopeId = bookId ? Number(bookId) : null;
       const results = await window.bibleAPI.bible.searchText(query, 40, this.currentVersion, scopeId);
       if (reqId !== undefined && reqId !== this.searchRequestSeq) return;
 
@@ -1745,52 +1672,20 @@ export class BibleController {
       }));
 
       if (items.length === 0) {
-        const scopedBookName = scopeId ? this.books.find((b) => b.id === scopeId)?.name : null;
-        const emptyText = scopedBookName
-          ? `No se encontraron versículos con "${query}" en ${scopedBookName} (${this.currentVersion}).`
-          : `No se encontraron versículos con "${query}" en la versión ${this.currentVersion}.`;
-
-        const fallbackAction = scopedBookName
-          ? {
-              label: 'Buscar en toda la Biblia',
-              onClick: () => {
-                this.searchBookScope = null;
-                if (this.selectSearchBookScope) this.selectSearchBookScope.value = '';
-                this.executeHeaderSearch({ autoOpenBest: false });
-              }
-            }
-          : (isFallback
-              ? {
-                  label: 'Cambiar a modo Por Frase',
-                  onClick: () => this.setSearchMode('phrase', true)
-                }
-              : null);
-
         this.renderSearchDropdown({
-          headerTitle: isFallback ? 'Referencia o frase' : 'Búsqueda por frase',
-          headerHint: 'Esc para cerrar',
+          headerTitle: 'Búsqueda por frase',
+          headerHint: '⌫ Corregir · Supr Limpiar',
           items: [],
-          emptyMessage: emptyText,
-          fallbackAction
+          emptyMessage: `No se encontraron versículos con "${query}" en ${this.currentVersion}. Presiona Retroceso o Supr para corregir.`
         });
         return;
       }
 
-      const fallbackAction = isFallback
-        ? {
-            label: 'Cambiar a Por Frase',
-            onClick: () => this.setSearchMode('phrase', true)
-          }
-        : null;
-
       this.renderSearchDropdown({
-        headerTitle: isFallback
-          ? `Sin libro coincidente — ${items.length} versículos con "${query}"`
-          : `Coincidencias por frase — ${items.length} versículos`,
-        headerHint: 'Clic para abrir · Proyectar para enviar al televisor',
+        headerTitle: `Coincidencias por frase — ${items.length} versículos`,
+        headerHint: '↓↑ Elegir · Enter: Abrir · Shift+Enter: Proyectar · Supr: Borrar',
         items,
-        highlightQuery: query,
-        fallbackAction
+        highlightQuery: query
       });
     } catch (err) {
       console.warn('[BibleController] Error en búsqueda de texto bíblico:', err);
@@ -1930,6 +1825,7 @@ export class BibleController {
       }
 
       this.ftsResultsBox.appendChild(emptyBox);
+      this.positionFloatingDropdown();
       this.ftsResultsBox.style.display = 'block';
       return;
     }
@@ -2011,6 +1907,7 @@ export class BibleController {
     });
 
     this.ftsResultsBox.appendChild(list);
+    this.positionFloatingDropdown();
     this.ftsResultsBox.style.display = 'block';
   }
 
@@ -2021,7 +1918,6 @@ export class BibleController {
 
     this.hideFtsResults();
     this.hideQuickCiteHUD();
-    this.bibleSearchInput?.blur();
 
     await this.executeParsedCite({
       book,
@@ -2043,7 +1939,7 @@ export class BibleController {
     }
 
     const reqId = ++this.searchRequestSeq;
-    await this.runPhraseSearchForDropdown(clean, reqId, { isFallback: false });
+    await this.runPhraseSearchForDropdown(clean, reqId);
   }
 
   async jumpToFtsResult(item, autoProject = false) {
