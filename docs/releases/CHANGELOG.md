@@ -4,6 +4,19 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.7] — 2026-12-11 (Módulo Biblia: Escritura Fluida Sin Trabas + Intuición de Faltas de Ortografía)
+
+### Rendimiento Instantáneo al Teclado y Tolerancia Ortográfica Inteligente (`Windows 10/11` y `Linux`)
+- **Cero Bloqueos al Escribir (`bible.js`, `bible.repository.js`):**
+  - Corregida la causa principal de lentitud al teclear: el manejador de teclado ahora actualiza el buffer visual al instante (`0 ms`) sin esperar respuestas IPC/SQLite en cada tecla (`scheduleQuickCiteUpdate` con agrupamiento de `85 ms`), garantizando que pulsar `Enter` tras escribir rápido ejecute la referencia completa sin esperas ni pérdidas de teclas.
+  - Eliminados los escaneos bloqueantes de 31,102 versículos en SQLite reemplazándolos por un índice fonético invertido en caché de memoria (`ensureVersionIndex`), logrando respuestas promedio `< 50 ms` incluso con errores de escritura.
+- **Intuición Ortográfica y Fonética en Español (`src/main/services/spanish-text-helper.js`):**
+  - Reconocimiento fonético (`h` muda, `b/v`, `c/s/z`, `g/j`, `qu/k`, `ll/y`, letras repetidas, `ps -> s`) y distancia Levenshtein temprana tanto para libros (`ebreos`, `jenesis`, `probervios`, `filipences`, `esequiel`, `lebitico`, `primera de corintios`, `2da de timoteo`) como para frases bíblicas (`jeoba es mi pastor`, `geova es mi pastor`, `en el principio creo dios` -> `crió`, `fortaleze` -> `fortalece`, `salbasion`).
+  - Resaltado visual (`<mark>`) también en coincidencias fonéticas (`jeoba` resalta **`Jehová`**).
+- **Pruebas y Documentación:** ampliada verificación de velocidad y ortografía en `tests/unit/bible-dual-search.test.js` y especificación en [docs/modules/02-bible.md](../modules/02-bible.md).
+
+---
+
 ## [0.2.6] — 2026-12-11 (Módulo Biblia: Búsqueda Inteligente por Teclado Directo y Borrado con `Delete` / `Backspace`)
 
 ### Simplificación de Interfaz y Flujo 100% por Teclado (`Windows 10/11` y `Linux`)

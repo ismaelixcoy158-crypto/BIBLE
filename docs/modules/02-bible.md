@@ -12,15 +12,16 @@ Permite al operador localizar cualquier referencia en segundos mientras escribe,
 ## 3. Búsqueda Inteligente por Teclado Directo (Sin barra ni botones extra)
 El espacio de trabajo mantiene sus 3 columnas limpias (*Libros · Capítulos · Versículos*). Basta con comenzar a escribir directamente en el teclado para que el HUD flotante inteligente (`#bibleFloatingQuickCite`) detecte automáticamente qué busca el operador:
 
-### 3.1 Referencia Completa o Parcial (Detección Automática)
-- **Solo libro o prefijo (sin capítulo ni versículo):** `Juan`, `hab`, `sa`, `1 Corintios`. Lista los libros coincidentes (`bible:find-books` / `BibleReferenceParser.findBookMatches`) y permite abrir el libro en las columnas **sin interrumpir la pantalla pública**. También incluye acceso rápido `"Buscar '...' como frase"` si se deseaba buscar esa palabra en versículos.
+### 3.1 Referencia Completa o Parcial (Detección e Intuición Ortográfica)
+- **Solo libro o prefijo (sin capítulo ni versículo):** `Juan`, `hab`, `sa`, `1 Corintios`, `primera de juan`. Lista los libros coincidentes (`bible:find-books` / `BibleReferenceParser.findBookMatches`) y permite abrir el libro en las columnas **sin interrumpir la pantalla pública**. También incluye acceso rápido `"Buscar '...' como frase"` si se deseaba buscar esa palabra en versículos.
 - **Libro + capítulo (sin versículo):** `Salmos 23`, `Juan 3:`, `Génesis 1`. Abre la lista de versículos del capítulo directamente en el desplegable flotante y navega al capítulo sin proyectar de golpe `1:1`.
 - **Cita completa o rango:** `Juan 3:16`, `jn3.16`, `1co13:4-8`, `Romanos 8 28` (estilo Holyrics). Muestra vista previa con **Abrir** (`Clic`) y **▶ Proyectar** (`Enter` / `Shift+Enter`).
+- **Intuición de faltas de ortografía y prefijos ordinales:** reconoce errores comunes en español como `ebreos`, `jenesis`, `probervios`, `filipences`, `esequiel`, `lebitico`, `abacuk`, además de formatos hablados (`primera de corintios 13 4`, `2da de timoteo 1 7`).
 
-### 3.2 Frase o Palabras Recordadas (Modo Frase Automático FTS5)
-Cuando el operador escribe palabras que no corresponden a un libro (ej. `"de tal manera amo"`, `"jehova es mi pastor"`, `"amor"`):
-- El HUD entra automáticamente en **Frase automática** y despliega coincidencias en vivo sin necesidad de cambiar modo ni presionar `Enter` antes.
-- Normalización Unicode segura que conserva tildes y `ñ` (`Jehová`, `Espíritu`, `niño`) y tolera búsquedas sin tildes (`jehova`, `espiritu`), priorizando la frase completa junto con resaltado visual (`<mark>`) insensible a tildes.
+### 3.2 Frase o Palabras Recordadas (Índice en RAM y Tolerancia Ortográfica)
+Cuando el operador escribe palabras que no corresponden a un libro (ej. `"de tal manera amo"`, `"jeoba es mi pastor"`, `"en el principio creo dios"`, `"fortaleze"`):
+- El HUD captura cada tecla en **`0 ms`** sin bloquear la escritura y ejecuta la consulta de forma asíncrona agrupada (`85 ms`) para que nunca se trabe al teclear rápido.
+- Respaldo en 3 niveles (`SQLite FTS5` -> índice fonético en RAM `spanish-text-helper.js` -> similitud Levenshtein sobre vocabulario único) que intuye faltas como `jeoba` / `geova` (`Jehová`), `creo` (`crió`), `fortaleze` (`fortalece`), `salbasion` (`salvación`), resaltando (`<mark>`) incluso la palabra corregida en el resultado.
 
 ### 3.3 Borrado Inteligente con el Teclado (Sin usar el mouse)
 El operador puede corregir o eliminar cualquier búsqueda sin mover el ratón:

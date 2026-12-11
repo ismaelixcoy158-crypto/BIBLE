@@ -68,10 +68,19 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
     assert.equal(parser.findBookMatches('pan', 8).length, 0);
     assert.equal(parser.parse('amor').success, false);
 
-    // Errores tipográficos en nombres de 5+ caracteres siguen soportándose
+    // Errores tipográficos y ortográficos comunes en español (h muda, b/v, c/s/z, g/j, ordinales)
     const typoRef = parser.parse('genesiss 1:1');
     assert.equal(typoRef.success, true);
     assert.equal(typoRef.bookId, 1);
+
+    assert.equal(parser.parse('ebreos 11:1').bookId, 58);
+    assert.equal(parser.parse('jenesis 1:1').bookId, 1);
+    assert.equal(parser.parse('probervios 3 5').bookId, 20);
+    assert.equal(parser.parse('filipences 4 13').bookId, 50);
+    assert.equal(parser.parse('esequiel 37').bookId, 26);
+    assert.equal(parser.parse('lebitico').bookId, 3);
+    assert.equal(parser.parse('primera de corintios 13 4').bookId, 46);
+    assert.equal(parser.parse('2da de timoteo 1 7').bookId, 55);
   });
 
   await t.test('BibleRepository resuelve referencias parciales, acentos españoles, frases completas y filtro por libro', () => {
@@ -133,6 +142,30 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
 
       const scopedNum = repo.searchByText('Espíritu', 25, 'RV1909', 43);
       assert.equal(scopedNum.length, scopedObj.length);
+
+      // Intuición fonética y faltas de ortografía comunes en español
+      const pastorTypo1 = repo.searchByText('jeoba es mi pastor', 10, 'RV1909');
+      assert.ok(pastorTypo1.some((v) => v.book_id === 19 && v.chapter === 23 && v.verse === 1));
+
+      const pastorTypo2 = repo.searchByText('geova es mi pastor', 10, 'RV1909');
+      assert.ok(pastorTypo2.some((v) => v.book_id === 19 && v.chapter === 23 && v.verse === 1));
+
+      // "creo" vs "crió" (RV1909 Génesis 1:1)
+      const genTypo = repo.searchByText('en el principio creo dios', 10, 'RV1909');
+      assert.ok(genTypo.some((v) => v.book_id === 1 && v.chapter === 1 && v.verse === 1));
+
+      // "fortaleze" -> "fortalece" (Filipenses 4:13)
+      const filTypo = repo.searchByText('todo lo puedo en cristo que me fortaleze', 10, 'RV1909');
+      assert.ok(filTypo.some((v) => v.book_id === 50 && v.chapter === 4 && v.verse === 13));
+
+      // Rendimiento garantizado (< 50ms promedio en caché caliente sin escaneos bloqueantes)
+      const queries = ['jeoba es mi pastor', 'de tal manera amo', 'fortaleze', 'salbasion', 'jenesis'];
+      const t0 = performance.now();
+      for (const q of queries) {
+        repo.searchByText(q, 15, 'RV1909');
+      }
+      const avgMs = (performance.now() - t0) / queries.length;
+      assert.ok(avgMs < 50, `Promedio por búsqueda demasiado lento: ${avgMs.toFixed(1)} ms`);
     } finally {
       manager.close();
       if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
@@ -264,7 +297,7 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
     ctrl.btnClearBookFilter = createFakeElement('button');
     ctrl.searchRequestSeq = 0;
 
-    // Borrado inteligente por letra, palabra y tecla Delete/Supr
+    // Borrado inteligente por letra, palabra y tecla Delete/Supr sin bloqueo
     ctrl.quickCiteBuffer = 'de tal manera';
     ctrl.hudElement.style.display = 'block';
     ctrl.ftsResultsBox.style.display = 'block';
@@ -272,6 +305,7 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
 
     assert.equal(await ctrl.smartDeleteQuickCite('char'), true);
     assert.equal(ctrl.quickCiteBuffer, 'de tal maner');
+    assert.equal(ctrl.hudRawBuffer.textContent, 'de tal maner');
 
     assert.equal(await ctrl.smartDeleteQuickCite('word'), true);
     assert.equal(ctrl.quickCiteBuffer, 'de tal');
@@ -290,6 +324,14 @@ test('Bible Dual Search — Referencia parcial/completa y Búsqueda por Frase', 
     assert.equal(ctrl.bookSearchQuery, '');
     assert.equal(ctrl.inputBookFilter.value, '');
     assert.equal(renderBooksCalls, 1);
+
+    // Resaltado fonético (jeoba -> marca "Jehová")
+    const appendedNodes = [];
+    const mockParent = { appendChild(n) { appendedNodes.push(n); } };
+    ctrl.appendHighlightedVerseText(mockParent, 'Jehová es mi pastor', 'jeoba pastor');
+    const marks = appendedNodes.filter((n) => n.tagName === 'MARK').map((n) => n.textContent);
+    assert.ok(marks.includes('Jehová'), 'Debe resaltar Jehová cuando se buscó jeoba');
+    assert.ok(marks.includes('pastor'), 'Debe resaltar pastor');
 
     const regex = ctrl.buildAccentInsensitiveRegex('jehova espiritu');
     assert.equal(Object.prototype.toString.call(regex), '[object RegExp]');

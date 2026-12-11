@@ -1,26 +1,80 @@
 const BibleReferenceParser = require('../../main/services/bible-reference-parser.js');
+const {
+  SPANISH_STOPWORDS,
+  normalizeSpanishText,
+  phoneticSpanish,
+  levenshteinDistance
+} = require('../../main/services/spanish-text-helper.js');
 
 /**
  * BIBLE — BibleRepository
- * Gestión de consultas sobre los 66 libros y versículos bíblicos (RV1909, RVG) en SQLite.
+ * Gestión de consultas ultrarrápidas sobre los 66 libros y versículos (RV1909, RVG)
+ * con índice en RAM para intuición fonética y tolerancia ortográfica sin congelar el hilo principal.
  */
 class BibleRepository {
   constructor(db) {
     this.db = db;
     this.parser = new BibleReferenceParser();
+    this._searchIndexCache = new Map();
   }
 
   /**
    * Normaliza texto conservando letras Unicode (tildes, ñ) y eliminando puntuación
    */
   normalizeSearchText(str) {
-    return (str || '')
-      .trim()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return normalizeSpanishText(str);
+  }
+
+  /**
+   * Construye o retorna el índice en memoria por versión bíblica (toma ~45ms una sola vez)
+   */
+  ensureVersionIndex(version = 'RV1909') {
+    if (this._searchIndexCache.has(version)) {
+      return this._searchIndexCache.get(version);
+    }
+
+    const rows = this.db.prepare(`
+      SELECT v.id, v.version_code, v.book_id, b.name as book_name, v.chapter, v.verse, v.text
+      FROM bible_verses v
+      JOIN bible_books b ON b.id = v.book_id
+      WHERE v.version_code = ?
+      ORDER BY v.book_id ASC, v.chapter ASC, v.verse ASC
+    `).all(version);
+
+    const phoneticVocab = new Map();
+    const entries = new Array(rows.length);
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      const normText = normalizeSpanishText(row.text);
+      const phoneticStr = phoneticSpanish(row.text);
+      const pTokens = phoneticStr ? phoneticStr.split(' ') : [];
+
+      for (let t = 0; t < pTokens.length; t += 1) {
+        const pt = pTokens[t];
+        if (pt.length >= 2) {
+          let list = phoneticVocab.get(pt);
+          if (!list) {
+            list = [];
+            phoneticVocab.set(pt, list);
+          }
+          if (list[list.length - 1] !== i) {
+            list.push(i);
+          }
+        }
+      }
+
+      entries[i] = {
+        row,
+        normText,
+        phoneticStr,
+        phoneticTokenSet: new Set(pTokens)
+      };
+    }
+
+    const built = { entries, phoneticVocab, vocabWords: Array.from(phoneticVocab.keys()) };
+    this._searchIndexCache.set(version, built);
+    return built;
   }
 
   /**
@@ -190,58 +244,133 @@ class BibleRepository {
 
     try {
       const ftsResults = this.db.prepare(ftsSql).all(...params);
-      if (ftsResults && ftsResults.length > 0) {
-        // Priorizar coincidencias donde la frase completa aparezca junta (insensible a tildes)
+      const phraseNeedle = cleanNormalized.toLowerCase();
+      const hasExactPhraseHit = tokens.length > 1 && ftsResults.some(
+        (r) => normalizeSpanishText(r.text).includes(phraseNeedle)
+      );
+
+      if (ftsResults && (ftsResults.length >= (tokens.length === 1 ? 1 : 3) || hasExactPhraseHit)) {
         if (tokens.length > 1) {
-          const phraseNeedle = cleanNormalized.toLowerCase();
           return ftsResults.sort((a, b) => {
-            const aExact = this.normalizeSearchText(a.text).toLowerCase().includes(phraseNeedle) ? 0 : 1;
-            const bExact = this.normalizeSearchText(b.text).toLowerCase().includes(phraseNeedle) ? 0 : 1;
+            const aExact = normalizeSpanishText(a.text).includes(phraseNeedle) ? 0 : 1;
+            const bExact = normalizeSpanishText(b.text).includes(phraseNeedle) ? 0 : 1;
             return aExact - bExact;
           });
         }
         return ftsResults;
       }
     } catch (err) {
-      console.warn('[BibleRepository] Error en consulta FTS5, usando fallback LIKE:', err);
+      console.warn('[BibleRepository] Error en consulta FTS5, usando índice inteligente:', err);
     }
 
-    // Fallback seguro: buscar versículos en la versión/libro que contengan todos los tokens normalizados
-    const fallbackSql = hasBookFilter
-      ? `SELECT v.id, v.version_code, v.book_id, b.name as book_name, v.chapter, v.verse, v.text
-         FROM bible_verses v
-         JOIN bible_books b ON b.id = v.book_id
-         WHERE v.version_code = ? AND v.book_id = ?
-         ORDER BY v.book_id ASC, v.chapter ASC, v.verse ASC`
-      : `SELECT v.id, v.version_code, v.book_id, b.name as book_name, v.chapter, v.verse, v.text
-         FROM bible_verses v
-         JOIN bible_books b ON b.id = v.book_id
-         WHERE v.version_code = ?
-         ORDER BY v.book_id ASC, v.chapter ASC, v.verse ASC`;
+    // Tier 2 y 3: Índice en memoria con coincidencia fonética y tolerancia ortográfica (< 5ms)
+    return this.searchByIntelligentIndex(cleanNormalized, tokens, safeLimit, version, parsedBookId, hasBookFilter);
+  }
 
-    const candidates = hasBookFilter
-      ? this.db.prepare(fallbackSql).all(version, parsedBookId)
-      : this.db.prepare(fallbackSql).all(version);
+  /**
+   * Busca usando índice fonético e intuición de faltas de ortografía sobre caché en RAM
+   */
+  searchByIntelligentIndex(cleanNormalized, tokens, safeLimit, version, parsedBookId, hasBookFilter) {
+    const index = this.ensureVersionIndex(version);
+    const { entries, phoneticVocab, vocabWords } = index;
 
-    const lowerTokens = tokens.map(t => t.toLowerCase());
-    const phraseNeedle = cleanNormalized.toLowerCase();
+    const strongRawTokens = tokens.filter((t) => !SPANISH_STOPWORDS.has(t) && t.length >= 2);
+    const activeTokens = strongRawTokens.length > 0 ? strongRawTokens : tokens;
+    const queryPhonetics = activeTokens.map((t) => phoneticSpanish(t)).filter(Boolean);
+    if (queryPhonetics.length === 0) return [];
 
-    const matched = [];
-    for (const row of candidates) {
-      const normRow = this.normalizeSearchText(row.text).toLowerCase();
-      if (lowerTokens.every(tok => normRow.includes(tok))) {
-        matched.push({
-          row,
-          exact: lowerTokens.length > 1 && normRow.includes(phraseNeedle) ? 0 : 1
-        });
+    const phrasePhonetic = phoneticSpanish(cleanNormalized);
+    const phraseNorm = cleanNormalized.toLowerCase();
+
+    const candidateMap = new Map();
+    const addCandidate = (idx, qIdx, weight) => {
+      if (hasBookFilter && entries[idx].row.book_id !== parsedBookId) return;
+      let rec = candidateMap.get(idx);
+      if (!rec) {
+        rec = { score: 0, matchedMask: new Set(), exactCount: 0 };
+        candidateMap.set(idx, rec);
+      }
+      if (!rec.matchedMask.has(qIdx)) {
+        rec.matchedMask.add(qIdx);
+        rec.score += weight;
+        if (weight >= 2.5) rec.exactCount += 1;
+      }
+    };
+
+    for (let qIdx = 0; qIdx < queryPhonetics.length; qIdx += 1) {
+      const qPhon = queryPhonetics[qIdx];
+
+      // 1. Coincidencia fonética exacta de palabra (O(1) lookup)
+      const exactList = phoneticVocab.get(qPhon);
+      if (exactList) {
+        for (let k = 0; k < exactList.length; k += 1) {
+          addCandidate(exactList[k], qIdx, 3);
+        }
+      }
+
+      // 2. Prefijos fonéticos / errores ortográficos por similitud Levenshtein
+      if (qPhon.length >= 3) {
+        const maxDist = qPhon.length >= 7 ? 2 : (qPhon.length >= 4 ? 1 : 0);
+        for (let v = 0; v < vocabWords.length; v += 1) {
+          const vw = vocabWords[v];
+          if (vw === qPhon) continue;
+
+          if (qPhon.length >= 4 && vw.startsWith(qPhon)) {
+            const list = phoneticVocab.get(vw);
+            if (list) {
+              for (let k = 0; k < list.length; k += 1) {
+                addCandidate(list[k], qIdx, 2.4);
+              }
+            }
+            continue;
+          }
+
+          if (maxDist > 0 && Math.abs(vw.length - qPhon.length) <= maxDist) {
+            const dist = levenshteinDistance(qPhon, vw, maxDist);
+            if (dist <= maxDist) {
+              const list = phoneticVocab.get(vw);
+              if (list) {
+                const fuzzyWeight = dist === 1 ? 1.8 : 1.2;
+                for (let k = 0; k < list.length; k += 1) {
+                  addCandidate(list[k], qIdx, fuzzyWeight);
+                }
+              }
+            }
+          }
+        }
       }
     }
 
-    if (lowerTokens.length > 1) {
-      matched.sort((a, b) => a.exact - b.exact);
+    if (candidateMap.size === 0) return [];
+
+    // Requerir cobertura razonable de palabras clave cuando hay múltiples términos
+    const minTokensMatched = queryPhonetics.length >= 3
+      ? Math.max(2, Math.ceil(queryPhonetics.length * 0.65))
+      : queryPhonetics.length;
+
+    const ranked = [];
+    for (const [idx, rec] of candidateMap.entries()) {
+      if (rec.matchedMask.size < minTokensMatched) continue;
+      const entry = entries[idx];
+      let finalScore = rec.score + (rec.matchedMask.size * 2);
+      if (queryPhonetics.length > 1) {
+        if (entry.normText.includes(phraseNorm)) finalScore += 6;
+        else if (entry.phoneticStr.includes(phrasePhonetic)) finalScore += 4;
+      }
+      ranked.push({ row: entry.row, finalScore });
     }
 
-    return matched.slice(0, safeLimit).map(m => m.row);
+    // Si el umbral estricto filtró demasiado en frases largas con múltiples errores, relajar a >= 1 coincidencia fuerte
+    if (ranked.length === 0 && queryPhonetics.length >= 2) {
+      for (const [idx, rec] of candidateMap.entries()) {
+        if (rec.matchedMask.size >= Math.min(2, queryPhonetics.length)) {
+          ranked.push({ row: entries[idx].row, finalScore: rec.score });
+        }
+      }
+    }
+
+    ranked.sort((a, b) => b.finalScore - a.finalScore || a.row.id - b.row.id);
+    return ranked.slice(0, safeLimit).map((item) => item.row);
   }
 }
 

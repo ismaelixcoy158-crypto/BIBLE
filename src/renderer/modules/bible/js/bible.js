@@ -33,6 +33,8 @@ export class BibleController {
     this.searchRequestSeq = 0;
     this.searchResultsItems = [];
     this.activeResultIndex = -1;
+    this.quickSearchTimer = null;
+    this.lastSyncedBuffer = '';
 
     // Dropdown FTS5 Flotante de Concordancia Bíblica
     this.ftsResultsBox = document.getElementById('ftsSearchResults');
@@ -746,9 +748,11 @@ export class BibleController {
   }
 
   hideQuickCiteHUD() {
+    clearTimeout(this.quickSearchTimer);
     clearTimeout(this.ftsDebounceTimer);
     this.searchRequestSeq += 1;
     this.quickCiteBuffer = '';
+    this.lastSyncedBuffer = '';
     this.lastParsedCite = null;
     if (this.hudElement) {
       this.hudElement.style.display = 'none';
@@ -774,6 +778,60 @@ export class BibleController {
     }
   }
 
+  /**
+   * Actualiza visualmente el buffer al instante (0ms) y agenda la consulta IPC con debounce
+   * para evitar trabas al teclear rápido.
+   */
+  scheduleQuickCiteUpdate(delayMs = 85) {
+    clearTimeout(this.quickSearchTimer);
+    clearTimeout(this.ftsDebounceTimer);
+
+    const raw = (this.quickCiteBuffer || '').trim();
+    if (this.hudRawBuffer) {
+      this.hudRawBuffer.textContent = raw || '—';
+    }
+
+    if (!raw) {
+      this.hideQuickCiteHUD();
+      this.hideFtsResults();
+      return;
+    }
+
+    this.showQuickCiteHUD();
+
+    // Respuesta instantánea local (<1ms) para números de versículo en el capítulo actual
+    const singleVerseMatch = raw.match(/^:?\s*(\d+)$/);
+    if (singleVerseMatch && this.currentBook && this.currentVerses && this.currentVerses.length) {
+      const targetVerse = parseInt(singleVerseMatch[1], 10);
+      if (this.currentVerses.some((v) => v.verse === targetVerse)) {
+        this.lastParsedCite = {
+          book: this.currentBook,
+          chapter: this.currentChapter,
+          startVerse: targetVerse,
+          endVerse: null,
+          matchType: 'full_reference',
+          hasChapter: true,
+          hasVerse: true
+        };
+        this.lastSyncedBuffer = raw;
+        if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
+        if (this.hudBookSegment) this.hudBookSegment.textContent = this.currentBook.name;
+        if (this.hudChapterSegment) this.hudChapterSegment.textContent = `Cap. ${this.currentChapter}`;
+        if (this.hudVerseSegment) this.hudVerseSegment.textContent = `Vers. ${targetVerse}`;
+        if (this.hudConcordancePrompt) this.hudConcordancePrompt.style.display = 'none';
+        if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Proyectar';
+        this.hideFtsResults();
+        return;
+      }
+    }
+
+    // Cancelar visualmente respuestas antiguas mientras sigue tecleando
+    this.searchRequestSeq += 1;
+    this.quickSearchTimer = setTimeout(() => {
+      this.updateQuickCiteHUD();
+    }, delayMs);
+  }
+
   async smartDeleteQuickCite(mode = 'char') {
     const isHudVisible = this.hudElement && this.hudElement.style.display !== 'none';
     const isFtsVisible = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
@@ -790,13 +848,7 @@ export class BibleController {
         this.quickCiteBuffer = (this.quickCiteBuffer || '').slice(0, -1);
       }
 
-      if (!this.quickCiteBuffer.trim()) {
-        this.hideQuickCiteHUD();
-        this.hideFtsResults();
-      } else {
-        this.showQuickCiteHUD();
-        await this.updateQuickCiteHUD();
-      }
+      this.scheduleQuickCiteUpdate(85);
       return true;
     }
 
@@ -819,6 +871,9 @@ export class BibleController {
   }
 
   async updateQuickCiteHUD() {
+    clearTimeout(this.quickSearchTimer);
+    clearTimeout(this.ftsDebounceTimer);
+
     const raw = (this.quickCiteBuffer || '').trim();
     if (this.hudRawBuffer) {
       this.hudRawBuffer.textContent = raw || '—';
@@ -830,7 +885,7 @@ export class BibleController {
       return;
     }
 
-    clearTimeout(this.ftsDebounceTimer);
+    this.lastSyncedBuffer = raw;
     const reqId = ++this.searchRequestSeq;
 
     // 1. Caso A: Número de versículo en el capítulo actual (ej. "16" o ":16")
@@ -973,11 +1028,7 @@ export class BibleController {
       }
       if (this.hudEnterActionText) this.hudEnterActionText.textContent = 'Abrir';
 
-      this.ftsDebounceTimer = setTimeout(() => {
-        if (reqId === this.searchRequestSeq) {
-          this.runPhraseSearchForDropdown(raw, reqId, { isAuto: true });
-        }
-      }, 130);
+      await this.runPhraseSearchForDropdown(raw, reqId, { isAuto: true });
     } else {
       if (this.hudSegmentsGroup) this.hudSegmentsGroup.style.display = 'flex';
       if (this.hudBookSegment) this.hudBookSegment.textContent = 'Escribiendo...';
@@ -1292,6 +1343,12 @@ export class BibleController {
       if (e.key === 'Enter') {
         e.preventDefault();
         if (isHudVisible || isFtsVisible) {
+          clearTimeout(this.quickSearchTimer);
+          const trimmedBuf = (this.quickCiteBuffer || '').trim();
+          if (trimmedBuf && trimmedBuf !== this.lastSyncedBuffer) {
+            await this.updateQuickCiteHUD();
+          }
+
           if (this.lastParsedCite?.matchType === 'full_reference' && this.activeResultIndex <= 0) {
             const citeToExecute = this.lastParsedCite;
             this.hideQuickCiteHUD();
@@ -1299,7 +1356,8 @@ export class BibleController {
             await this.executeParsedCite(citeToExecute, true);
             return;
           }
-          if (isFtsVisible && this.searchResultsItems.length > 0) {
+          const updatedFtsVisible = this.ftsResultsBox && this.ftsResultsBox.style.display !== 'none';
+          if (updatedFtsVisible && this.searchResultsItems.length > 0) {
             const targetIdx = this.activeResultIndex >= 0 ? this.activeResultIndex : 0;
             await this.activateSearchItem(this.searchResultsItems[targetIdx], Boolean(e.shiftKey));
             return;
@@ -1312,9 +1370,8 @@ export class BibleController {
             await this.executeParsedCite(citeToExecute, shouldProject);
             return;
           }
-          if (this.quickCiteBuffer && this.quickCiteBuffer.trim().length >= 2) {
-            const q = this.quickCiteBuffer.trim();
-            await this.performFtsSearch(q);
+          if (trimmedBuf.length >= 2) {
+            await this.performFtsSearch(trimmedBuf);
             return;
           }
           this.hideQuickCiteHUD();
@@ -1326,7 +1383,7 @@ export class BibleController {
         }
       }
 
-      // 4.2 Tecla BACKSPACE: borrar letra por letra en tiempo real (mantiene HUD y actualiza resultados)
+      // 4.2 Tecla BACKSPACE: borrado inmediato sin bloqueo
       if (e.key === 'Backspace') {
         if (await this.smartDeleteQuickCite('char')) {
           e.preventDefault();
@@ -1365,17 +1422,14 @@ export class BibleController {
         }
       }
 
-      // 4.4 ESCRITURA DIRECTA POR TECLADO (Tipo Holyrics + Detección Inteligente):
-      // Captura letras, números, espacio, dos puntos, guion sin salir del módulo.
-      // ¡IMPORTANTE! NUNCA cambia la pantalla pública mientras se escribe.
+      // 4.4 ESCRITURA DIRECTA POR TECLADO (Sin bloqueo, con detección intuitiva y tolerancia ortográfica):
       const isPrintableChar = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
       if (isPrintableChar) {
         if (e.key === ' ' && !this.quickCiteBuffer) return;
 
         e.preventDefault();
         this.quickCiteBuffer += e.key;
-        this.showQuickCiteHUD();
-        await this.updateQuickCiteHUD();
+        this.scheduleQuickCiteUpdate(85);
       }
     });
   }
@@ -1693,6 +1747,24 @@ export class BibleController {
     }
   }
 
+  phoneticWordEs(word) {
+    return String(word || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/qu(?=[ei])/g, 'k')
+      .replace(/gu(?=[ei])/g, 'g')
+      .replace(/ll/g, 'y')
+      .replace(/h/g, '')
+      .replace(/v/g, 'b')
+      .replace(/z/g, 's')
+      .replace(/c(?=[ei])/g, 's')
+      .replace(/g(?=[ei])/g, 'j')
+      .replace(/[ck]/g, 'k')
+      .replace(/([a-z0-9])\1+/g, '$1')
+      .trim();
+  }
+
   buildAccentInsensitiveRegex(query) {
     const words = String(query || '')
       .trim()
@@ -1727,30 +1799,46 @@ export class BibleController {
   appendHighlightedVerseText(parentEl, text, query) {
     const source = String(text || '');
     const regex = this.buildAccentInsensitiveRegex(query);
-    if (!regex) {
+    const queryPhons = String(query || '')
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+      .map((w) => this.phoneticWordEs(w))
+      .filter(Boolean);
+
+    if (!regex && queryPhons.length === 0) {
       parentEl.appendChild(document.createTextNode(source));
       return;
     }
 
-    let lastIndex = 0;
-    let match;
-    while ((match = regex.exec(source)) !== null) {
-      if (match[0].length === 0) {
-        regex.lastIndex += 1;
-        continue;
-      }
-      if (match.index > lastIndex) {
-        parentEl.appendChild(document.createTextNode(source.slice(lastIndex, match.index)));
-      }
-      const mark = document.createElement('mark');
-      mark.className = 'fts-highlight';
-      mark.textContent = match[0];
-      parentEl.appendChild(mark);
-      lastIndex = regex.lastIndex;
-    }
+    const parts = source.split(/([A-Za-zÁÉÍÓÚÜüÑñáéíóú]+)/g);
+    for (const part of parts) {
+      if (!part) continue;
+      const isWord = /[A-Za-zÁÉÍÓÚÜüÑñáéíóú]/.test(part);
+      let isHit = false;
 
-    if (lastIndex < source.length) {
-      parentEl.appendChild(document.createTextNode(source.slice(lastIndex)));
+      if (regex) {
+        regex.lastIndex = 0;
+        if (regex.test(part)) isHit = true;
+      }
+
+      if (!isHit && isWord && part.length >= 3 && queryPhons.length > 0) {
+        const partPhon = this.phoneticWordEs(part);
+        isHit = queryPhons.some((qp) => (
+          partPhon === qp ||
+          (qp.length >= 4 && partPhon.startsWith(qp)) ||
+          (qp.length >= 4 && Math.abs(partPhon.length - qp.length) <= 1 && (partPhon.includes(qp.slice(0, 3)) && partPhon.slice(-1) === qp.slice(-1)))
+        ));
+      }
+
+      if (isHit) {
+        const mark = document.createElement('mark');
+        mark.className = 'fts-highlight';
+        mark.textContent = part;
+        parentEl.appendChild(mark);
+      } else {
+        parentEl.appendChild(document.createTextNode(part));
+      }
     }
   }
 
