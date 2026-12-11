@@ -191,11 +191,19 @@
         <option value="condensed">Condensada</option>
       </select>
 
-      <!-- Tamaño de Letra (A- / A+) -->
-      <div class="font-size-stepper-group" title="Tamaño de letra en la proyección">
-        <button id="btnFontDec" class="btn-font-step btn-font-dec" title="Disminuir tamaño de letra (A-)">A-</button>
+      <!-- Tamaño de Letra del Versículo (A- / A+) -->
+      <div class="font-size-stepper-group" title="Tamaño de letra del versículo en la proyección">
+        <button id="btnFontDec" class="btn-font-step btn-font-dec" title="Disminuir tamaño del versículo (A-)">A-</button>
         <span id="fontSizeBadge" class="font-size-badge">100%</span>
-        <button id="btnFontInc" class="btn-font-step btn-font-inc" title="Aumentar tamaño de letra (A+)">A+</button>
+        <button id="btnFontInc" class="btn-font-step btn-font-inc" title="Aumentar tamaño del versículo (A+)">A+</button>
+      </div>
+
+      <!-- Tamaño de la Cita o Título en la Proyección -->
+      <div class="font-size-stepper-group ref-font-size-stepper-group" title="Agrandar o reducir la cita o título en la pantalla">
+        <span class="stepper-prefix-label">Cita</span>
+        <button id="btnRefFontDec" class="btn-font-step btn-ref-font-dec" title="Reducir tamaño de la cita en pantalla">-</button>
+        <span id="refFontSizeBadge" class="font-size-badge ref-font-size-badge">100%</span>
+        <button id="btnRefFontInc" class="btn-font-step btn-ref-font-inc" title="Agrandar tamaño de la cita en pantalla">+</button>
       </div>
 
       <span class="config-divider toolbar-divider"></span>

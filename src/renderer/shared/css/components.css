@@ -408,6 +408,24 @@ kbd, .kbd-chip {
   text-align: center;
 }
 
+.stepper-prefix-label {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0 5px 0 7px;
+  border-right: 1px solid var(--border-default);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ref-font-size-stepper-group .btn-font-step {
+  width: 24px;
+  font-size: 13px;
+}
+
 .config-select-font {
   font-weight: 600;
   max-width: 155px;

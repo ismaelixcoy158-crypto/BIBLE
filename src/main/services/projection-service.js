@@ -12,7 +12,8 @@ class ProjectionService {
       activeContent: null,      // { module, title, text, reference, background, customStyles, meta }
       currentBackground: null,  // Fondo activo general del culto (compartido entre todos los módulos)
       currentTextColor: 'white',// Color de letra general del culto (Blanco / Negro)
-      currentFontSize: 100,     // Escala de tamaño de letra en porcentaje (60% - 220%)
+      currentFontSize: 100,     // Escala de tamaño de letra principal en porcentaje (60% - 220%)
+      currentRefFontSize: 100,  // Escala de tamaño de cita o título en porcentaje (60% - 260%)
       currentFontFamily: 'sans-serif', // Tipografía ('sans-serif', 'serif', 'bold', 'condensed')
       isBlackout: false,        // Pantalla a negro
       isLogo: false,            // Logotipo de la iglesia / fondo institucional
@@ -76,6 +77,14 @@ class ProjectionService {
       this.state.currentFontSize = payload.fontSize;
     } else if (this.state.currentFontSize && payload.fontSize === undefined) {
       payload.fontSize = this.state.currentFontSize;
+    }
+
+    // Preservar o actualizar el tamaño de la cita / título en pantalla
+    if (payload.refFontSize !== undefined) {
+      this.state.currentRefFontSize = Math.max(60, Math.min(260, parseInt(payload.refFontSize, 10) || 100));
+      payload.refFontSize = this.state.currentRefFontSize;
+    } else if (this.state.currentRefFontSize && payload.refFontSize === undefined) {
+      payload.refFontSize = this.state.currentRefFontSize;
     }
 
     // Preservar o actualizar la tipografía general
@@ -162,6 +171,20 @@ class ProjectionService {
     this.state.currentFontSize = clamped;
     if (this.state.activeContent) {
       this.state.activeContent.fontSize = clamped;
+    }
+    this.state.lastUpdated = Date.now();
+    this.emitState();
+    return this.getState();
+  }
+
+  /**
+   * Actualiza el tamaño de la cita o título en tiempo real (porcentaje 60% - 260%)
+   */
+  updateRefFontSize(refFontSize) {
+    const clamped = Math.max(60, Math.min(260, parseInt(refFontSize, 10) || 100));
+    this.state.currentRefFontSize = clamped;
+    if (this.state.activeContent) {
+      this.state.activeContent.refFontSize = clamped;
     }
     this.state.lastUpdated = Date.now();
     this.emitState();

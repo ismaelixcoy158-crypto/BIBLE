@@ -349,7 +349,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         previewBg.style.transform = 'scale(1)';
       }
 
-      // Color de texto en el monitor del operador
+      // Color y escala proporcional en el monitor del operador
+      const refScale = Math.max(60, Math.min(260, state.activeContent.refFontSize ?? state.currentRefFontSize ?? 100));
+      const textScale = Math.max(60, Math.min(220, state.activeContent.fontSize ?? state.currentFontSize ?? 100));
+      previewTitle.style.fontSize = `${Math.round(Math.min(24, Math.max(8, 11 * (refScale / 100))) * 10) / 10}px`;
+      previewText.style.fontSize = `${Math.round(Math.min(24, Math.max(9, 13 * (textScale / 100))) * 10) / 10}px`;
+
       const isDarkText = Boolean(state.activeContent.textColor === 'black');
       if (isDarkText) {
         previewText.style.color = '#0F172A';
@@ -362,7 +367,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     } else {
       previewTitle.textContent = 'Sin Emisión Activa';
+      previewTitle.style.fontSize = '';
       previewText.textContent = 'Selecciona un elemento para proyectar';
+      previewText.style.fontSize = '';
       activeModuleInfo.textContent = 'En espera';
       activeItemInfo.textContent = 'Ninguno';
       previewBg.style.backgroundImage = 'none';

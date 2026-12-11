@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     updateBackground: (background) => ipcRenderer.invoke('projection:update-background', background),
     updateTextColor: (textColor) => ipcRenderer.invoke('projection:update-text-color', textColor),
     updateFontSize: (fontSize) => ipcRenderer.invoke('projection:update-font-size', fontSize),
+    updateRefFontSize: (refFontSize) => ipcRenderer.invoke('projection:update-ref-font-size', refFontSize),
     updateFontFamily: (fontFamily) => ipcRenderer.invoke('projection:update-font-family', fontFamily),
     getState: () => ipcRenderer.invoke('projection:get-state'),
     toggleWindow: () => ipcRenderer.invoke('projection:toggle-window'),

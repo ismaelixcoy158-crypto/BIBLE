@@ -515,8 +515,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         mainText.style.fontFamily = chosenFont;
       }
 
-      if (refTop) refTop.style.fontFamily = chosenFont;
-      if (refBottom) refBottom.style.fontFamily = chosenFont;
+      const activeRefFontSize = state.activeContent.refFontSize !== undefined
+        ? state.activeContent.refFontSize
+        : (state.currentRefFontSize || 100);
+      const refFontSizeExpr = `calc(clamp(1.4rem, 2.6vw, 5rem) * ${activeRefFontSize / 100})`;
+
+      if (refTop) {
+        refTop.style.fontFamily = chosenFont;
+        refTop.style.fontSize = refFontSizeExpr;
+      }
+      if (refBottom) {
+        refBottom.style.fontFamily = chosenFont;
+        refBottom.style.fontSize = refFontSizeExpr;
+      }
 
       // Referencia bíblica / autor
       if (reference) {
@@ -681,6 +692,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (customStyles) {
         if (customStyles.fontSize) mainText.style.fontSize = customStyles.fontSize;
         if (customStyles.fontFamily) mainText.style.fontFamily = customStyles.fontFamily;
+        if (customStyles.refFontSize) {
+          if (refTop) refTop.style.fontSize = customStyles.refFontSize;
+          if (refBottom) refBottom.style.fontSize = customStyles.refFontSize;
+        }
       }
     }
   }

@@ -44,12 +44,13 @@ El operador puede corregir o eliminar cualquier búsqueda sin mover el ratón:
 - Modalidades de Proyección:
   - Un versículo único.
   - Varios versículos continuos en una misma diapositiva o paginados dinámicamente si el texto es extenso.
-- Opciones de Referencia:
+- Opciones de Referencia / Título:
   - Mostrar referencia arriba (`pos-top`) o abajo (`pos-bottom`).
-  - Mostrar u ocultar la etiqueta de traducción (`RV1909`).
+  - Mostrar u ocultar la etiqueta de traducción (`RV1909` / `RVG`).
+  - **Tamaño independiente de Cita / Título (`Cita - 100% +`):** escala de `60%` a `260%` en tiempo real tanto en la pantalla pública (hasta 150") como en el mini-monitor de vista previa, persistido en `localStorage` y `ProjectionService.updateRefFontSize`.
 - Estilos Tipográficos:
-  - Familia de fuentes (serif / sans-serif legibles).
-  - Tamaño ajustable (desde 2.2rem hasta 5rem responsivo con `clamp`).
+  - Familia de fuentes (`Moderna Sans`, `Clásica Bíblica`, `Impacto Bold`, `Condensada`).
+  - Tamaño ajustable del texto principal (`A- / A+`, escala de `60%` a `220%`).
   - Negrita, cursiva, mayúsculas sostenidas.
   - Color de texto y color de resaltado de referencia.
   - Fondos predeterminados y fondos fotográficos personalizados.

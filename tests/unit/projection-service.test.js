@@ -150,8 +150,9 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.equal(mockPublicSent.data.currentFontFamily, 'serif');
   });
 
-  await t.test('debe preservar tamaño de letra y tipografía en proyecciones subsiguientes', () => {
+  await t.test('debe preservar tamaño de letra, tamaño de cita/título y tipografía en proyecciones subsiguientes', () => {
     service.updateFontSize(140);
+    service.updateRefFontSize(180);
     service.updateFontFamily('serif');
 
     const newState = service.project({
@@ -160,9 +161,54 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
       text: 'Oh Dios eterno, tu misericordia...'
     });
     assert.equal(newState.currentFontSize, 140);
+    assert.equal(newState.currentRefFontSize, 180);
     assert.equal(newState.currentFontFamily, 'serif');
     assert.equal(newState.activeContent.fontSize, 140);
+    assert.equal(newState.activeContent.refFontSize, 180);
     assert.equal(newState.activeContent.fontFamily, 'serif');
+  });
+
+  await t.test('debe actualizar y clampear el tamaño de la cita/título (updateRefFontSize 60%-260%)', () => {
+    service.updateRefFontSize(170);
+    const state = service.getState();
+    assert.equal(state.currentRefFontSize, 170);
+    assert.equal(state.activeContent.refFontSize, 170);
+    assert.equal(mockPublicSent.data.currentRefFontSize, 170);
+    assert.equal(mockOperatorSent.data.currentRefFontSize, 170);
+
+    service.updateRefFontSize(30);
+    assert.equal(service.getState().currentRefFontSize, 60);
+
+    service.updateRefFontSize(400);
+    assert.equal(service.getState().currentRefFontSize, 260);
+  });
+
+  await t.test('IPC, Preload, Proyección, Mini-Monitor y Toolbars soportan agrandar la cita/título', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '../..');
+
+    const ipc = fs.readFileSync(path.join(root, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preload = fs.readFileSync(path.join(root, 'src/preload/preload.js'), 'utf8');
+    const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const shellJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/shell.js'), 'utf8');
+    const toolbarJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/projection-toolbar.js'), 'utf8');
+    const bibleHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/bible/bible.html'), 'utf8');
+    const chorusesHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/choruses/choruses.html'), 'utf8');
+    const preachingHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/preaching.html'), 'utf8');
+
+    assert.match(ipc, /projection:update-ref-font-size/);
+    assert.match(preload, /updateRefFontSize/);
+    assert.match(projJs, /activeRefFontSize/);
+    assert.match(projJs, /refTop\.style\.fontSize = refFontSizeExpr/);
+    assert.match(projJs, /refBottom\.style\.fontSize = refFontSizeExpr/);
+    assert.match(shellJs, /previewTitle\.style\.fontSize/);
+    assert.match(toolbarJs, /increaseRefFontSize\(/);
+    assert.match(toolbarJs, /decreaseRefFontSize\(/);
+    assert.match(bibleHtml, /id="btnRefFontInc"/);
+    assert.match(bibleHtml, /id="refFontSizeBadge"/);
+    assert.match(chorusesHtml, /id="btnChorusRefFontInc"/);
+    assert.match(preachingHtml, /id="btnPreachingRefFontInc"/);
   });
 });
 

@@ -107,10 +107,15 @@ export class ProjectionToolbarController {
     // Selector de Tipografía / Tipo de Letra
     this.selectFontFamily = c.querySelector('.config-select-font, #selectFontFamily, #selectChorusFontFamily, #selectPreachingFontFamily');
 
-    // Controles de Tamaño de Letra
+    // Controles de Tamaño de Letra Principal
     this.btnFontDec = c.querySelector('.btn-font-dec, #btnFontDec, #btnChorusFontDec, #btnPreachingFontDec');
     this.btnFontInc = c.querySelector('.btn-font-inc, #btnFontInc, #btnChorusFontInc, #btnPreachingFontInc');
     this.fontSizeBadge = c.querySelector('.font-size-badge, #fontSizeBadge, #chorusFontSizeBadge, #preachingFontSizeBadge');
+
+    // Controles de Tamaño de la Cita / Título en Proyección
+    this.btnRefFontDec = c.querySelector('.btn-ref-font-dec, #btnRefFontDec, #btnChorusRefFontDec, #btnPreachingRefFontDec');
+    this.btnRefFontInc = c.querySelector('.btn-ref-font-inc, #btnRefFontInc, #btnChorusRefFontInc, #btnPreachingRefFontInc');
+    this.refFontSizeBadge = c.querySelector('.ref-font-size-badge, #refFontSizeBadge, #chorusRefFontSizeBadge, #preachingRefFontSizeBadge');
 
     // Mayúsculas
     this.checkUppercase = c.querySelector('#checkUppercase, #checkChorusUppercase, input[id*="Uppercase"]');
@@ -191,9 +196,11 @@ export class ProjectionToolbarController {
       }
     });
 
-    // 7. Tamaño de Letra (A- / A+)
+    // 7. Tamaño de Letra (A- / A+) y Tamaño de Cita/Título (Cita - / +)
     this.btnFontDec?.addEventListener('click', () => this.decreaseFontSize());
     this.btnFontInc?.addEventListener('click', () => this.increaseFontSize());
+    this.btnRefFontDec?.addEventListener('click', () => this.decreaseRefFontSize());
+    this.btnRefFontInc?.addEventListener('click', () => this.increaseRefFontSize());
 
     // 8. Tipo de Letra (Tipografía)
     this.selectFontFamily?.addEventListener('change', () => {
@@ -216,6 +223,16 @@ export class ProjectionToolbarController {
       if (!window.bibleAPI?.projection?.getState) return;
       const state = await window.bibleAPI.projection.getState();
       this.applyStateUpdate(state);
+
+      // Restaurar preferencias locales si el servicio aún tiene el tamaño por defecto (100%)
+      const savedRefSize = this.getCurrentRefFontSize();
+      if (state && state.currentRefFontSize === 100 && savedRefSize !== 100) {
+        await this.setRefFontSize(savedRefSize);
+      }
+      const savedTextSize = this.getCurrentFontSize();
+      if (state && state.currentFontSize === 100 && savedTextSize !== 100) {
+        await this.setFontSize(savedTextSize);
+      }
     } catch (err) {
       console.warn('[ProjectionToolbarController] Error al sincronizar con ProjectionService:', err);
     }
@@ -258,6 +275,11 @@ export class ProjectionToolbarController {
       this.updateFontSizeUI(state.currentFontSize);
     }
 
+    // 4.5 Tamaño de Cita / Título Global Activo
+    if (state.currentRefFontSize !== undefined) {
+      this.updateRefFontSizeUI(state.currentRefFontSize);
+    }
+
     // 5. Tipo de Letra Global Activo
     if (state.currentFontFamily) {
       this.updateFontFamilyUI(state.currentFontFamily);
@@ -267,6 +289,14 @@ export class ProjectionToolbarController {
   getCurrentFontSize() {
     try {
       const saved = localStorage.getItem('projection_font_size');
+      if (saved) return parseInt(saved, 10) || 100;
+    } catch {}
+    return 100;
+  }
+
+  getCurrentRefFontSize() {
+    try {
+      const saved = localStorage.getItem('projection_ref_font_size');
       if (saved) return parseInt(saved, 10) || 100;
     } catch {}
     return 100;
@@ -286,6 +316,12 @@ export class ProjectionToolbarController {
     }
   }
 
+  updateRefFontSizeUI(size) {
+    if (this.refFontSizeBadge) {
+      this.refFontSizeBadge.textContent = `${size}%`;
+    }
+  }
+
   updateFontFamilyUI(family) {
     if (this.selectFontFamily) {
       this.selectFontFamily.value = family;
@@ -293,7 +329,7 @@ export class ProjectionToolbarController {
   }
 
   async setFontSize(newSize) {
-    const clamped = Math.max(70, Math.min(180, newSize));
+    const clamped = Math.max(60, Math.min(220, newSize));
     this.updateFontSizeUI(clamped);
     try {
       localStorage.setItem('projection_font_size', String(clamped));
@@ -311,6 +347,27 @@ export class ProjectionToolbarController {
   async decreaseFontSize() {
     const current = parseInt(this.fontSizeBadge?.textContent, 10) || this.getCurrentFontSize();
     await this.setFontSize(current - 10);
+  }
+
+  async setRefFontSize(newSize) {
+    const clamped = Math.max(60, Math.min(260, newSize));
+    this.updateRefFontSizeUI(clamped);
+    try {
+      localStorage.setItem('projection_ref_font_size', String(clamped));
+    } catch {}
+    if (window.bibleAPI?.projection?.updateRefFontSize) {
+      await window.bibleAPI.projection.updateRefFontSize(clamped);
+    }
+  }
+
+  async increaseRefFontSize() {
+    const current = parseInt(this.refFontSizeBadge?.textContent, 10) || this.getCurrentRefFontSize();
+    await this.setRefFontSize(current + 10);
+  }
+
+  async decreaseRefFontSize() {
+    const current = parseInt(this.refFontSizeBadge?.textContent, 10) || this.getCurrentRefFontSize();
+    await this.setRefFontSize(current - 10);
   }
 
   async setFontFamily(newFamily) {

@@ -117,11 +117,14 @@ html, body {
   white-space: pre-line;
 }
 
-/* Referencia Bíblica */
+/* Referencia Bíblica / Título en Proyección */
 .projection-reference {
-  font-size: clamp(1.4rem, 2.5vw, 4.5rem);
+  font-size: clamp(1.4rem, 2.6vw, 5rem);
   font-weight: 700;
   letter-spacing: 1px;
+  line-height: 1.2;
+  max-width: 96vw;
+  word-wrap: break-word;
   color: #38BDF8; /* Azul cielo luminoso de alta legibilidad — Cero Naranja */
   text-shadow: var(--text-shadow-scrim);
   margin-top: 24px;

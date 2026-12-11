@@ -80,6 +80,10 @@ function registerIpcHandlers() {
     return projectionService.updateFontSize(fontSize);
   });
 
+  ipcMain.handle('projection:update-ref-font-size', async (_event, refFontSize) => {
+    return projectionService.updateRefFontSize(refFontSize);
+  });
+
   ipcMain.handle('projection:update-font-family', async (_event, fontFamily) => {
     return projectionService.updateFontFamily(fontFamily);
   });

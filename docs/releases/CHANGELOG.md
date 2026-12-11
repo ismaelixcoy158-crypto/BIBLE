@@ -4,6 +4,19 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.8] — 2026-12-11 (Control Independiente de Tamaño para Cita Bíblica y Título en Pantalla)
+
+### Control en Tiempo Real de Tamaño para Cita / Título (`Windows 10/11` y `Linux`)
+- **Nuevo Selector `Cita - 100% +` y `Título - 100% +` (`bible.html`, `choruses.html`, `preaching.html`, `projection-toolbar.js`):**
+  - Agregado control independiente justo al lado del tamaño de letra principal (`A- / A+`) para agrandar o reducir el tamaño de la cita bíblica o el título mostrado en pantalla entre **`60%` y `260%`** en tiempo real, conservando la preferencia entre sesiones en `localStorage`.
+  - Ampliado igualmente el rango del tamaño de letra principal en la barra (`60%–220%`) para alinearse con `ProjectionService`.
+- **Renderizado en Ventana Pública y Mini-Monitor (`projection-service.js`, `projection.js`, `projection.css`, `shell.js`):**
+  - Nuevo estado `currentRefFontSize` y canal IPC `projection:update-ref-font-size` en `register-ipc-handlers.js` y `preload.js`.
+  - Escala responsiva en `#refTop` y `#refBottom` (`calc(clamp(1.4rem, 2.6vw, 5rem) * scale)`) con salto de línea seguro para evitar desbordes al agrandar citas largas, sincronizado también en el mini-monitor lateral (`#previewTitle`).
+- **Pruebas y Documentación:** ampliadas pruebas en `tests/unit/projection-service.test.js` y documentado en [docs/modules/02-bible.md](../modules/02-bible.md).
+
+---
+
 ## [0.2.7] — 2026-12-11 (Módulo Biblia: Escritura Fluida Sin Trabas + Intuición de Faltas de Ortografía)
 
 ### Rendimiento Instantáneo al Teclado y Tolerancia Ortográfica Inteligente (`Windows 10/11` y `Linux`)
