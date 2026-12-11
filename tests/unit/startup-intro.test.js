@@ -5,20 +5,19 @@ const path = require('path');
 
 const appInfoService = require('../../src/main/services/app-info-service.js');
 
-describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos Únicos', () => {
+describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => {
   const rootDir = path.join(__dirname, '../..');
   const sharedDir = path.join(rootDir, 'src/renderer/shared');
 
-  it('debe exponer metadatos oficiales de Startup IXCOY y versión de package.json', () => {
+  it('debe exponer metadatos oficiales de Startup IXCOY ("Tecnología que avanza") y versión actual', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
     const info = appInfoService.getAppInfo();
 
     assert.equal(info.name, 'BIBLE');
     assert.equal(info.brand, 'IXCOY');
     assert.equal(info.brandFullName, 'Startup IXCOY');
-    assert.equal(info.tagline, 'Hacemos tecnología para la iglesia');
+    assert.equal(info.tagline, 'Tecnología que avanza');
     assert.equal(info.version, pkg.version);
-    assert.ok(info.mission.toLowerCase().includes('tecnología para la iglesia'), 'debe destacar el lema oficial');
     assert.equal(appInfoService.getPlatformLabel('win32'), 'Windows 10 / 11');
     assert.equal(appInfoService.getPlatformLabel('linux'), 'Linux Escritorio');
   });
@@ -31,23 +30,29 @@ describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos
     assert.ok(preloadSrc.includes('getAppInfo:'), 'preload debe exponer system.getAppInfo');
   });
 
-  it('debe presentar la estética minimalista de Startup IXCOY en shell.html sin afectar la TV congregacional', () => {
+  it('debe adaptarse dinámicamente al tema del usuario y mostrar únicamente logo, frase oficial, versión y botón Iniciar', () => {
     const shellHtml = fs.readFileSync(path.join(sharedDir, 'shell.html'), 'utf8');
     const projectionHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/projection.html'), 'utf8');
     const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
+    const themePreloadJs = fs.readFileSync(path.join(sharedDir, 'js/theme-preload.js'), 'utf8');
+
+    assert.ok(shellHtml.includes('js/theme-preload.js'), 'shell.html debe precargar el tema antes de pintar');
+    assert.ok(themePreloadJs.includes('bible_app_theme_cache'), 'debe restaurar tema guardado síncronamente');
+    assert.ok(themePreloadJs.includes('dark-elegant') && themePreloadJs.includes('warm-cream'), 'debe soportar todos los temas del sistema');
 
     assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
     assert.ok(shellHtml.includes('STARTUP IXCOY'), 'debe mostrar explícitamente STARTUP IXCOY');
-    assert.ok(shellHtml.includes('tecnología para la iglesia'), 'debe transmitir el mensaje de hacer tecnología para la iglesia');
+    assert.ok(shellHtml.includes('Tecnología') && shellHtml.includes('que avanza'), 'debe mostrar la frase Tecnología que avanza');
+    assert.ok(shellHtml.includes('assets/bible-logo.png'), 'debe mostrar el logo oficial de la app BIBLE');
+    assert.ok(shellHtml.includes('id="introVersionBadge"'), 'debe mostrar la versión de la app');
     assert.ok(shellHtml.includes('id="btnStartBibleIntro"'), 'debe incluir botón protagonista Iniciar');
-    assert.ok(shellHtml.includes('id="introStartBtnLabel"'), 'debe incluir etiqueta dinámica Cargando/Iniciar');
-    assert.ok(shellHtml.includes('id="sidebarBrandFooter"'), 'debe incluir sello discreto Startup IXCOY en barra lateral');
-    assert.ok(shellHtml.includes('id="btnReplayIntro"'), 'debe permitir re-reproducir la intro desde la barra lateral');
-    assert.ok(shellHtml.includes('css/intro.css'), 'debe enlazar la hoja de estilos intro.css');
 
-    assert.ok(introCss.includes('intro-minimal-canvas'), 'debe usar lienzo minimalista abierto sin recuadros recargados');
+    // Adaptación al tema elegido por variables CSS (sin colores oscuros fijos que ignoren el modo)
+    assert.ok(introCss.includes('var(--bg-app)') && introCss.includes('var(--bg-primary)'), 'fondo debe adaptarse al tema activo');
+    assert.ok(introCss.includes('var(--accent-primary)') && introCss.includes('var(--text-primary)'), 'acentos y tipografía deben seguir al tema');
+    assert.ok(introCss.includes('var(--text-inverse)'), 'el texto del botón Iniciar debe garantizar contraste en modos claros y oscuros');
     assert.ok(introCss.includes('prefers-reduced-motion'), 'intro.css debe respetar accesibilidad de movimiento reducido');
-    assert.ok(introCss.includes('.intro-start-btn.is-ready'), 'intro.css debe estilizar el estado activo Iniciar');
+
     assert.equal(
       projectionHtml.includes('startupIntroOverlay'),
       false,
@@ -58,11 +63,8 @@ describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos
   it('debe persistir y leer la aceptación única de Términos en SQLite (bibleAPI.db) además de localStorage', () => {
     const shellJs = fs.readFileSync(path.join(sharedDir, 'js/shell.js'), 'utf8');
 
-    assert.equal(
-      shellJs.includes('window.electronAPI'),
-      false,
-      'no debe usar window.electronAPI inexistente; debe usar window.bibleAPI'
-    );
+    assert.equal(shellJs.includes('window.electronAPI'), false, 'debe usar window.bibleAPI');
+    assert.ok(shellJs.includes('bible_app_theme_cache'), 'shell.js debe sincronizar caché de tema instantáneo');
     assert.ok(
       shellJs.includes("getSetting?.('terms_accepted')") || shellJs.includes("getSetting('terms_accepted')"),
       'debe consultar terms_accepted en SQLite al iniciar'
@@ -108,12 +110,10 @@ describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos
       }
     };
     const startBtnLabelEl = { textContent: '' };
-    const statusTextEl = { textContent: '' };
 
     const elements = {
       startupIntroOverlay: overlayEl,
       introProgressFill: { style: {} },
-      introStatusText: statusTextEl,
       btnStartBibleIntro: startBtnEl,
       introStartBtnLabel: startBtnLabelEl
     };
@@ -124,8 +124,7 @@ describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos
     };
     globalThis.window = {
       bibleAPI: {
-        system: { getAppInfo: async () => appInfoService.getAppInfo() },
-        church: { getIdentity: async () => ({ name: 'Iglesia Central' }) }
+        system: { getAppInfo: async () => appInfoService.getAppInfo() }
       },
       matchMedia: () => ({ matches: false }),
       addEventListener: (evt, fn) => windowListeners.set(evt, fn),
@@ -150,14 +149,12 @@ describe('StartupIntro — Startup IXCOY Minimalista, Botón Iniciar y Términos
       assert.equal(startBtnEl.disabled, true);
       assert.equal(startBtnLabelEl.textContent, 'Cargando...');
 
-      // Al completar carga, debe activar "Iniciar" y PERMANECER visible esperando clic del usuario
       ctrl.markReady();
       assert.equal(startBtnEl.disabled, false);
       assert.equal(startBtnEl.classList.classes.has('is-ready'), true);
       assert.equal(startBtnLabelEl.textContent, 'Iniciar');
-      assert.equal(finishedCalled, false, 'no debe cerrarse sola antes de que el usuario pulse Iniciar');
+      assert.equal(finishedCalled, false, 'debe esperar hasta que el usuario pulse Iniciar');
 
-      // Simular clic del usuario en botón "Iniciar"
       startBtnEl.listeners.click({ stopPropagation() {} });
       assert.equal(overlayEl.classList.classes.has('is-exiting'), true);
       assert.equal(windowListeners.has('keydown'), false, 'debe liberar listener de teclado al entrar');

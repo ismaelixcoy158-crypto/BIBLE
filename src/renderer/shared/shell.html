@@ -6,6 +6,7 @@
   <title>BIBLE — Panel del Operador</title>
   <link rel="icon" type="image/png" href="assets/bible-logo.png">
   <link rel="stylesheet" href="css/variables.css">
+  <script src="js/theme-preload.js"></script>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/shell.css">
@@ -20,38 +21,32 @@
   <link rel="stylesheet" href="../modules/control/css/control.css">
 </head>
 <body>
-  <!-- Pantalla de Bienvenida Minimalista Startup IXCOY (visible desde el primer fotograma) -->
-  <div id="startupIntroOverlay" class="startup-intro-overlay" role="dialog" aria-label="Bienvenida Startup IXCOY - BIBLE">
-    <div class="intro-ambient-halo" aria-hidden="true"></div>
-    <div class="intro-orbital-ring" aria-hidden="true"></div>
+  <!-- Bienvenida Minimalista Startup IXCOY (adaptada dinámicamente al tema activo) -->
+  <div id="startupIntroOverlay" class="startup-intro-overlay" role="dialog" aria-label="Startup IXCOY - BIBLE">
+    <div class="intro-soft-aura" aria-hidden="true"></div>
+    <div class="intro-glass-ring" aria-hidden="true"></div>
 
-    <div class="intro-minimal-canvas">
-      <div class="intro-emblem-wrap">
-        <img src="assets/bible-logo.png" alt="BIBLE por Startup IXCOY" class="intro-emblem-img">
+    <div class="intro-stage">
+      <div class="intro-logo-pedestal">
+        <img src="assets/bible-logo.png" alt="Logo de BIBLE" class="intro-logo-img">
       </div>
 
-      <div class="intro-startup-signature">
-        <span class="intro-hairline"></span>
-        <span class="intro-startup-label" id="introBrandName">STARTUP IXCOY</span>
-        <span class="intro-hairline is-right"></span>
+      <div class="intro-brand-kicker">
+        <span class="intro-kicker-line"></span>
+        <span class="intro-startup-name" id="introBrandName">STARTUP IXCOY</span>
+        <span class="intro-kicker-line"></span>
       </div>
 
-      <h1 class="intro-hero-manifesto" id="introHeroManifesto">
-        Hacemos
-        <span class="intro-hero-highlight">tecnología para la iglesia.</span>
+      <h1 class="intro-phrase">
+        Tecnología <span class="intro-phrase-accent">que avanza</span>
       </h1>
 
-      <p class="intro-product-line">
-        <span class="intro-product-name">BIBLE</span>
-        <span class="intro-dot-sep">·</span>
-        <span>Presentación y multimedia gratuita</span>
-        <span id="introChurchWelcomeWrap" style="display: none;">
-          <span class="intro-dot-sep">·</span>
-          <span id="introChurchWelcome" class="intro-church-welcome"></span>
-        </span>
-      </p>
+      <div class="intro-version-pill">
+        <span class="intro-version-dot"></span>
+        <span id="introVersionBadge">v0.2.4</span>
+      </div>
 
-      <div class="intro-minimal-actions">
+      <div class="intro-controls-stack">
         <div class="intro-progress-track" id="introProgressTrack">
           <div id="introProgressFill" class="intro-progress-fill"></div>
         </div>
@@ -63,17 +58,7 @@
             <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </span>
         </button>
-
-        <span id="introStatusText" class="intro-status-text">Inicializando sistema...</span>
       </div>
-    </div>
-
-    <div class="intro-bottom-caption">
-      <span class="intro-caption-brand">Startup IXCOY</span>
-      <span>·</span>
-      <span>BIBLE <span id="introVersionBadge">v0.2.3</span></span>
-      <span>·</span>
-      <span id="introPlatformBadge">Escritorio</span>
     </div>
   </div>
 
@@ -223,9 +208,9 @@
         <button type="button" class="sidebar-brand-btn" id="btnOpenBrandAbout" title="Acerca de Startup IXCOY y reglas de uso">
           <div class="sidebar-brand-top">
             <span class="sidebar-brand-tag">STARTUP IXCOY</span>
-            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.3</span>
+            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.4</span>
           </div>
-          <div class="sidebar-brand-sub">Tecnología para la iglesia</div>
+          <div class="sidebar-brand-sub">Tecnología que avanza</div>
         </button>
         <button type="button" class="sidebar-replay-intro-btn" id="btnReplayIntro" title="Reproducir introducción de bienvenida">
           <svg class="icon icon-xs" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>

@@ -14,7 +14,7 @@ function getAppVersion() {
       return String(pkg.version);
     }
   } catch {}
-  return '0.2.3';
+  return '0.2.4';
 }
 
 /**
@@ -30,15 +30,15 @@ function getPlatformLabel(platform = process.platform) {
 }
 
 /**
- * Retorna la ficha oficial de marca de Startup IXCOY, versión y entorno
+ * Retorna la ficha oficial de marca de Startup IXCOY y versión actual
  */
 function getAppInfo() {
   return {
     name: 'BIBLE',
-    tagline: 'Hacemos tecnología para la iglesia',
+    tagline: 'Tecnología que avanza',
     brand: 'IXCOY',
     brandFullName: 'Startup IXCOY',
-    mission: 'Startup IXCOY — Hacemos tecnología para la iglesia de forma gratuita y sin fines de lucro.',
+    mission: 'Startup IXCOY — Tecnología que avanza',
     version: getAppVersion(),
     platform: process.platform,
     platformLabel: getPlatformLabel(process.platform),

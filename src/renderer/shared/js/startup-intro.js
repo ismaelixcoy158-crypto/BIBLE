@@ -1,10 +1,10 @@
 /**
- * BIBLE · Startup IXCOY — Controlador de Intro Minimalista
- * Carga el sistema en paralelo, ilumina el botón "Iniciar" y transmite
- * con elegancia el propósito de Startup IXCOY: "Hacemos tecnología para la iglesia."
+ * BIBLE · Startup IXCOY — Controlador de Intro Minimalista Adaptativa al Tema
+ * Muestra únicamente el logo de BIBLE, "Startup IXCOY · Tecnología que avanza",
+ * la versión de la app y el botón "Iniciar".
  */
 
-export const DEFAULT_INTRO_LOAD_MS = 800;
+export const DEFAULT_INTRO_LOAD_MS = 750;
 
 export class StartupIntroController {
   constructor({ loadDurationMs = DEFAULT_INTRO_LOAD_MS, waitForUserStart = true, onFinish = null } = {}) {
@@ -15,11 +15,7 @@ export class StartupIntroController {
     this.overlay = document.getElementById('startupIntroOverlay');
     this.progressTrack = document.getElementById('introProgressTrack');
     this.progressFill = document.getElementById('introProgressFill');
-    this.statusText = document.getElementById('introStatusText');
-    this.churchWelcomeWrap = document.getElementById('introChurchWelcomeWrap');
-    this.churchWelcome = document.getElementById('introChurchWelcome');
     this.versionBadge = document.getElementById('introVersionBadge');
-    this.platformBadge = document.getElementById('introPlatformBadge');
     this.brandNameEl = document.getElementById('introBrandName');
     this.startBtn = document.getElementById('btnStartBibleIntro');
     this.startBtnLabel = document.getElementById('introStartBtnLabel');
@@ -34,7 +30,7 @@ export class StartupIntroController {
   }
 
   /**
-   * Inicia la carga en paralelo con la app y prepara el botón "Iniciar"
+   * Inicia la carga paralela silenciosa y prepara el botón "Iniciar"
    * @param {Promise<void>} [readyPromise]
    */
   start(readyPromise = Promise.resolve()) {
@@ -55,10 +51,7 @@ export class StartupIntroController {
       this.progressTrack.classList.remove('is-complete');
     }
     if (this.progressFill) {
-      this.progressFill.style.width = '15%';
-    }
-    if (this.statusText) {
-      this.statusText.textContent = 'Inicializando sistema...';
+      this.progressFill.style.width = '16%';
     }
     if (this.startBtn) {
       this.startBtn.disabled = true;
@@ -87,7 +80,7 @@ export class StartupIntroController {
       if (this._finished || this._ready) return;
       const elapsed = now - startTime;
       const ratio = Math.min(1, elapsed / targetDuration);
-      const pct = Math.round(15 + (85 * ratio));
+      const pct = Math.round(16 + (84 * ratio));
 
       if (this.progressFill) {
         this.progressFill.style.width = `${pct}%`;
@@ -107,11 +100,11 @@ export class StartupIntroController {
       if (!this._finished && !this._ready) {
         this.markReady();
       }
-    }, Math.max(targetDuration + 1000, 2000));
+    }, Math.max(targetDuration + 900, 1900));
   }
 
   /**
-   * Activa el botón "Iniciar" y mantiene la bienvenida minimalista hasta la acción del usuario
+   * Activa visualmente el botón "Iniciar" según el acento del tema seleccionado
    */
   markReady() {
     if (this._finished || this._ready) return;
@@ -131,9 +124,6 @@ export class StartupIntroController {
     }
     if (this.progressTrack) {
       this.progressTrack.classList.add('is-complete');
-    }
-    if (this.statusText) {
-      this.statusText.textContent = 'Listo · Presiona Iniciar o Enter';
     }
     if (this.startBtn) {
       this.startBtn.disabled = false;
@@ -157,27 +147,12 @@ export class StartupIntroController {
           if (this.versionBadge && info.version) {
             this.versionBadge.textContent = `v${info.version}`;
           }
-          if (this.platformBadge && info.platformLabel) {
-            this.platformBadge.textContent = info.platformLabel;
-          }
           if (this.brandNameEl && info.brandFullName) {
             this.brandNameEl.textContent = info.brandFullName.toUpperCase();
           }
           const sidebarVer = document.getElementById('sidebarVersionBadge');
           if (sidebarVer && info.version) {
             sidebarVer.textContent = `v${info.version}`;
-          }
-        }
-      }
-    } catch {}
-
-    try {
-      if (window.bibleAPI?.church?.getIdentity) {
-        const identity = await window.bibleAPI.church.getIdentity();
-        if (identity?.name && identity.name !== 'Mi Iglesia' && this.churchWelcome) {
-          this.churchWelcome.textContent = identity.name;
-          if (this.churchWelcomeWrap) {
-            this.churchWelcomeWrap.style.display = 'inline';
           }
         }
       }
@@ -233,7 +208,7 @@ export class StartupIntroController {
   }
 
   /**
-   * Cierra suavemente la bienvenida minimalista
+   * Cierra con suavidad la pantalla de bienvenida
    */
   finish(immediate = false) {
     if (this._finished) return;
@@ -245,9 +220,6 @@ export class StartupIntroController {
     if (this.progressFill) {
       this.progressFill.style.width = '100%';
     }
-    if (this.statusText) {
-      this.statusText.textContent = 'Bienvenido';
-    }
 
     if (!this.overlay) {
       if (typeof this.onFinish === 'function') this.onFinish();
@@ -257,7 +229,7 @@ export class StartupIntroController {
     this.overlay.classList.add('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'true');
 
-    const hideDelay = immediate ? 180 : 300;
+    const hideDelay = immediate ? 180 : 320;
     this._exitTimer = setTimeout(() => {
       if (this.overlay) {
         this.overlay.hidden = true;

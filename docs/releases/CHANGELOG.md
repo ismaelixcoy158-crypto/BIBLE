@@ -4,6 +4,15 @@ Todos los cambios relevantes de BIBLE se documentan en este archivo por versión
 
 ---
 
+## [0.2.4] — 2026-12-11 (Intro Ultra-Minimalista "Startup IXCOY · Tecnología que avanza" Adaptativa al Tema)
+
+### Rediseño Visual Puro y Sincronización con Temas del Desarrollador/Operador
+- **Adaptación Total a los 8 Temas (`src/renderer/shared/css/intro.css`, `js/theme-preload.js`):** la pantalla de bienvenida ahora hereda dinámicamente `--bg-app`, `--bg-primary`, `--bg-surface`, `--accent-primary`, `--text-primary` y `--text-inverse`, viéndose integrada y natural tanto en *Warm Cream*, *Sage*, *Lavender*, *Peach*, *Sky*, *Rose* como en *Dark Elegant* y *Dark Blue*, sin destellos iniciales gracias a `theme-preload.js`.
+- **Minimalismo Puro (`src/renderer/shared/shell.html`, `startup-intro.js`, `app-info-service.js`):** eliminados textos secundarios y detalles innecesarios para destacar exclusivamente el **logo de BIBLE**, el esquema **`STARTUP IXCOY` · `Tecnología que avanza`**, la **versión actual** (`v0.2.4`) y el botón **`Iniciar`**.
+- **Verificación y Documentación:** actualizadas pruebas en `tests/unit/startup-intro.test.js` (**128/128 aprobadas**) y documentación en [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.3] — 2026-12-11 (Identidad Minimalista "Startup IXCOY — Hacemos tecnología para la iglesia")
 
 ### Rediseño Minimalista y Marca Oficial de la Startup

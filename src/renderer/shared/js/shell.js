@@ -60,6 +60,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const target = VALID_APP_THEMES.includes(themeId) ? themeId : DEFAULT_APP_THEME;
     document.documentElement.setAttribute('data-theme', target);
     window.__currentAppTheme = target;
+    try {
+      localStorage.setItem('bible_app_theme_cache', target);
+    } catch {}
 
     if (persist && window.bibleAPI?.db?.setSetting) {
       try {

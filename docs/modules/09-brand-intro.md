@@ -1,34 +1,26 @@
-# Módulo 9: Introducción Minimalista Startup IXCOY y Términos Únicos
+# Módulo 9: Introducción Minimalista Startup IXCOY (Adaptativa al Tema) y Términos Únicos
 
-## 1. Identidad y Propósito
-La pantalla de bienvenida al abrir BIBLE transmite de forma inmediata e inolvidable la marca y visión de la startup creadora:
-- **Startup:** **Startup IXCOY**
-- **Propósito:** **"Hacemos tecnología para la iglesia."**
-- **Alcance:** Multiplataforma nativa para **Windows 10/11** y **Linux** sin retrasar el arranque del culto ni interferir jamás con la salida del proyector/TV.
-
----
-
-## 2. Estética Minimalista y Flujo de Inicio (`StartupIntroController`)
-
-- **Lienzo Abierto de Estudio (`shell.html` + `intro.css`):**
-  - Prescinde de recuadros recargados o rejillas múltiples para dar protagonismo absoluto al espacio libre, un halo atmosférico suave, un anillo arquitectónico delgado y el emblema oficial (`bible-logo.png`).
-  - Jerarquía tipográfica limpia:
-    1. Emblema flotante de BIBLE.
-    2. Firma flanqueada por líneas finas: **`STARTUP IXCOY`**.
-    3. Manifiesto principal: **`Hacemos tecnología para la iglesia.`**
-    4. Identidad sobria del producto: `BIBLE · Presentación y multimedia gratuita` (junto al nombre de la congregación si está configurada).
-- **Carga Veloz + Botón `Iniciar` (`startup-intro.js`):**
-  - La línea de progreso sutil (`2px`) carga en ~800 ms en paralelo con la app (`coreReadyPromise`) mientras el botón tipo píldora muestra `Cargando...`.
-  - Al estar listo, ilumina el botón **`Iniciar`** (`Enter`, `Espacio` o clic) y **espera la acción del operador** para asegurar que quienes abran BIBLE vean y reconozcan a **Startup IXCOY** antes de entrar.
-- **Presencia Discreta en Cabina (`#sidebarBrandFooter`):**
-  - Pie fijo discreto en la barra lateral izquierda con la insignia **STARTUP IXCOY**, versión en vivo y botón **Intro** para re-reproducir la bienvenida bajo demanda.
-- **Aislamiento del Proyector:** `projection.html` (`PublicWindow`) nunca renderiza pantallas promocionales durante el arranque.
+## 1. Identidad Visual y Composición Minimalista
+La bienvenida al abrir BIBLE (en **Windows 10/11** y **Linux**) prioriza el minimalismo puro de alto impacto visual sin textos ni bloques innecesarios, mostrando exclusivamente:
+1. **Logotipo oficial de BIBLE** (`bible-logo.png`) sobre pedestal flotante limpio y aura sutil.
+2. **Frase oficial:** **`STARTUP IXCOY` · `Tecnología que avanza`**.
+3. **Versión activa de la aplicación** (`v0.2.4`) en píldora discreta.
+4. **Línea fina de carga paralela** (`~750 ms`) que habilita el botón **`Iniciar`**.
 
 ---
 
-## 3. Aceptación Única de Términos y Ficha de Marca
+## 2. Adaptación Automática al Modo / Tema Elegido (`variables.css` + `theme-preload.js`)
 
-- **Persistencia en SQLite + `localStorage` (`shell.js`):**
-  - `initTermsAndConditions()` lee y persiste `'terms_accepted'` tanto en SQLite (`window.bibleAPI.db`) como en `localStorage`, garantizando que tras aceptar una vez al descargar/instalar no vuelva a solicitarse en aperturas o actualizaciones futuras.
-- **Servicio de Metadatos (`src/main/services/app-info-service.js`):**
-  - `getAppInfo()` expone `brand: 'IXCOY'`, `brandFullName: 'Startup IXCOY'`, `tagline: 'Hacemos tecnología para la iglesia'`, la versión de `package.json` y el sistema operativo vía `system:get-app-info`.
+- **Adaptación Nativa a los 8 Temas de BIBLE:**
+  - En [intro.css](../../src/renderer/shared/css/intro.css), el fondo, resplandor, tipografía, bordes y botón `Iniciar` consumen directamente las variables CSS del tema activo (`--bg-app`, `--bg-primary`, `--bg-surface`, `--text-primary`, `--accent-primary`, `--accent-hover`, `--text-inverse`, `--accent-glow`).
+  - Se adapta automáticamente tanto a los modos claros pastel (*Warm Cream*, *Sage*, *Lavender*, *Peach*, *Sky*, *Rose*) como a los modos oscuros (*Dark Elegant*, *Dark Blue*).
+- **Cero Parpadeos desde el Primer Fotograma (`theme-preload.js`):**
+  - [theme-preload.js](../../src/renderer/shared/js/theme-preload.js) restaura síncronamente en `<head>` el tema guardado en `bible_app_theme_cache` antes de pintar, y [shell.js](../../src/renderer/shared/js/shell.js) mantiene sincronizado ese caché cada vez que cambia `app_theme`.
+- **Aislamiento del Proyector:** `projection.html` (`PublicWindow`) nunca renderiza pantallas promocionales en la TV/proyector.
+
+---
+
+## 3. Aceptación Única de Términos y Ficha Técnica
+
+- **Persistencia Única (`shell.js`):** `initTermsAndConditions()` consulta y guarda `'terms_accepted'` en SQLite (`window.bibleAPI.db`) y `localStorage`, solicitando aceptación una sola vez tras instalar.
+- **Metadatos (`src/main/services/app-info-service.js`):** `getAppInfo()` provee `brand: 'IXCOY'`, `brandFullName: 'Startup IXCOY'`, `tagline: 'Tecnología que avanza'` y la versión viva de `package.json`.
