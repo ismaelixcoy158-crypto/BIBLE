@@ -3,33 +3,51 @@ const remoteControlService = require('./remote-control-service.js');
 const projectionService = require('./projection-service.js');
 
 const QUALITY_PRESETS = {
+  '480p': {
+    id: '480p',
+    label: 'Largo Alcance (480p · 2.0 Mbps · Cero Cortes)',
+    width: 854,
+    height: 480,
+    fps: 30,
+    maxBitrateKbps: 2000,
+    minBitrateKbps: 900,
+    startBitrateKbps: 1600
+  },
   '720p': {
     id: '720p',
-    label: 'Estable Fluida (720p · 2.8 Mbps · Recomendada Dual)',
+    label: 'HD Fluida (720p · 3.5 Mbps · Recomendada)',
     width: 1280,
     height: 720,
     fps: 30,
-    maxBitrateKbps: 2800
+    maxBitrateKbps: 3500,
+    minBitrateKbps: 1400,
+    startBitrateKbps: 2600
   },
   '1080p': {
     id: '1080p',
-    label: 'Alta Calidad (1080p · 4.5 Mbps · 5GHz)',
+    label: 'Full HD Nitidez (1080p · 5.0 Mbps · 5GHz)',
     width: 1920,
     height: 1080,
     fps: 30,
-    maxBitrateKbps: 4500
+    maxBitrateKbps: 5000,
+    minBitrateKbps: 1800,
+    startBitrateKbps: 3500
   },
   '1080p60': {
     id: '1080p60',
-    label: 'Estudio Pro 5GHz (1080p60 · 6.0 Mbps)',
+    label: 'Estudio 5GHz (1080p60 · 6.0 Mbps)',
     width: 1920,
     height: 1080,
     fps: 60,
-    maxBitrateKbps: 6000
+    maxBitrateKbps: 6000,
+    minBitrateKbps: 2200,
+    startBitrateKbps: 4200
   }
 };
 
 const VALID_SLOTS = ['cam1', 'cam2'];
+const VALID_DUAL_MODES = ['turbo-preview', 'dual-video'];
+const VALID_CODECS = ['vp8', 'h264', 'auto'];
 const VALID_ROUTE_MODES = ['church-and-stream', 'church-only', 'stream-only'];
 const VALID_TV_LAYOUTS = ['background-with-text', 'camera-only'];
 const VALID_VIDEO_FITS = ['cover', 'contain'];
@@ -79,6 +97,8 @@ class TransmissionService {
       },
       localDeviceId: '',
       quality: '720p',
+      dualMode: 'turbo-preview', // 'turbo-preview' | 'dual-video'
+      videoCodec: 'vp8',         // 'vp8' | 'h264' | 'auto'
       cameraToTv: false,
       cameraTvLayout: 'background-with-text', // 'background-with-text' | 'camera-only'
       tvVideoFit: 'cover', // 'cover' | 'contain'
@@ -169,6 +189,12 @@ class TransmissionService {
     }
     if (partial.quality && partial.quality in QUALITY_PRESETS) {
       this.state.quality = partial.quality;
+    }
+    if (VALID_DUAL_MODES.includes(partial.dualMode)) {
+      this.state.dualMode = partial.dualMode;
+    }
+    if (VALID_CODECS.includes(partial.videoCodec)) {
+      this.state.videoCodec = partial.videoCodec;
     }
     if (typeof partial.cameraToTv === 'boolean') {
       this.state.cameraToTv = partial.cameraToTv;

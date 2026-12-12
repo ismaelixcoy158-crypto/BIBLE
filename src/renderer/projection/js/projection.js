@@ -731,12 +731,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Receptor WebRTC loopback local para mostrar cámara sin eco en TV
   if (window.bibleAPI?.transmission?.onTvSignal && cameraTvLayer) {
+    let tvPendingIce = [];
     window.bibleAPI.transmission.onTvSignal(async (signal) => {
       if (!signal || !signal.type) return;
       if (signal.type === 'tv-offer' && signal.sdp) {
         if (camTvPc) {
           try { camTvPc.close(); } catch (_err) {}
         }
+        tvPendingIce = [];
         camTvPc = new RTCPeerConnection();
         camTvPc.ontrack = (event) => {
           const track = event.track;
@@ -762,16 +764,24 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         };
         await camTvPc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        const queued = tvPendingIce.splice(0);
+        for (const cand of queued) {
+          try { await camTvPc.addIceCandidate(new RTCIceCandidate(cand)); } catch (_err) {}
+        }
         const answer = await camTvPc.createAnswer();
         await camTvPc.setLocalDescription(answer);
         await window.bibleAPI.transmission.sendTvSignal('operator', {
           type: 'tv-answer',
           sdp: { type: camTvPc.localDescription.type, sdp: camTvPc.localDescription.sdp }
         });
-      } else if (signal.type === 'tv-ice' && signal.candidate && camTvPc) {
-        try {
-          await camTvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-        } catch (_err) {}
+      } else if (signal.type === 'tv-ice' && signal.candidate) {
+        if (!camTvPc || !camTvPc.remoteDescription) {
+          tvPendingIce.push(signal.candidate);
+        } else {
+          try {
+            await camTvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+          } catch (_err) {}
+        }
       }
     });
   }

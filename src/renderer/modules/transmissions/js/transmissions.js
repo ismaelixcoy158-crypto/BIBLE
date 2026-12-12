@@ -9,6 +9,7 @@ export class TransmissionsController {
     this._currentQrUrl = '';
     this._selectedQrSlot = 'cam1';
     this._unsubEngine = null;
+    this._unsubPreview = null;
     this.cacheElements();
     this.init();
   }
@@ -31,6 +32,7 @@ export class TransmissionsController {
       cam1: {
         card: document.getElementById('camSlotCard1'),
         video: document.getElementById('previewSlotCam1'),
+        img: document.getElementById('previewImgCam1'),
         badge: document.getElementById('slotBadgeCam1'),
         meta: document.getElementById('slotMetaCam1'),
         btn: document.getElementById('btnSelectCam1')
@@ -38,6 +40,7 @@ export class TransmissionsController {
       cam2: {
         card: document.getElementById('camSlotCard2'),
         video: document.getElementById('previewSlotCam2'),
+        img: document.getElementById('previewImgCam2'),
         badge: document.getElementById('slotBadgeCam2'),
         meta: document.getElementById('slotMetaCam2'),
         btn: document.getElementById('btnSelectCam2')
@@ -45,6 +48,8 @@ export class TransmissionsController {
     };
     this.chkAutoRotate = document.getElementById('chkAutoRotate');
     this.selAutoRotateSec = document.getElementById('selAutoRotateSec');
+    this.selDualMode = document.getElementById('selDualMode');
+    this.selVideoCodec = document.getElementById('selVideoCodec');
 
     this.btnToggleCamToTv = document.getElementById('btnToggleCamToTv');
     this.txtBtnToggleCamToTv = document.getElementById('txtBtnToggleCamToTv');
@@ -87,9 +92,24 @@ export class TransmissionsController {
         if (!document.body.contains(this.previewVideo)) {
           this._unsubEngine?.();
           this._unsubEngine = null;
+          this._unsubPreview?.();
+          this._unsubPreview = null;
           return;
         }
         this.renderSnapshot(snapshot);
+      });
+    }
+
+    if (this.engine?.subscribePreviewFrames) {
+      this._unsubPreview = this.engine.subscribePreviewFrames(({ slotId, url }) => {
+        const els = this.slotEls[slotId];
+        if (!els || !els.img || !url) return;
+        const isActive = this.engine?.state?.activeSlot === slotId;
+        const isTurboStandby = Boolean(this.engine?.state?.dualActive) && !isActive && this.engine?.state?.dualMode !== 'dual-video';
+        if (isTurboStandby) {
+          els.img.src = url;
+          els.img.style.display = 'block';
+        }
       });
     }
   }
@@ -102,8 +122,10 @@ export class TransmissionsController {
     // Cambiar entre Cámara 1 y Cámara 2 al aire
     this.slotEls.cam1.btn?.addEventListener('click', () => this.switchActiveSlot('cam1'));
     this.slotEls.cam1.video?.addEventListener('click', () => this.switchActiveSlot('cam1'));
+    this.slotEls.cam1.img?.addEventListener('click', () => this.switchActiveSlot('cam1'));
     this.slotEls.cam2.btn?.addEventListener('click', () => this.switchActiveSlot('cam2'));
     this.slotEls.cam2.video?.addEventListener('click', () => this.switchActiveSlot('cam2'));
+    this.slotEls.cam2.img?.addEventListener('click', () => this.switchActiveSlot('cam2'));
 
     const updateAutoRotate = async () => {
       await window.bibleAPI?.transmission?.setConfig?.({
@@ -138,6 +160,15 @@ export class TransmissionsController {
       await window.bibleAPI?.transmission?.setConfig?.({ quality });
       await this.loadQrInfo(this._selectedQrSlot);
       this.engine?.sendPhoneCommand?.({ targetSlot: this._selectedQrSlot, type: 'cam-set-quality', quality });
+    });
+
+    this.selDualMode?.addEventListener('change', async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({ dualMode: this.selDualMode.value });
+    });
+
+    this.selVideoCodec?.addEventListener('change', async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({ videoCodec: this.selVideoCodec.value });
+      this.engine?.sendPhoneCommand?.({ type: 'cam-reconnect', videoCodec: this.selVideoCodec.value });
     });
 
     this.btnCopyCamUrl?.addEventListener('click', async () => {
@@ -251,31 +282,39 @@ export class TransmissionsController {
     if (stream) {
       if (videoEl.srcObject !== stream) {
         videoEl.srcObject = stream;
+        videoEl.muted = true;
+        videoEl.defaultMuted = true;
+        const playSafe = () => videoEl.play().catch(() => {});
+        videoEl.onloadedmetadata = playSafe;
+        const vTrack = stream.getVideoTracks?.()[0];
+        if (vTrack) vTrack.onunmute = playSafe;
+        playSafe();
       }
-      videoEl.muted = true;
-      videoEl.defaultMuted = true;
-      const playSafe = () => videoEl.play().catch(() => {});
-      videoEl.onloadedmetadata = playSafe;
-      const vTrack = stream.getVideoTracks?.()[0];
-      if (vTrack) {
-        vTrack.onunmute = playSafe;
-      }
-      playSafe();
     } else if (videoEl.srcObject) {
       videoEl.srcObject = null;
     }
   }
 
-  _renderSlotCard(slotId, activeSlot, slotSnap) {
+  _renderSlotCard(slotId, activeSlot, slotSnap, state) {
     const els = this.slotEls[slotId];
     if (!els) return;
     const isOnAir = slotId === activeSlot;
     const num = slotId === 'cam2' ? '2' : '1';
     const status = slotSnap?.status || {};
     const stream = slotSnap?.stream || null;
+    const previewFrameUrl = slotSnap?.previewFrameUrl || null;
+    const isTurboStandby = Boolean(state?.dualActive) && !isOnAir && state?.dualMode !== 'dual-video';
 
     els.card?.classList.toggle('is-active', isOnAir);
-    this._attachVideoStream(els.video, stream);
+    if (isTurboStandby && previewFrameUrl && els.img) {
+      els.img.src = previewFrameUrl;
+      els.img.style.display = 'block';
+      if (els.video) els.video.style.display = 'none';
+    } else {
+      if (els.img) els.img.style.display = 'none';
+      if (els.video) els.video.style.display = 'block';
+      this._attachVideoStream(els.video, stream);
+    }
     if (els.badge) {
       els.badge.className = `trans-slot-badge ${isOnAir ? 'is-onair' : (stream ? 'is-preview' : '')}`;
       els.badge.textContent = isOnAir
@@ -335,8 +374,8 @@ export class TransmissionsController {
     }
 
     // 3. Tarjetas en vivo Cámara 1 y Cámara 2
-    this._renderSlotCard('cam1', activeSlot, slots?.cam1);
-    this._renderSlotCard('cam2', activeSlot, slots?.cam2);
+    this._renderSlotCard('cam1', activeSlot, slots?.cam1, state);
+    this._renderSlotCard('cam2', activeSlot, slots?.cam2, state);
 
     // 4. Estado y telemetría de la cámara al aire
     if (this.connBadge) {
@@ -392,5 +431,7 @@ export class TransmissionsController {
     if (this.selTvFit && state?.tvVideoFit) this.selTvFit.value = state.tvVideoFit;
     if (this.chkMirrorCam) this.chkMirrorCam.checked = Boolean(state?.mirrorCamera);
     if (this.selCamQuality && state?.quality) this.selCamQuality.value = state.quality;
+    if (this.selDualMode && state?.dualMode) this.selDualMode.value = state.dualMode;
+    if (this.selVideoCodec && state?.videoCodec) this.selVideoCodec.value = state.videoCodec;
   }
 }

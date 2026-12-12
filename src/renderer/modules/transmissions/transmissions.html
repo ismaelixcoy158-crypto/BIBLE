@@ -46,6 +46,7 @@
           <div id="camSlotCard1" class="trans-slot-card is-active" data-slot="cam1">
             <div class="trans-slot-video-wrap">
               <video id="previewSlotCam1" class="trans-slot-video" autoplay playsinline muted></video>
+              <img id="previewImgCam1" class="trans-slot-img" alt="Vista previa Cámara 1" style="display: none;">
               <span id="slotBadgeCam1" class="trans-slot-badge is-onair">AL AIRE · CÁM 1</span>
               <span id="slotMetaCam1" class="trans-slot-meta">Sin señal</span>
             </div>
@@ -57,6 +58,7 @@
           <div id="camSlotCard2" class="trans-slot-card" data-slot="cam2">
             <div class="trans-slot-video-wrap">
               <video id="previewSlotCam2" class="trans-slot-video" autoplay playsinline muted></video>
+              <img id="previewImgCam2" class="trans-slot-img" alt="Vista previa Cámara 2" style="display: none;">
               <span id="slotBadgeCam2" class="trans-slot-badge is-preview">VISTA PREVIA · CÁM 2</span>
               <span id="slotMetaCam2" class="trans-slot-meta">Sin señal</span>
             </div>
@@ -155,10 +157,29 @@
         <div class="trans-form-block">
           <label class="trans-label" for="selCamQuality">Calidad y Bitrate Inalámbrico:</label>
           <select id="selCamQuality" class="trans-select">
-            <option value="720p" selected>Estable Fluida (720p · 2.8 Mbps · Recomendada Dual)</option>
-            <option value="1080p">Alta Calidad (1080p · 4.5 Mbps · 5GHz)</option>
-            <option value="1080p60">Estudio Pro 5GHz (1080p60 · 6.0 Mbps)</option>
+            <option value="480p">Largo Alcance (480p · 2.0 Mbps · Cero Cortes)</option>
+            <option value="720p" selected>HD Fluida (720p · 3.5 Mbps · Recomendada)</option>
+            <option value="1080p">Full HD Nitidez (1080p · 5.0 Mbps · 5GHz)</option>
+            <option value="1080p60">Estudio 5GHz (1080p60 · 6.0 Mbps)</option>
           </select>
+        </div>
+
+        <div class="trans-dual-tuning-row">
+          <div class="trans-form-block">
+            <label class="trans-label" for="selDualMode">Rendimiento con 2 Cámaras:</label>
+            <select id="selDualMode" class="trans-select">
+              <option value="turbo-preview" selected>Ahorro Turbo Wi-Fi (Recomendado)</option>
+              <option value="dual-video">Video 30fps en Ambas (5GHz)</option>
+            </select>
+          </div>
+          <div class="trans-form-block">
+            <label class="trans-label" for="selVideoCodec">Códec de Video:</label>
+            <select id="selVideoCodec" class="trans-select">
+              <option value="vp8" selected>VP8 Fluido (Recomendado)</option>
+              <option value="h264">H.264 Hardware</option>
+              <option value="auto">Automático</option>
+            </select>
+          </div>
         </div>
 
         <div class="trans-remote-controls">
@@ -171,7 +192,7 @@
         </div>
 
         <div class="trans-tip-banner">
-          <strong>Prioridad Dual Inteligente (0 tirones):</strong> Cuando conectas 2 teléfonos a la vez, la cámara <strong>Al Aire</strong> recibe toda la nitidez HD y la cámara <strong>En Espera</strong> baja automáticamente a vista previa ligera (<code>0.9 Mbps</code>) para no saturar tu Wi-Fi. Al cambiar de cámara, recupera HD al instante.
+          <strong>Modo Turbo sin Tirones ni Pixelado:</strong> La cámara <strong>Al Aire</strong> usa el 95 % del Wi-Fi en HD nítido (piso de bitrate mínimo garantizado) mientras la cámara <strong>En Espera</strong> envía vista previa ligera P2P para buscar el mejor ángulo sin saturar la red ni la laptop.
         </div>
       </div>
 

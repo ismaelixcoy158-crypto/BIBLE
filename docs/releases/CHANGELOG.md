@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.31] — 2026-12-12 (Modo Turbo P2P para Cámara 2, Colas ICE Estrictas y SDP Anti-Pixelado)
+
+### Diagnóstico y Corrección Definitiva (`transmission-service.js`, `transmission-engine.js`, `camara.html`, `projection.js`, `transmissions/`)
+- **Cola de Candidatos ICE Estricta (`_slotPendingIce`, `pendingIce`, `tvPendingIce`):**
+  - Resuelto el fallo donde candidatos ICE locales llegados antes de concluir `setRemoteDescription` se descartaban silenciosamente, causa directa de que **Cámara 2** no apareciera.
+  - Si solo se conecta **Cámara 2** estando libre Cámara 1, ahora se promueve automáticamente al monitor principal.
+- **Modo Turbo Dual por `RTCDataChannel` P2P (`turbo-preview`, predeterminado):**
+  - Eliminada la saturación de 2 decodificadores hardware y 2 streams RTP simultáneos: la cámara **En Espera** envía vista previa ligera (`~4 FPS` JPEG `426×240` con control `bufferedAmount` vía `RTCDataChannel` no bloqueante) mientras pausa temporalmente su video RTP (sin usar `scaleResolutionDownBy: 2.0`, que congelaba encoders Android), reservando casi todo el Wi-Fi y la GPU de la laptop exclusivamente para la cámara **Al Aire**.
+- **Anti-Pixelado Real (`tuneSdpVideo` + VP8 predeterminado):**
+  - Inyección en SDP de `b=AS:`, `x-google-min-bitrate`, `x-google-start-bitrate` y `x-google-max-bitrate` para impedir que WebRTC arranque en `300 kbps`, más selector de códec (`VP8 Fluido` / `H.264` / `Automático`) y perfil **Largo Alcance `480p · 2.0 Mbps`**.
+- **Pruebas y Documentación:** ampliada la verificación en `tests/unit/transmission-service.test.js` y [docs/modules/10-transmissions.md](../modules/10-transmissions.md).
+
+---
+
 ## [0.2.30] — 2026-12-12 (Corrección Definitiva de Pantalla Negra y Congelamiento con 2 Cámaras)
 
 ### Estabilidad WebRTC Multicámara (`transmission-engine.js`, `camara.html`, `projection.js`, `transmissions.js`)

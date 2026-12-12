@@ -1,33 +1,95 @@
 const VALID_SLOTS = ['cam1', 'cam2'];
 
 /**
- * Reestructura el SDP para priorizar el códec H.264 acelerado por hardware
- * y evitar pérdida de nitidez en cámaras móviles inalámbricas.
+ * Reestructura el SDP para priorizar un códec específico ('vp8' o 'h264')
+ * e inyecta piso/inicio/tope de bitrate para evitar que WebRTC arranque pixelado a 300 kbps.
  * @param {string} sdp
+ * @param {{ codec?: string, minBitrateKbps?: number, startBitrateKbps?: number, maxBitrateKbps?: number }} [opts]
  * @returns {string}
  */
-export function preferH264Codec(sdp = '') {
+export function tuneSdpVideo(sdp = '', opts = {}) {
   if (!sdp || typeof sdp !== 'string') return '';
+  const codec = (opts.codec || 'vp8').toLowerCase();
+  const minKbps = Number(opts.minBitrateKbps) || 1400;
+  const startKbps = Number(opts.startBitrateKbps) || 2600;
+  const maxKbps = Number(opts.maxBitrateKbps) || 4000;
+
   const lines = sdp.split(/\r?\n/);
   const mVideoIdx = lines.findIndex((line) => line.startsWith('m=video '));
   if (mVideoIdx === -1) return sdp;
 
-  const h264Payloads = [];
-  for (const line of lines) {
-    const match = line.match(/^a=rtpmap:(\d+)\s+H264\/90000/i);
-    if (match) h264Payloads.push(match[1]);
-  }
-  if (!h264Payloads.length) return sdp;
+  // Encontrar payloads del códec deseado en la sección de video
+  const targetPts = [];
+  const codecRegex = codec === 'h264'
+    ? /^a=rtpmap:(\d+)\s+H264\/90000/i
+    : (codec === 'vp8' ? /^a=rtpmap:(\d+)\s+VP8\/90000/i : null);
 
-  const mParts = lines[mVideoIdx].split(' ');
-  const header = mParts.slice(0, 3);
-  const formats = mParts.slice(3);
-  const reordered = [
-    ...h264Payloads.filter((pt) => formats.includes(pt)),
-    ...formats.filter((pt) => !h264Payloads.includes(pt))
-  ];
-  lines[mVideoIdx] = [...header, ...reordered].join(' ');
+  if (codecRegex) {
+    for (let i = mVideoIdx + 1; i < lines.length; i++) {
+      if (lines[i].startsWith('m=')) break;
+      const m = lines[i].match(codecRegex);
+      if (m) targetPts.push(m[1]);
+    }
+  }
+
+  if (targetPts.length > 0) {
+    const mParts = lines[mVideoIdx].split(' ');
+    const header = mParts.slice(0, 3);
+    const formats = mParts.slice(3);
+    const reordered = [
+      ...targetPts.filter((pt) => formats.includes(pt)),
+      ...formats.filter((pt) => !targetPts.includes(pt))
+    ];
+    lines[mVideoIdx] = [...header, ...reordered].join(' ');
+  }
+
+  // Asegurar b=AS:<maxKbps> justo después de c=IN o m=video
+  const nextMIdx = lines.findIndex((l, idx) => idx > mVideoIdx && l.startsWith('m='));
+  const endVideoIdx = nextMIdx === -1 ? lines.length : nextMIdx;
+  const existingBIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < endVideoIdx && l.startsWith('b=AS:'));
+  if (existingBIdx !== -1) {
+    lines[existingBIdx] = `b=AS:${maxKbps}`;
+  } else {
+    const cIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < endVideoIdx && l.startsWith('c='));
+    lines.splice((cIdx !== -1 ? cIdx : mVideoIdx) + 1, 0, `b=AS:${maxKbps}`);
+  }
+
+  // Inyectar x-google-min/start/max-bitrate en los fmtp del códec principal (o todos si auto)
+  const ptsForFmtp = targetPts.length > 0
+    ? targetPts
+    : lines[mVideoIdx].split(' ').slice(3, 5);
+  const bwParams = `x-google-min-bitrate=${minKbps};x-google-start-bitrate=${startKbps};x-google-max-bitrate=${maxKbps}`;
+
+  const updatedEnd = (() => {
+    const n = lines.findIndex((l, idx) => idx > mVideoIdx && l.startsWith('m='));
+    return n === -1 ? lines.length : n;
+  })();
+
+  for (const pt of ptsForFmtp) {
+    const fmtpPrefix = `a=fmtp:${pt} `;
+    const fmtpIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < updatedEnd && l.startsWith(fmtpPrefix));
+    if (fmtpIdx !== -1) {
+      if (!lines[fmtpIdx].includes('x-google-start-bitrate')) {
+        lines[fmtpIdx] = `${lines[fmtpIdx]};${bwParams}`;
+      }
+    } else {
+      const rtpmapIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < updatedEnd && l.startsWith(`a=rtpmap:${pt} `));
+      if (rtpmapIdx !== -1) {
+        lines.splice(rtpmapIdx + 1, 0, `a=fmtp:${pt} ${bwParams}`);
+      }
+    }
+  }
+
   return lines.join('\r\n');
+}
+
+/**
+ * Alias compatible con versiones anteriores para priorizar H.264.
+ * @param {string} sdp
+ * @returns {string}
+ */
+export function preferH264Codec(sdp = '') {
+  return tuneSdpVideo(sdp, { codec: 'h264', minBitrateKbps: 1500, startBitrateKbps: 2800, maxBitrateKbps: 5000 });
 }
 
 const RTC_CONFIG = {
@@ -39,8 +101,8 @@ const RTC_CONFIG = {
 
 /**
  * Motor persistente y reutilizable de Transmisiones de IMA.
- * Soporta 2 cámaras inalámbricas simultáneas (cam1 y cam2) con conmutación instantánea
- * sin parpadeos hacia la TV (RTCRtpSender.replaceTrack) y Tally hacia ambos teléfonos.
+ * Soporta hasta 2 teléfonos inalámbricos simultáneos con cola ICE estricta,
+ * vista previa Turbo DataChannel P2P para cero tirones en Wi-Fi y conmutación sin parpadeos hacia la TV.
  */
 export class TransmissionEngine {
   constructor() {
@@ -51,6 +113,8 @@ export class TransmissionEngine {
 
     this.phonePeers = { cam1: null, cam2: null };
     this.phoneStreams = { cam1: null, cam2: null };
+    this.phoneDataChannels = { cam1: null, cam2: null };
+    this._slotPendingIce = { cam1: [], cam2: [] };
     this._slotSessionIds = { cam1: '', cam2: '' };
     this._slotLastHelloAt = { cam1: 0, cam2: 0 };
     this._slotStatsTimers = {};
@@ -58,12 +122,16 @@ export class TransmissionEngine {
     this._slotLastBytes = { cam1: 0, cam2: 0 };
     this._slotLastTs = { cam1: 0, cam2: 0 };
     this._slotFreezeUrls = { cam1: null, cam2: null };
+    this._slotPreviewFrameUrls = { cam1: null, cam2: null };
 
     this._tvPc = null;
     this._tvVideoSender = null;
+    this._tvPendingIce = [];
     this._autoRotateTimer = null;
     this._snapshotCanvas = null;
     this._subscribers = new Set();
+    this._previewSubscribers = new Set();
+    this._lastDualActive = false;
   }
 
   _normalizeSlot(slotId) {
@@ -72,7 +140,7 @@ export class TransmissionEngine {
 
   async init(relay) {
     this.relay = relay;
-    this._ensureHiddenElements();
+    this._ensureSnapshotCanvas();
 
     if (window.bibleAPI?.transmission?.getState) {
       try {
@@ -89,13 +157,17 @@ export class TransmissionEngine {
         const prevCamToTv = this.state?.cameraToTv;
         const prevSourceMode = this.state?.sourceMode;
         const prevActiveSlot = this.state?.activeSlot;
+        const prevDualMode = this.state?.dualMode;
         const prevRotEnabled = this.state?.autoRotate?.enabled;
         const prevRotSec = this.state?.autoRotate?.intervalSec;
 
         this.state = nextState;
 
         if (prevSourceMode !== nextState.sourceMode || prevActiveSlot !== nextState.activeSlot) {
-          this._syncActiveStreamFromMode();
+          this.broadcastTally();
+          this._syncActiveStreamWithSlotTransition(prevActiveSlot !== nextState.activeSlot);
+        }
+        if (prevDualMode !== nextState.dualMode) {
           this.broadcastTally();
         }
         if (prevCamToTv !== nextState.cameraToTv) {
@@ -122,7 +194,9 @@ export class TransmissionEngine {
       if (e.detail?.connected) {
         this.sendPhoneCommand({
           type: 'cam-laptop-online',
-          quality: this.state?.quality || '1080p',
+          quality: this.state?.quality || '720p',
+          dualMode: this.state?.dualMode || 'turbo-preview',
+          videoCodec: this.state?.videoCodec || 'vp8',
           activeSlot: this.state?.activeSlot || 'cam1',
           cameraToTv: Boolean(this.state?.cameraToTv)
         });
@@ -132,14 +206,12 @@ export class TransmissionEngine {
     this._syncAutoRotateTimer();
   }
 
-  _ensureHiddenElements() {
-    if (typeof document === 'undefined') return;
-    if (!this._snapshotCanvas) {
-      const c = document.createElement('canvas');
-      c.width = 640;
-      c.height = 360;
-      this._snapshotCanvas = c;
-    }
+  _ensureSnapshotCanvas() {
+    if (typeof document === 'undefined' || this._snapshotCanvas) return;
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 360;
+    this._snapshotCanvas = c;
   }
 
   captureSlotFrame(slotId = 'cam1') {
@@ -147,7 +219,7 @@ export class TransmissionEngine {
     const uiVidId = safeSlot === 'cam2' ? 'previewSlotCam2' : 'previewSlotCam1';
     const vid = (typeof document !== 'undefined' && (document.getElementById(uiVidId) || document.getElementById('transCamPreviewVideo'))) || null;
     if (!vid || !this._snapshotCanvas || vid.readyState < 2) {
-      return this._slotFreezeUrls[safeSlot];
+      return this._slotPreviewFrameUrls[safeSlot] || this._slotFreezeUrls[safeSlot];
     }
     try {
       const ctx = this._snapshotCanvas.getContext('2d');
@@ -164,6 +236,12 @@ export class TransmissionEngine {
     return () => this._subscribers.delete(callback);
   }
 
+  subscribePreviewFrames(callback) {
+    if (typeof callback !== 'function') return () => {};
+    this._previewSubscribers.add(callback);
+    return () => this._previewSubscribers.delete(callback);
+  }
+
   getSnapshot() {
     const activeSlot = this._normalizeSlot(this.state?.activeSlot);
     const activeStatus = this.state?.slots?.[activeSlot] || {};
@@ -177,11 +255,13 @@ export class TransmissionEngine {
       slots: {
         cam1: {
           stream: this.phoneStreams.cam1,
+          previewFrameUrl: this._slotPreviewFrameUrls.cam1 || null,
           freezeUrl: this._slotFreezeUrls.cam1,
           status: this.state?.slots?.cam1 || {}
         },
         cam2: {
           stream: this.phoneStreams.cam2,
+          previewFrameUrl: this._slotPreviewFrameUrls.cam2 || null,
           freezeUrl: this._slotFreezeUrls.cam2,
           status: this.state?.slots?.cam2 || {}
         }
@@ -192,9 +272,7 @@ export class TransmissionEngine {
   _notifySubscribers() {
     const snap = this.getSnapshot();
     this._subscribers.forEach((cb) => {
-      try {
-        cb(snap);
-      } catch (_err) {}
+      try { cb(snap); } catch (_err) {}
     });
     window.dispatchEvent(new CustomEvent('transmission:engine-update', { detail: snap }));
   }
@@ -205,22 +283,33 @@ export class TransmissionEngine {
     this._notifySubscribers();
   }
 
-  _syncActiveStreamFromMode() {
+  _syncActiveStreamWithSlotTransition(slotChanged = false) {
     const mode = this.state?.sourceMode || 'phone-qr';
     if (mode === 'usb-camera') {
       this._setActiveStream(this.usbStream);
-    } else {
-      const activeSlot = this._normalizeSlot(this.state?.activeSlot);
-      this._setActiveStream(this.phoneStreams[activeSlot]);
+      return;
     }
+    const activeSlot = this._normalizeSlot(this.state?.activeSlot);
+    const nextStream = this.phoneStreams[activeSlot];
+    // En Modo Turbo cuando cambia de cámara, dar 200ms a que la cámara entrante active su pista de video
+    // antes de hacer replaceTrack en TV y evitar fotograma negro momentáneo
+    if (slotChanged && this.state?.dualMode !== 'dual-video' && nextStream && this.state?.cameraToTv) {
+      setTimeout(() => {
+        if (this._normalizeSlot(this.state?.activeSlot) === activeSlot) {
+          this._setActiveStream(this.phoneStreams[activeSlot]);
+        }
+      }, 220);
+      return;
+    }
+    this._setActiveStream(nextStream);
   }
 
   async startUsbCamera(deviceId = '') {
     const constraints = {
       video: {
         deviceId: deviceId ? { exact: deviceId } : undefined,
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
         frameRate: { ideal: 30, max: 60 }
       },
       audio: false
@@ -267,8 +356,7 @@ export class TransmissionEngine {
       const sameSession = incomingSid && incomingSid === this._slotSessionIds[slotId];
       const now = Date.now();
 
-      // Evitar bucle glare: si la misma sesión del teléfono ya está negociando o conectada, responder solo Tally sin reiniciar WebRTC
-      if (sameSession && ['connected', 'completed', 'checking'].includes(existingState) && (now - (this._slotLastHelloAt[slotId] || 0)) < 8000) {
+      if (sameSession && ['connected', 'completed', 'checking'].includes(existingState) && (now - (this._slotLastHelloAt[slotId] || 0)) < 8500) {
         this.broadcastTally();
         return;
       }
@@ -284,7 +372,10 @@ export class TransmissionEngine {
         zoom: signal.zoom || 1,
         orientation: signal.orientation || 'landscape'
       });
-      const preset = this.state?.qualityPreset || { width: 1280, height: 720, fps: 30, maxBitrateKbps: 2800 };
+
+      const preset = this.state?.qualityPreset || {
+        width: 1280, height: 720, fps: 30, maxBitrateKbps: 3500, minBitrateKbps: 1400, startBitrateKbps: 2600
+      };
       const otherSlot = slotId === 'cam1' ? 'cam2' : 'cam1';
       const dualActive = Boolean(this.phoneStreams[otherSlot]);
       this.sendPhoneCommand({
@@ -292,6 +383,8 @@ export class TransmissionEngine {
         targetSessionId: incomingSid,
         type: 'cam-accept',
         quality: this.state?.quality || '720p',
+        dualMode: this.state?.dualMode || 'turbo-preview',
+        videoCodec: this.state?.videoCodec || 'vp8',
         maxBitrateKbps: preset.maxBitrateKbps,
         width: preset.width,
         height: preset.height,
@@ -323,19 +416,75 @@ export class TransmissionEngine {
       return;
     }
 
-    const pc = this.phonePeers[slotId];
-    if (signal.type === 'cam-ice' && signal.candidate && pc) {
-      try {
-        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-      } catch (_err) {}
+    if (signal.type === 'cam-ice' && signal.candidate) {
+      const pc = this.phonePeers[slotId];
+      if (!pc || !pc.remoteDescription) {
+        // Cola segura para candidatos ICE que llegan antes de setRemoteDescription
+        this._slotPendingIce[slotId].push(signal.candidate);
+      } else {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+        } catch (_err) {}
+      }
     }
+  }
+
+  _bindDataChannel(slotId, dc) {
+    this.phoneDataChannels[slotId] = dc;
+    dc.binaryType = 'arraybuffer';
+    dc.onopen = () => {
+      this.broadcastTally();
+    };
+    dc.onmessage = (event) => {
+      if (typeof event.data === 'string') {
+        if (event.data.startsWith('data:image/')) {
+          this._slotPreviewFrameUrls[slotId] = event.data;
+          this._previewSubscribers.forEach((cb) => {
+            try { cb({ slotId, url: event.data }); } catch (_err) {}
+          });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(event.data);
+          if (parsed?.type === 'cam-preview-frame' && parsed.dataUrl) {
+            this._slotPreviewFrameUrls[slotId] = parsed.dataUrl;
+            this._previewSubscribers.forEach((cb) => {
+              try { cb({ slotId, url: parsed.dataUrl }); } catch (_err) {}
+            });
+          }
+        } catch (_err) {}
+      } else if (event.data instanceof ArrayBuffer) {
+        const blob = new Blob([event.data], { type: 'image/jpeg' });
+        const prevUrl = this._slotPreviewFrameUrls[slotId];
+        const nextUrl = URL.createObjectURL(blob);
+        this._slotPreviewFrameUrls[slotId] = nextUrl;
+        if (prevUrl && prevUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(prevUrl);
+        }
+        this._previewSubscribers.forEach((cb) => {
+          try { cb({ slotId, url: nextUrl }); } catch (_err) {}
+        });
+      }
+    };
+    dc.onclose = () => {
+      if (this.phoneDataChannels[slotId] === dc) {
+        this.phoneDataChannels[slotId] = null;
+      }
+    };
   }
 
   async _acceptPhoneOffer(slotId, sdpDesc) {
     this._closeSlotPc(slotId, false);
+    this._slotPendingIce[slotId] = [];
 
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.phonePeers[slotId] = pc;
+
+    pc.ondatachannel = (event) => {
+      if (event.channel) {
+        this._bindDataChannel(slotId, event.channel);
+      }
+    };
 
     pc.ontrack = (event) => {
       const inboundTrack = event.track;
@@ -349,7 +498,13 @@ export class TransmissionEngine {
       }
       this.phoneStreams[slotId] = remoteStream;
 
-      // Solo disparar actualización fuerte y puente TV cuando entra la pista de video o al conectarse
+      // Si conectaron únicamente esta cámara (ej. cam2 sin cam1), promoverla automáticamente para no mostrar pantalla en negro
+      const currentActive = this._normalizeSlot(this.state?.activeSlot);
+      const otherSlot = slotId === 'cam1' ? 'cam2' : 'cam1';
+      if (!this.phoneStreams[currentActive] && !this.phoneStreams[otherSlot] && currentActive !== slotId) {
+        window.bibleAPI?.transmission?.setActiveSlot?.(slotId);
+      }
+
       if (!inboundTrack || inboundTrack.kind === 'video') {
         if ((this.state?.sourceMode || 'phone-qr') === 'phone-qr' && this._normalizeSlot(this.state?.activeSlot) === slotId) {
           this._setActiveStream(remoteStream);
@@ -408,15 +563,32 @@ export class TransmissionEngine {
       }
     };
 
-    const preferredSdp = preferH264Codec(sdpDesc.sdp || '');
-    await pc.setRemoteDescription({ type: sdpDesc.type || 'offer', sdp: preferredSdp });
+    const preset = this.state?.qualityPreset || { minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrateKbps: 3500 };
+    const sdpOpts = {
+      codec: this.state?.videoCodec || 'vp8',
+      minBitrateKbps: preset.minBitrateKbps || 1400,
+      startBitrateKbps: preset.startBitrateKbps || 2600,
+      maxBitrateKbps: preset.maxBitrateKbps || 3500
+    };
+
+    const tunedOffer = tuneSdpVideo(sdpDesc.sdp || '', sdpOpts);
+    await pc.setRemoteDescription({ type: sdpDesc.type || 'offer', sdp: tunedOffer });
+
+    // Vaciar candidatos ICE acumulados durante la espera de setRemoteDescription
+    const queued = this._slotPendingIce[slotId].splice(0);
+    for (const cand of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch (_err) {}
+    }
 
     const answer = await pc.createAnswer();
-    answer.sdp = preferH264Codec(answer.sdp);
+    answer.sdp = tuneSdpVideo(answer.sdp, sdpOpts);
     await pc.setLocalDescription(answer);
 
     this.sendPhoneCommand({
       targetSlot: slotId,
+      targetSessionId: this._slotSessionIds[slotId] || undefined,
       type: 'cam-answer',
       sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
     });
@@ -432,7 +604,9 @@ export class TransmissionEngine {
         targetSlot: slotId,
         type: 'cam-reconnect',
         quality: this.state?.quality || '720p',
-        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 2800
+        dualMode: this.state?.dualMode || 'turbo-preview',
+        videoCodec: this.state?.videoCodec || 'vp8',
+        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 3500
       });
     }, 2200);
   }
@@ -442,7 +616,6 @@ export class TransmissionEngine {
     this._slotLastBytes[slotId] = 0;
     this._slotLastTs[slotId] = performance.now();
 
-    // Intervalo ligero de 2.5s sin leer pixeles GPU durante el streaming para evitar tirones
     this._slotStatsTimers[slotId] = setInterval(async () => {
       const pc = this.phonePeers[slotId];
       if (!pc) return;
@@ -472,7 +645,7 @@ export class TransmissionEngine {
           }
         });
 
-        if (width > 0 || fps > 0) {
+        if (width > 0 || fps > 0 || bitrateKbps > 0) {
           await window.bibleAPI?.transmission?.updatePhoneTelemetry?.({
             slot: slotId,
             connected: true,
@@ -493,14 +666,20 @@ export class TransmissionEngine {
       clearInterval(this._slotStatsTimers[slotId]);
       this._slotStatsTimers[slotId] = null;
     }
+    if (this.phoneDataChannels[slotId]) {
+      try { this.phoneDataChannels[slotId].close(); } catch (_err) {}
+      this.phoneDataChannels[slotId] = null;
+    }
     if (this.phonePeers[slotId]) {
-      try {
-        this.phonePeers[slotId].close();
-      } catch (_err) {}
+      try { this.phonePeers[slotId].close(); } catch (_err) {}
       this.phonePeers[slotId] = null;
     }
+    this._slotPendingIce[slotId] = [];
     if (clearStream) {
       this.phoneStreams[slotId] = null;
+      const oldUrl = this._slotPreviewFrameUrls[slotId];
+      if (oldUrl && oldUrl.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
+      this._slotPreviewFrameUrls[slotId] = null;
     }
   }
 
@@ -530,15 +709,35 @@ export class TransmissionEngine {
 
   broadcastTally() {
     const dualActive = Boolean(this.phoneStreams.cam1 && this.phoneStreams.cam2);
-    this.sendPhoneCommand({
+    const payload = {
       type: 'cam-tally',
       activeSlot: this._normalizeSlot(this.state?.activeSlot),
       cameraToTv: Boolean(this.state?.cameraToTv),
-      dualActive
-    });
+      dualActive,
+      dualMode: this.state?.dualMode || 'turbo-preview'
+    };
+    // Enviar por DataChannel P2P directo (< 5ms) y por MQTT de respaldo
+    for (const slotId of VALID_SLOTS) {
+      const dc = this.phoneDataChannels[slotId];
+      if (dc && dc.readyState === 'open') {
+        try {
+          dc.send(JSON.stringify(payload));
+        } catch (_err) {}
+      }
+    }
+    this.sendPhoneCommand(payload);
   }
 
   sendPhoneCommand(payloadObj) {
+    // Si va dirigido a un teléfono y tiene DataChannel P2P abierto, enviarlo instantáneamente por red local también
+    if (payloadObj?.targetSlot) {
+      const dc = this.phoneDataChannels[payloadObj.targetSlot];
+      if (dc && dc.readyState === 'open' && !['cam-answer', 'cam-ice'].includes(payloadObj.type)) {
+        try {
+          dc.send(JSON.stringify(payloadObj));
+        } catch (_err) {}
+      }
+    }
     if (!this.relay?.sendCameraSignal) return false;
     return this.relay.sendCameraSignal({
       pin: this.relay?.pin,
@@ -561,7 +760,6 @@ export class TransmissionEngine {
       const s2 = this.phoneStreams.cam2;
       const st1 = this.state?.slots?.cam1;
       const st2 = this.state?.slots?.cam2;
-      // Solo rotar si ambas cámaras tienen video sano activo
       if (!s1 || !s2 || st1?.reconnecting || st2?.reconnecting) return;
 
       const current = this._normalizeSlot(this.state?.activeSlot);
@@ -570,7 +768,6 @@ export class TransmissionEngine {
     }, ms);
   }
 
-  // --- PUENTE WEBRTC INTERNO HACIA LA TV SIN CORTES NI PARPADEOS (replaceTrack) ---
   async _syncTvBridge() {
     if (this.state?.cameraToTv && this.activeStream) {
       const videoTrack = this.activeStream.getVideoTracks().find((t) => t.readyState === 'live') || this.activeStream.getVideoTracks()[0];
@@ -584,9 +781,7 @@ export class TransmissionEngine {
         try {
           await this._tvVideoSender.replaceTrack(videoTrack);
           return;
-        } catch (_err) {
-          // Si falló replaceTrack, reconstruir limpiamente abajo
-        }
+        } catch (_err) {}
       }
       await this._startTvLoopback();
     } else {
@@ -601,6 +796,7 @@ export class TransmissionEngine {
     const pc = new RTCPeerConnection();
     this._tvPc = pc;
     this._tvVideoSender = null;
+    this._tvPendingIce = [];
 
     const videoTracks = this.activeStream.getVideoTracks();
     for (const track of videoTracks) {
@@ -628,10 +824,18 @@ export class TransmissionEngine {
     if (!signal || !this._tvPc) return;
     if (signal.type === 'tv-answer' && signal.sdp) {
       await this._tvPc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+      const queued = this._tvPendingIce.splice(0);
+      for (const cand of queued) {
+        try { await this._tvPc.addIceCandidate(new RTCIceCandidate(cand)); } catch (_err) {}
+      }
     } else if (signal.type === 'tv-ice' && signal.candidate) {
-      try {
-        await this._tvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-      } catch (_err) {}
+      if (!this._tvPc.remoteDescription) {
+        this._tvPendingIce.push(signal.candidate);
+      } else {
+        try {
+          await this._tvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+        } catch (_err) {}
+      }
     } else if (signal.type === 'tv-need-offer' && this.state?.cameraToTv && this.activeStream) {
       await this._startTvLoopback();
     }
@@ -639,10 +843,9 @@ export class TransmissionEngine {
 
   _stopTvLoopback() {
     this._tvVideoSender = null;
+    this._tvPendingIce = [];
     if (this._tvPc) {
-      try {
-        this._tvPc.close();
-      } catch (_err) {}
+      try { this._tvPc.close(); } catch (_err) {}
       this._tvPc = null;
     }
   }

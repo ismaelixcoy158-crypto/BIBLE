@@ -28,8 +28,9 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(qrInfo.cameraUrl.includes('pin=4321'));
     assert.ok(qrInfo.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
     assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 6000);
-    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 4500);
-    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 2800);
+    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 5000);
+    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 3500);
+    assert.equal(QUALITY_PRESETS['480p'].maxBitrateKbps, 2000);
   });
 
   it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {
@@ -89,6 +90,12 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
 
     const updated = preferH264Codec(sampleSdp);
     assert.ok(updated.includes('m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 98'));
+    assert.ok(updated.includes('b=AS:5000') && updated.includes('x-google-start-bitrate=2800'));
+
+    const { tuneSdpVideo } = await import('../../src/renderer/shared/js/transmission-engine.js');
+    const tunedVp8 = tuneSdpVideo(sampleSdp, { codec: 'vp8', minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrateKbps: 3500 });
+    assert.ok(tunedVp8.includes('m=video 9 UDP/TLS/RTP/SAVPF 96 '));
+    assert.ok(tunedVp8.includes('b=AS:3500') && tunedVp8.includes('x-google-min-bitrate=1400'));
   });
 
   it('debe integrar CloudRemoteRelay, IPC, Preload, Proyección anti-eco y web /camara', () => {
@@ -108,7 +115,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(projJs.includes('cameraTvLayer.muted = true') && projJs.includes('cameraTvLayer.volume = 0'));
     assert.ok(shellHtml.includes('data-module="transmissions"') && shellHtml.includes('id="btnQuickCameraToTv"'));
     assert.ok(camHtml.includes("degradationPreference = 'balanced'") && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
-    assert.ok(camHtml.includes('scaleResolutionDownBy = 2.0') && camHtml.includes('650000'));
+    assert.ok(camHtml.includes('scaleResolutionDownBy = 1.0') && camHtml.includes('startStandbyPreviewLoop'));
     assert.ok(camHtml.includes('sessionId') && camHtml.includes('isCreatingOffer'), 'Debe prevenir bucles glare al negociar WebRTC');
     assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
   });
@@ -148,8 +155,9 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
 
     assert.ok(engineSrc.includes('replaceTrack(') && engineSrc.includes('broadcastTally'));
     assert.ok(engineSrc.includes('_slotSessionIds') && engineSrc.includes('targetSlot: slotId'), 'Debe aislar reconexiones por slot sin romper el otro teléfono');
-    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="previewSlotCam2"') && transHtml.includes('id="chkAutoRotate"'));
-    assert.ok(camHtml.includes('cam-tally') && camHtml.includes('EN ESPERA · Busca tu ángulo'));
+    assert.ok(engineSrc.includes('_slotPendingIce') && engineSrc.includes('phoneDataChannels'), 'Debe encolar ICE y usar DataChannel para vista previa Turbo');
+    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="previewImgCam2"') && transHtml.includes('id="selDualMode"'));
+    assert.ok(camHtml.includes('cam-tally') && camHtml.includes('pendingIce') && camHtml.includes('previewDc'));
   });
 });
 

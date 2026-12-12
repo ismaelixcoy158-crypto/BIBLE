@@ -36,7 +36,7 @@
     .hud-top {
       position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      z-index: 20; pointer-events: none;
+      z-index: 20; pointer-events: none; flex-wrap: wrap;
     }
     .hud-pill {
       pointer-events: auto;
@@ -74,7 +74,6 @@
       border-radius: 12px; padding: 9px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .cam-btn.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.2); color: var(--accent); }
-    .cam-btn.danger { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
     .setup-modal {
       position: fixed; inset: 0; z-index: 50; background: rgba(7, 11, 20, 0.95);
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -85,6 +84,12 @@
     }
     .setup-card h1 { font-size: 18px; font-weight: 800; }
     .setup-card p { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .slot-badge-preview {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 6px 12px; border-radius: 10px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent); font-size: 12.5px; font-weight: 800;
+    }
     .field { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: #020617; color: var(--text); font-size: 14px; }
     .primary-cta {
       width: 100%; padding: 13px; border: none; border-radius: 12px;
@@ -115,7 +120,7 @@
       <span id="tallyText">EN ESPERA · Busca tu ángulo</span>
     </div>
     <div class="hud-pill">
-      <span id="metricsBadge">1080p · —</span>
+      <span id="metricsBadge">720p · 3.5M</span>
     </div>
   </div>
 
@@ -127,8 +132,9 @@
     <div class="controls-bar">
       <select id="lensSelect" class="cam-select" title="Elegir lente/cámara"></select>
       <select id="qualitySelect" class="cam-select" title="Calidad de video">
-        <option value="720p" selected>720p · 2.8M</option>
-        <option value="1080p">1080p · 4.5M</option>
+        <option value="480p">480p · 2M</option>
+        <option value="720p" selected>720p · 3.5M</option>
+        <option value="1080p">1080p · 5M</option>
         <option value="1080p60">1080p60 · 6M</option>
       </select>
       <button id="btnFlip" class="cam-btn" type="button">Voltear</button>
@@ -140,8 +146,9 @@
 
   <div id="setupModal" class="setup-modal">
     <div class="setup-card">
-      <h1>IMA · Cámara Inalámbrica HD</h1>
-      <p>Conecta este teléfono directo por Wi-Fi a tu laptop para proyectar en la TV del templo o transmitir en máxima calidad sin cables.</p>
+      <h1>IMA · Cámara Inalámbrica Pro</h1>
+      <div id="slotBannerPreview" class="slot-badge-preview">Conectando como: CÁMARA 1</div>
+      <p>Conecta este teléfono directo por Wi-Fi local a tu laptop con prioridad automática para que nunca se pixele ni se trabe.</p>
       <select id="slotSelect" class="field" title="Número de cámara">
         <option value="cam1">Cámara 1 (Principal / Altar)</option>
         <option value="cam2">Cámara 2 (Móvil / Segundo Ángulo)</option>
@@ -236,9 +243,10 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
   <script>
     (function () {
       const PRESETS = {
-        '720p': { width: 1280, height: 720, fps: 30, maxBitrate: 2800000 },
-        '1080p': { width: 1920, height: 1080, fps: 30, maxBitrate: 4500000 },
-        '1080p60': { width: 1920, height: 1080, fps: 60, maxBitrate: 6000000 }
+        '480p': { width: 854, height: 480, fps: 30, minBitrateKbps: 900, startBitrateKbps: 1600, maxBitrate: 2000000 },
+        '720p': { width: 1280, height: 720, fps: 30, minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrate: 3500000 },
+        '1080p': { width: 1920, height: 1080, fps: 30, minBitrateKbps: 1800, startBitrateKbps: 3500, maxBitrate: 5000000 },
+        '1080p60': { width: 1920, height: 1080, fps: 60, minBitrateKbps: 2200, startBitrateKbps: 4200, maxBitrate: 6000000 }
       };
       const BROKERS = [
         { name: 'EMQX', host: 'broker.emqx.io', port: 8084, path: '/mqtt' },
@@ -247,6 +255,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
 
       const params = new URLSearchParams(window.location.search);
       const slotSelect = document.getElementById('slotSelect');
+      const slotBannerPreview = document.getElementById('slotBannerPreview');
       const roomInput = document.getElementById('roomInput');
       const pinInput = document.getElementById('pinInput');
       const setupModal = document.getElementById('setupModal');
@@ -278,6 +287,14 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         qualitySelect.value = params.get('q');
       }
 
+      function refreshSlotBanner() {
+        slotBannerPreview.textContent = slotSelect.value === 'cam2'
+          ? 'Conectando como: CÁMARA 2 (Segundo Ángulo)'
+          : 'Conectando como: CÁMARA 1 (Principal)';
+      }
+      refreshSlotBanner();
+      slotSelect.addEventListener('change', refreshSlotBanner);
+
       const sessionId = Math.random().toString(36).slice(2, 10);
       let currentSlot = initialSlot;
       let roomId = '';
@@ -286,7 +303,11 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       let pc = null;
       let pcCreatedAt = 0;
       let isCreatingOffer = false;
+      let pendingIce = [];
       let videoSender = null;
+      let previewDc = null;
+      let previewTimer = null;
+      let previewCanvas = null;
       let mqtt = null;
       let brokerIdx = 0;
       let mqttConnected = false;
@@ -300,16 +321,114 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       let currentActiveSlot = 'cam1';
       let currentCameraToTv = false;
       let isDualActive = false;
+      let activeDualMode = 'turbo-preview';
+      let activeVideoCodec = 'vp8';
 
-      async function applyRoleBitrate() {
+      function tuneSdp(sdp, codec, preset) {
+        if (!sdp) return '';
+        const lines = sdp.split(/\r?\n/);
+        const mIdx = lines.findIndex((l) => l.startsWith('m=video '));
+        if (mIdx === -1) return sdp;
+
+        const targetPts = [];
+        const regex = codec === 'h264'
+          ? /^a=rtpmap:(\d+)\s+H264\/90000/i
+          : (codec === 'vp8' ? /^a=rtpmap:(\d+)\s+VP8\/90000/i : null);
+
+        if (regex) {
+          for (let i = mIdx + 1; i < lines.length; i++) {
+            if (lines[i].startsWith('m=')) break;
+            const m = lines[i].match(regex);
+            if (m) targetPts.push(m[1]);
+          }
+        }
+        if (targetPts.length) {
+          const parts = lines[mIdx].split(' ');
+          const hdr = parts.slice(0, 3);
+          const fmts = parts.slice(3);
+          lines[mIdx] = [...hdr, ...targetPts.filter((p) => fmts.includes(p)), ...fmts.filter((p) => !targetPts.includes(p))].join(' ');
+        }
+
+        const maxKbps = Math.round((preset.maxBitrate || 3500000) / 1000);
+        const nextM = lines.findIndex((l, idx) => idx > mIdx && l.startsWith('m='));
+        const endIdx = nextM === -1 ? lines.length : nextM;
+        const bIdx = lines.findIndex((l, idx) => idx > mIdx && idx < endIdx && l.startsWith('b=AS:'));
+        if (bIdx !== -1) {
+          lines[bIdx] = 'b=AS:' + maxKbps;
+        } else {
+          const cIdx = lines.findIndex((l, idx) => idx > mIdx && idx < endIdx && l.startsWith('c='));
+          lines.splice((cIdx !== -1 ? cIdx : mIdx) + 1, 0, 'b=AS:' + maxKbps);
+        }
+
+        const ptsForFmtp = targetPts.length ? targetPts : lines[mIdx].split(' ').slice(3, 5);
+        const bw = 'x-google-min-bitrate=' + preset.minBitrateKbps + ';x-google-start-bitrate=' + preset.startBitrateKbps + ';x-google-max-bitrate=' + maxKbps;
+        for (const pt of ptsForFmtp) {
+          const endUpdated = lines.findIndex((l, idx) => idx > mIdx && l.startsWith('m='));
+          const limit = endUpdated === -1 ? lines.length : endUpdated;
+          const fmtpIdx = lines.findIndex((l, idx) => idx > mIdx && idx < limit && l.startsWith('a=fmtp:' + pt + ' '));
+          if (fmtpIdx !== -1) {
+            if (!lines[fmtpIdx].includes('x-google-start-bitrate')) lines[fmtpIdx] += ';' + bw;
+          } else {
+            const mapIdx = lines.findIndex((l, idx) => idx > mIdx && idx < limit && l.startsWith('a=rtpmap:' + pt + ' '));
+            if (mapIdx !== -1) lines.splice(mapIdx + 1, 0, 'a=fmtp:' + pt + ' ' + bw);
+          }
+        }
+        return lines.join('\r\n');
+      }
+
+      function stopStandbyPreviewLoop() {
+        if (previewTimer) {
+          clearInterval(previewTimer);
+          previewTimer = null;
+        }
+      }
+
+      function startStandbyPreviewLoop() {
+        if (previewTimer) return;
+        if (!previewCanvas) {
+          previewCanvas = document.createElement('canvas');
+          previewCanvas.width = 426;
+          previewCanvas.height = 240;
+        }
+        previewTimer = setInterval(() => {
+          if (!previewDc || previewDc.readyState !== 'open') return;
+          if (!localPreview || localPreview.readyState < 2) return;
+          // Protección contra congestión: nunca acumular frames pendientes
+          if (previewDc.bufferedAmount > 65536) return;
+          try {
+            const ctx = previewCanvas.getContext('2d');
+            ctx.drawImage(localPreview, 0, 0, previewCanvas.width, previewCanvas.height);
+            previewCanvas.toBlob((blob) => {
+              if (!blob || !previewDc || previewDc.readyState !== 'open') return;
+              blob.arrayBuffer().then((buf) => {
+                if (previewDc && previewDc.readyState === 'open' && previewDc.bufferedAmount < 65536) {
+                  previewDc.send(buf);
+                }
+              }).catch(() => {});
+            }, 'image/jpeg', 0.62);
+          } catch (_err) {}
+        }, 240);
+      }
+
+      async function applyRoleEncoding() {
         const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
         const isStandbyDual = isDualActive && currentActiveSlot !== currentSlot;
+        const isTurboStandby = isStandbyDual && activeDualMode !== 'dual-video';
         const vTrack = localStream?.getVideoTracks?.()[0];
         const actualHeight = vTrack?.getSettings?.().height || preset.height;
 
-        if (isStandbyDual) {
-          metricsBadge.textContent = 'Previa · 0.65M';
+        if (vTrack) {
+          vTrack.enabled = !isTurboStandby;
+        }
+
+        if (isTurboStandby) {
+          startStandbyPreviewLoop();
+          metricsBadge.textContent = 'Previa Turbo';
+        } else if (isStandbyDual) {
+          stopStandbyPreviewLoop();
+          metricsBadge.textContent = 'Previa · 1.2M';
         } else {
+          stopStandbyPreviewLoop();
           const mb = (preset.maxBitrate / 1e6).toFixed(1).replace('.0', '');
           metricsBadge.textContent = actualHeight + 'p · ' + mb + 'M';
         }
@@ -318,25 +437,28 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         try {
           const params = videoSender.getParameters();
           if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-          if (isStandbyDual) {
-            params.encodings[0].maxBitrate = 650000;
+          params.encodings[0].scaleResolutionDownBy = 1.0;
+          if (isTurboStandby) {
+            params.encodings[0].maxBitrate = 150000;
+            params.encodings[0].maxFramerate = 5;
+          } else if (isStandbyDual) {
+            params.encodings[0].maxBitrate = 1200000;
             params.encodings[0].maxFramerate = 15;
-            params.encodings[0].scaleResolutionDownBy = 2.0;
           } else {
             params.encodings[0].maxBitrate = preset.maxBitrate;
             params.encodings[0].maxFramerate = preset.fps;
-            params.encodings[0].scaleResolutionDownBy = 1.0;
           }
           params.degradationPreference = 'balanced';
           await videoSender.setParameters(params);
         } catch (_err) {}
       }
 
-      function updateTallyUi(activeSlot, cameraToTv, dualActive) {
+      function updateTallyUi(activeSlot, cameraToTv, dualActive, dualMode) {
         currentActiveSlot = activeSlot || 'cam1';
         currentCameraToTv = Boolean(cameraToTv);
         if (dualActive !== undefined) isDualActive = Boolean(dualActive);
-        applyRoleBitrate();
+        if (dualMode) activeDualMode = dualMode;
+        applyRoleEncoding();
 
         if (!tallyPill || !tallyDot || !tallyText) return;
         tallyPill.style.display = 'inline-flex';
@@ -344,7 +466,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         if (isOnAir) {
           tallyDot.className = 'dot live';
           tallyText.textContent = currentCameraToTv ? 'AL AIRE EN TV' : 'CÁMARA ACTIVA';
-          tallyPill.style.borderColor = 'rgba(239, 68, 68, 0.7)';
+          tallyPill.style.borderColor = 'rgba(239, 68, 68, 0.75)';
         } else {
           tallyDot.className = 'dot ok';
           tallyText.textContent = 'EN ESPERA · Busca tu ángulo';
@@ -362,23 +484,6 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       function setStatus(text, state = 'warn') {
         statusLabel.textContent = text;
         statusDot.className = 'dot ' + (state === 'live' ? 'live' : (state === 'ok' ? 'ok' : ''));
-      }
-
-      function preferH264(sdp) {
-        const lines = sdp.split(/\r?\n/);
-        const idx = lines.findIndex((l) => l.startsWith('m=video '));
-        if (idx === -1) return sdp;
-        const pts = [];
-        for (const l of lines) {
-          const m = l.match(/^a=rtpmap:(\d+)\s+H264\/90000/i);
-          if (m) pts.push(m[1]);
-        }
-        if (!pts.length) return sdp;
-        const parts = lines[idx].split(' ');
-        const hdr = parts.slice(0, 3);
-        const fmts = parts.slice(3);
-        lines[idx] = [...hdr, ...pts.filter((p) => fmts.includes(p)), ...fmts.filter((p) => !pts.includes(p))].join(' ');
-        return lines.join('\r\n');
       }
 
       async function keepAwake() {
@@ -426,13 +531,10 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         localPreview.muted = true;
         localPreview.onloadedmetadata = () => localPreview.play().catch(() => {});
         localPreview.play().catch(() => {});
-        const vTrack = localStream.getVideoTracks()[0];
-        const aTrack = localStream.getAudioTracks()[0];
-        if (aTrack) aTrack.enabled = micEnabled;
 
+        const vTrack = localStream.getVideoTracks()[0];
         if (vTrack) {
           currentDeviceId = vTrack.getSettings().deviceId || currentDeviceId;
-          // Aplicar enfoque continuo y leer capacidades de zoom/linterna
           try {
             const caps = vTrack.getCapabilities ? vTrack.getCapabilities() : {};
             const adv = {};
@@ -454,10 +556,8 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
             }
             btnTorch.style.display = caps.torch ? 'inline-block' : 'none';
           } catch (_err) {}
-
-          const s = vTrack.getSettings();
-          metricsBadge.textContent = (s.height || preset.height) + 'p · ' + Math.round((preset.maxBitrate / 1e6)) + 'M';
         }
+        applyRoleEncoding();
         await populateLenses();
       }
 
@@ -475,7 +575,9 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         if (!localStream || isCreatingOffer) return;
         isCreatingOffer = true;
         try {
+          if (previewDc) { try { previewDc.close(); } catch (_err) {} previewDc = null; }
           if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
+          pendingIce = [];
           pcCreatedAt = Date.now();
 
           pc = new RTCPeerConnection({
@@ -485,11 +587,18 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
             ]
           });
 
+          // Canal de datos rápido tipo UDP para vista previa ligera y tally instantáneo (< 5ms)
+          previewDc = pc.createDataChannel('cam-preview', { ordered: false, maxRetransmits: 0 });
+          previewDc.onopen = () => applyRoleEncoding();
+          previewDc.onmessage = (ev) => {
+            if (typeof ev.data === 'string') handleLaptopMessage(ev.data);
+          };
+
           localStream.getTracks().forEach((track) => {
             const sender = pc.addTrack(track, localStream);
             if (track.kind === 'video') {
               videoSender = sender;
-              setTimeout(() => { applyRoleBitrate(); }, 150);
+              setTimeout(() => { applyRoleEncoding(); }, 120);
             } else if (track.kind === 'audio' && sender.getParameters) {
               setTimeout(() => {
                 try {
@@ -498,7 +607,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
                   params.encodings[0].maxBitrate = 64000;
                   sender.setParameters(params).catch(() => {});
                 } catch (_err) {}
-              }, 150);
+              }, 120);
             }
           });
 
@@ -511,14 +620,16 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
           pc.oniceconnectionstatechange = () => {
             if (!pc) return;
             if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-              setStatus('EN VIVO con IMA', 'live');
+              setStatus('EN VIVO (' + currentSlot.toUpperCase() + ')', 'live');
+              applyRoleEncoding();
             } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
               setStatus('Reconectando Wi-Fi...', 'warn');
             }
           };
 
+          const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
           const offer = await pc.createOffer();
-          offer.sdp = preferH264(offer.sdp);
+          offer.sdp = tuneSdp(offer.sdp, activeVideoCodec, preset);
           await pc.setLocalDescription(offer);
           publishCamSignal({
             type: 'cam-offer',
@@ -534,8 +645,10 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         try { data = JSON.parse(raw); } catch (_err) { return; }
         if (!data || !data.type) return;
 
+        if (data.videoCodec) activeVideoCodec = data.videoCodec;
+
         if (data.type === 'cam-tally' || data.activeSlot) {
-          updateTallyUi(data.activeSlot || 'cam1', Boolean(data.cameraToTv), data.dualActive);
+          updateTallyUi(data.activeSlot || 'cam1', Boolean(data.cameraToTv), data.dualActive, data.dualMode);
           if (data.type === 'cam-tally') return;
         }
 
@@ -565,11 +678,20 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
           return;
         }
         if (data.type === 'cam-answer' && data.sdp && pc) {
-          await pc.setRemoteDescription({ type: data.sdp.type || 'answer', sdp: preferH264(data.sdp.sdp || '') });
+          const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
+          await pc.setRemoteDescription({ type: data.sdp.type || 'answer', sdp: tuneSdp(data.sdp.sdp || '', activeVideoCodec, preset) });
+          const queued = pendingIce.splice(0);
+          for (const cand of queued) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (_err) {}
+          }
           return;
         }
-        if (data.type === 'cam-ice' && data.candidate && pc) {
-          try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_err) {}
+        if (data.type === 'cam-ice' && data.candidate) {
+          if (!pc || !pc.remoteDescription) {
+            pendingIce.push(data.candidate);
+          } else {
+            try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_err) {}
+          }
           return;
         }
         if (data.type === 'cam-set-quality' && data.quality && PRESETS[data.quality]) {
@@ -603,7 +725,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
           cleanSession: true,
           onSuccess: () => {
             mqttConnected = true;
-            setStatus('Buscando IMA en sala ' + roomId, 'ok');
+            setStatus('Buscando IMA (' + currentSlot.toUpperCase() + ')', 'ok');
             mqtt.subscribe('bible/room/' + roomId + '/cam-to-phone', { qos: 0 });
             sendHello();
             if (helloTimer) clearInterval(helloTimer);

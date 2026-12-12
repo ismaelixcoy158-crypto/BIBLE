@@ -290,11 +290,20 @@
   cursor: pointer;
 }
 
-.trans-slot-video {
+.trans-slot-video,
+.trans-slot-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.trans-dual-tuning-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .trans-slot-badge {
