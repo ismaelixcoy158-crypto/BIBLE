@@ -175,4 +175,14 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
       delete globalThis.cancelAnimationFrame;
     }
   });
+
+  it('debe dar protagonismo amplio al logo IMA sin recortes ni marco cuadrado', () => {
+    const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
+    assert.ok(
+      introCss.includes('clamp(230px, 38vmin, 390px)'),
+      'intro-logo-pedestal debe mostrar el logotipo en gran formato responsivo (230px a 390px)'
+    );
+    assert.ok(introCss.includes('drop-shadow('), 'intro-logo-img debe usar drop-shadow que abrace la silueta real del logo');
+    assert.ok(introCss.includes('box-shadow: none'), 'el pedestal no debe encerrar el logotipo con borde/sombra cuadrada');
+  });
 });

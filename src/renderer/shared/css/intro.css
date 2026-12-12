@@ -39,17 +39,17 @@
   display: none !important;
 }
 
-/* Atmósfera sutil de profundidad sin ruido */
+/* Atmósfera sutil de profundidad centrada en el gran protagonista visual */
 .intro-soft-aura {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 520px;
-  height: 520px;
+  width: clamp(500px, 78vmin, 920px);
+  height: clamp(500px, 78vmin, 920px);
   transform: translate(-50%, -56%);
   border-radius: 50%;
   background: radial-gradient(circle, var(--accent-glow) 0%, transparent 66%);
-  opacity: 0.24;
+  opacity: 0.3;
   pointer-events: none;
   animation: introAuraBreath 5.5s ease-in-out infinite alternate;
 }
@@ -58,8 +58,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 390px;
-  height: 390px;
+  width: clamp(340px, 52vmin, 620px);
+  height: clamp(340px, 52vmin, 620px);
   transform: translate(-50%, -56%);
   border-radius: 50%;
   border: 1px solid var(--border-subtle);
@@ -75,23 +75,21 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 580px;
+  max-width: min(760px, 94vw);
   width: 100%;
 }
 
-/* Logotipo de IMA en escaparate flotante refinado */
+/* Logotipo protagonista de IMA en gran formato adaptativo */
 .intro-logo-pedestal {
   position: relative;
-  width: 140px;
-  height: 140px;
+  width: clamp(230px, 38vmin, 390px);
+  height: clamp(230px, 38vmin, 390px);
   padding: 0;
-  border-radius: 32px;
+  border-radius: 0;
   background: transparent;
-  box-shadow:
-    0 22px 48px -14px rgba(0, 0, 0, 0.24),
-    0 0 44px -10px var(--accent-glow);
-  margin-bottom: 26px;
-  animation: introLogoFloatIn 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  box-shadow: none;
+  margin-bottom: clamp(18px, 3vh, 28px);
+  animation: introLogoFloatIn 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .intro-logo-img {
@@ -99,6 +97,9 @@
   height: 100%;
   object-fit: contain;
   display: block;
+  filter:
+    drop-shadow(0 26px 46px rgba(0, 0, 0, 0.24))
+    drop-shadow(0 0 42px var(--accent-glow));
 }
 
 /* Marca superior: Startup IXCOY */
@@ -106,7 +107,7 @@
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   animation: introTextRise 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
 }
 
@@ -130,7 +131,7 @@
 /* Esquema solicitado: "Startup IXCOY · Tecnología que avanza" */
 .intro-phrase {
   margin: 0;
-  font-size: clamp(2.15rem, 4.4vw, 3.25rem);
+  font-size: clamp(1.95rem, 3.8vw, 2.85rem);
   font-weight: 800;
   letter-spacing: -0.032em;
   line-height: 1.06;
@@ -147,7 +148,7 @@
 
 /* Sello limpio de versión */
 .intro-version-pill {
-  margin-top: 18px;
+  margin-top: 14px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -173,11 +174,11 @@
 
 /* Progreso y botón Iniciar */
 .intro-controls-stack {
-  margin-top: 34px;
+  margin-top: clamp(22px, 3.4vh, 32px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   animation: introTextRise 640ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
 }
 
@@ -320,6 +321,19 @@
 @keyframes introSpin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-height: 680px) {
+  .intro-logo-pedestal {
+    width: clamp(185px, 34vh, 250px);
+    height: clamp(185px, 34vh, 250px);
+    margin-bottom: 14px;
+  }
+
+  .intro-controls-stack {
+    margin-top: 18px;
+    gap: 10px;
   }
 }
 

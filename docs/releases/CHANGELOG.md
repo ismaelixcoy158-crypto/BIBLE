@@ -4,6 +4,15 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.25] — 2026-12-12 (Entrada Principal con Logotipo IMA en Gran Formato Protagonista)
+
+### Bienvenida Visual Mejorada (`intro.css`, `shell.html`)
+- **Logo IMA Ampliado y Protagonista:** Incrementado `.intro-logo-pedestal` de `140×140 px` a **`clamp(230px, 38vmin, 390px)`** (con ajuste responsivo adicional para pantallas compactas `@media (max-height: 680px)`), aprovechando el activo `ima-logo.png` (`1024×1024` RGBA) para dominar visualmente la pantalla de entrada.
+- **Sombra Orgánica y Proporciones Cinematográficas:** Sustituido el marco/sombra rectangular del contenedor por `filter: drop-shadow(...)` directamente sobre la silueta del logo y ampliados el aura radial (`.intro-soft-aura`) y el anillo sutil (`.intro-glass-ring`) equilibrando tipografía y controles debajo.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/startup-intro.test.js` y actualizado [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.24] — 2026-12-12 (Actualizador de IMA en Un Clic desde Identidad de la Iglesia para Windows y Linux)
 
 ### Actualizador Nativo Dentro de la App (`app-updater-service.js`, `register-ipc-handlers.js`, `preload.js`)
