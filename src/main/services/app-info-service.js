@@ -35,10 +35,10 @@ function getPlatformLabel(platform = process.platform) {
 function getAppInfo() {
   return {
     name: 'IMA',
-    tagline: 'Tecnología que avanza',
+    tagline: 'Startup IXCOY',
     brand: 'IXCOY',
     brandFullName: 'Startup IXCOY',
-    mission: 'Startup IXCOY — Tecnología que avanza',
+    mission: 'Startup IXCOY',
     version: getAppVersion(),
     platform: process.platform,
     platformLabel: getPlatformLabel(process.platform),

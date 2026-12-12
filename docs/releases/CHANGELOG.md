@@ -4,6 +4,17 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.26] — 2026-12-12 (Entrada Minimalista «STARTUP IXCOY» y Coreografía Animada al Ingresar)
+
+### Diseño y Transición Mejorados (`shell.html`, `intro.css`, `startup-intro.js`, `app-info-service.js`)
+- **Identidad Limpia «STARTUP IXCOY»:** Eliminada la frase *"Tecnología que avanza"* de la bienvenida y del pie lateral, dejando únicamente la firma limpia **`STARTUP IXCOY`** en formato protagonista bicolor (degradado de acento sobre `IXCOY`) bajo el logotipo gigante (`clamp(235px, 40vmin, 400px)`).
+- **Animación de Ingreso Cinematográfica (`480 ms`):**
+  - Agregado doble aro concéntrico luminoso (`.intro-glass-ring--outer`), flotación suave en reposo (`introLogoBreath`) y destello en el botón **`Iniciar`** cuando finaliza la carga (`introBtnSheen`).
+  - Al pulsar **`Iniciar`** o `Enter`, los aros y el aura se expanden hacia afuera, el logo se eleva disolviéndose con suavidad y el panel principal (`.app-container`) ingresa desde una ligera profundidad (`body.intro-active` -> `body.intro-entering`) en sincronía.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/startup-intro.test.js` y actualizado [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.25] — 2026-12-12 (Entrada Principal con Logotipo IMA en Gran Formato Protagonista)
 
 ### Bienvenida Visual Mejorada (`intro.css`, `shell.html`)

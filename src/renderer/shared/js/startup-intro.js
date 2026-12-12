@@ -1,14 +1,16 @@
 /**
  * IMA · Startup IXCOY — Controlador de Intro Minimalista Adaptativa al Tema
- * Muestra únicamente el logo de IMA, "Startup IXCOY · Tecnología que avanza",
- * la versión de la app y el botón "Iniciar".
+ * Muestra el logo protagonista de IMA, "STARTUP IXCOY", la versión y el botón "Iniciar",
+ * coordinando la transición animada al ingresar al espacio de trabajo.
  */
 
 export const DEFAULT_INTRO_LOAD_MS = 750;
+export const DEFAULT_EXIT_DURATION_MS = 480;
 
 export class StartupIntroController {
-  constructor({ loadDurationMs = DEFAULT_INTRO_LOAD_MS, waitForUserStart = true, onFinish = null } = {}) {
+  constructor({ loadDurationMs = DEFAULT_INTRO_LOAD_MS, exitDurationMs = DEFAULT_EXIT_DURATION_MS, waitForUserStart = true, onFinish = null } = {}) {
     this.loadDurationMs = loadDurationMs;
+    this.exitDurationMs = exitDurationMs;
     this.waitForUserStart = waitForUserStart;
     this.onFinish = onFinish;
 
@@ -46,6 +48,8 @@ export class StartupIntroController {
     this.overlay.hidden = false;
     this.overlay.classList.remove('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'false');
+    document.body?.classList?.remove('intro-entering');
+    document.body?.classList?.add('intro-active');
 
     if (this.progressTrack) {
       this.progressTrack.classList.remove('is-complete');
@@ -148,7 +152,20 @@ export class StartupIntroController {
             this.versionBadge.textContent = `v${info.version}`;
           }
           if (this.brandNameEl && info.brandFullName) {
-            this.brandNameEl.textContent = info.brandFullName.toUpperCase();
+            const parts = String(info.brandFullName).trim().toUpperCase().split(/\s+/);
+            if (parts.length >= 2 && typeof document.createElement === 'function') {
+              this.brandNameEl.textContent = '';
+              const firstSpan = document.createElement('span');
+              firstSpan.className = 'intro-startup-word';
+              firstSpan.textContent = parts.slice(0, -1).join(' ') + ' ';
+              const accentSpan = document.createElement('span');
+              accentSpan.className = 'intro-phrase-accent';
+              accentSpan.textContent = parts[parts.length - 1];
+              this.brandNameEl.appendChild(firstSpan);
+              this.brandNameEl.appendChild(accentSpan);
+            } else {
+              this.brandNameEl.textContent = parts.join(' ');
+            }
           }
           const sidebarVer = document.getElementById('sidebarVersionBadge');
           if (sidebarVer && info.version) {
@@ -228,13 +245,18 @@ export class StartupIntroController {
 
     this.overlay.classList.add('is-exiting');
     this.overlay.setAttribute('aria-hidden', 'true');
+    document.body?.classList?.remove('intro-active');
+    document.body?.classList?.add('intro-entering');
 
-    const hideDelay = immediate ? 180 : 320;
+    const prefersReducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hideDelay = prefersReducedMotion ? 140 : (immediate ? this.exitDurationMs : Math.max(this.exitDurationMs, 480));
     this._exitTimer = setTimeout(() => {
       if (this.overlay) {
         this.overlay.hidden = true;
         this.overlay.classList.remove('is-exiting');
       }
+      document.body?.classList?.remove('intro-entering');
       if (typeof this.onFinish === 'function') {
         const cb = this.onFinish;
         this.onFinish = null;

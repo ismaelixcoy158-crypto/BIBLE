@@ -9,14 +9,14 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
   const rootDir = path.join(__dirname, '../..');
   const sharedDir = path.join(rootDir, 'src/renderer/shared');
 
-  it('debe exponer metadatos oficiales de Startup IXCOY ("Tecnología que avanza") y versión actual', () => {
+  it('debe exponer metadatos oficiales de Startup IXCOY y versión actual', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
     const info = appInfoService.getAppInfo();
 
     assert.equal(info.name, 'IMA');
     assert.equal(info.brand, 'IXCOY');
     assert.equal(info.brandFullName, 'Startup IXCOY');
-    assert.equal(info.tagline, 'Tecnología que avanza');
+    assert.equal(info.tagline, 'Startup IXCOY');
     assert.equal(info.version, pkg.version);
     assert.equal(appInfoService.getPlatformLabel('win32'), 'Windows 10 / 11');
     assert.equal(appInfoService.getPlatformLabel('linux'), 'Linux Escritorio');
@@ -41,8 +41,8 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     assert.ok(themePreloadJs.includes('dark-elegant') && themePreloadJs.includes('warm-cream'), 'debe soportar todos los temas del sistema');
 
     assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
-    assert.ok(shellHtml.includes('STARTUP IXCOY'), 'debe mostrar explícitamente STARTUP IXCOY');
-    assert.ok(shellHtml.includes('Tecnología') && shellHtml.includes('que avanza'), 'debe mostrar la frase Tecnología que avanza');
+    assert.ok(shellHtml.includes('STARTUP') && shellHtml.includes('IXCOY'), 'debe mostrar explícitamente STARTUP IXCOY');
+    assert.equal(shellHtml.includes('Tecnología que avanza'), false, 'no debe mostrar la frase anterior Tecnología que avanza');
     assert.ok(shellHtml.includes('assets/ima-logo.png'), 'debe mostrar el logo oficial de la app IMA');
     assert.ok(shellHtml.includes('<span class="brand-name">IMA</span>'), 'debe mostrar el nombre oficial IMA');
     assert.ok(fs.existsSync(path.join(sharedDir, 'assets/ima-logo.png')), 'debe existir ima-logo.png');
@@ -125,8 +125,16 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     };
 
     const windowListeners = new Map();
+    const bodyClasses = new Set();
     globalThis.document = {
-      getElementById: (id) => elements[id] || null
+      getElementById: (id) => elements[id] || null,
+      body: {
+        classList: {
+          add(c) { bodyClasses.add(c); },
+          remove(c) { bodyClasses.delete(c); },
+          contains(c) { return bodyClasses.has(c); }
+        }
+      }
     };
     globalThis.window = {
       bibleAPI: {
@@ -163,10 +171,13 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
 
       startBtnEl.listeners.click({ stopPropagation() {} });
       assert.equal(overlayEl.classList.classes.has('is-exiting'), true);
+      assert.equal(bodyClasses.has('intro-active'), false);
+      assert.equal(bodyClasses.has('intro-entering'), true);
       assert.equal(windowListeners.has('keydown'), false, 'debe liberar listener de teclado al entrar');
 
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 560));
       assert.equal(overlayEl.hidden, true);
+      assert.equal(bodyClasses.has('intro-entering'), false);
       assert.equal(finishedCalled, true);
     } finally {
       delete globalThis.document;
@@ -176,13 +187,15 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     }
   });
 
-  it('debe dar protagonismo amplio al logo IMA sin recortes ni marco cuadrado', () => {
+  it('debe dar protagonismo amplio al logo IMA con animación cinematográfica de ingreso', () => {
     const introCss = fs.readFileSync(path.join(sharedDir, 'css/intro.css'), 'utf8');
     assert.ok(
-      introCss.includes('clamp(230px, 38vmin, 390px)'),
-      'intro-logo-pedestal debe mostrar el logotipo en gran formato responsivo (230px a 390px)'
+      introCss.includes('clamp(235px, 40vmin, 400px)'),
+      'intro-logo-pedestal debe mostrar el logotipo en gran formato responsivo (235px a 400px)'
     );
     assert.ok(introCss.includes('drop-shadow('), 'intro-logo-img debe usar drop-shadow que abrace la silueta real del logo');
     assert.ok(introCss.includes('box-shadow: none'), 'el pedestal no debe encerrar el logotipo con borde/sombra cuadrada');
+    assert.ok(introCss.includes('intro-glass-ring--outer') && introCss.includes('introLogoBreath'), 'debe animar aros concéntricos y respiración sutil del logo');
+    assert.ok(introCss.includes('introBtnSheen') && introCss.includes('body.intro-entering .app-container'), 'debe animar destello en Iniciar y entrada suave al espacio de trabajo');
   });
 });
