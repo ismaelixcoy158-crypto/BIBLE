@@ -9,7 +9,7 @@ const electronBinary = require('electron');
 
 const args = ['.'];
 if (process.platform === 'linux') {
-  args.unshift('--no-sandbox');
+  args.unshift('--class=IMA', '--no-sandbox');
 }
 
 // Iniciar Electron con herencia de stdio

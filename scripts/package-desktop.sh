@@ -35,7 +35,7 @@ cat << 'EOF' > "$DIST_DIR/iniciar-bible.sh"
 #!/usr/bin/env bash
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
-exec "$DIR/bible-app" --no-sandbox "$@"
+exec "$DIR/bible-app" --class=IMA --no-sandbox "$@"
 EOF
 chmod +x "$DIST_DIR/iniciar-bible.sh"
 chmod +x "$DIST_DIR/bible-app"
@@ -43,12 +43,16 @@ chmod +x "$DIST_DIR/bible-app"
 cat << 'EOF' > "$DIST_DIR/IMA.desktop"
 [Desktop Entry]
 Name=IMA
+GenericName=Sistema Multimedia y Proyección
 Comment=Sistema Multimedia y Proyección para Iglesias
+Keywords=IMA;BIBLE;Biblia;Iglesia;Proyeccion;Coros;
 Exec=bash -c "cd $(dirname %k) && ./iniciar-bible.sh"
 Icon=resources/app/src/renderer/shared/assets/ima-logo.png
 Terminal=false
 Type=Application
 Categories=AudioVideo;Utility;
+StartupNotify=true
+StartupWMClass=IMA
 EOF
 chmod +x "$DIST_DIR/IMA.desktop"
 rm -f "$DIST_DIR/BIBLE.desktop"

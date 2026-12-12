@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 > nul
-title BIBLE - Instalador de Acceso Directo para Windows
+title IMA - Instalador de Acceso Directo para Windows
 echo ========================================================
-echo        BIBLE — Sistema Multimedia para Iglesias
+echo         IMA — Sistema Multimedia para Iglesias
 echo      Instalador de Escritorio y Menú Inicio Windows
 echo ========================================================
 echo.
@@ -43,35 +43,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "$wsh = New-Object -ComObject WScript.Shell; " ^
     "$desktop = [Environment]::GetFolderPath('Desktop'); " ^
     "$programs = [Environment]::GetFolderPath('Programs'); " ^
-    "$s1 = $wsh.CreateShortcut(\"$desktop\BIBLE.lnk\"); " ^
+    "Remove-Item -Path \"$desktop\BIBLE.lnk\",\"$programs\BIBLE.lnk\",\"$programs\Actualizar BIBLE.lnk\" -Force -ErrorAction SilentlyContinue; " ^
+    "$s1 = $wsh.CreateShortcut(\"$desktop\IMA.lnk\"); " ^
     "$s1.TargetPath = 'wscript.exe'; " ^
     "$s1.Arguments = \"`\"%VBS_PATH%`\"\"; " ^
     "$s1.WorkingDirectory = \"%APP_DIR%\"; " ^
     "$s1.IconLocation = \"%ICON_PATH%, 0\"; " ^
-    "$s1.Description = 'BIBLE - Sistema Multimedia y Proyeccion'; " ^
+    "$s1.Description = 'IMA - Sistema Multimedia y Proyeccion'; " ^
     "$s1.Save(); " ^
-    "$s2 = $wsh.CreateShortcut(\"$programs\BIBLE.lnk\"); " ^
+    "$s2 = $wsh.CreateShortcut(\"$programs\IMA.lnk\"); " ^
     "$s2.TargetPath = 'wscript.exe'; " ^
     "$s2.Arguments = \"`\"%VBS_PATH%`\"\"; " ^
     "$s2.WorkingDirectory = \"%APP_DIR%\"; " ^
     "$s2.IconLocation = \"%ICON_PATH%, 0\"; " ^
-    "$s2.Description = 'BIBLE - Sistema Multimedia y Proyeccion'; " ^
+    "$s2.Description = 'IMA - Sistema Multimedia y Proyeccion'; " ^
     "$s2.Save(); " ^
-    "$s3 = $wsh.CreateShortcut(\"$programs\Actualizar BIBLE.lnk\"); " ^
+    "$s3 = $wsh.CreateShortcut(\"$programs\Actualizar IMA.lnk\"); " ^
     "$s3.TargetPath = \"`\"%APP_DIR%\actualizar-bible.bat`\"\"; " ^
     "$s3.WorkingDirectory = \"%APP_DIR%\"; " ^
     "$s3.IconLocation = \"%ICON_PATH%, 0\"; " ^
-    "$s3.Description = 'Actualizar BIBLE a la ultima version'; " ^
-    "$s3.Save();"
+    "$s3.Description = 'Actualizar IMA a la ultima version'; " ^
+    "$s3.Save(); " ^
+    "Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden -ErrorAction SilentlyContinue;"
 
 echo.
 echo ========================================================
 echo        ¡INSTALACION COMPLETADA EXITOSAMENTE!
 echo ========================================================
 echo.
-echo  1. Ya tienes el icono de BIBLE en tu Escritorio.
+echo  1. Ya tienes el icono de IMA en tu Escritorio.
 echo  2. Ya quedo registrado en el Menu Inicio de Windows:
-echo     puedes presionar la tecla Inicio y escribir BIBLE
+echo     puedes presionar la tecla Inicio y escribir IMA
 echo     para abrir la app inmediatamente.
 echo.
 echo ========================================================

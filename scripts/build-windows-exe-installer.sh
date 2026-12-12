@@ -33,14 +33,16 @@ oLink.IconLocation = sAppDir & "\IMA.ico,0"
 oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
 
-' Crear acceso directo en el Menú Inicio (Programas)
+' Crear acceso directo en el Menú Inicio (Programas) y eliminar accesos previos de BIBLE
 If fso.FileExists(sPrograms & "\BIBLE.lnk") Then fso.DeleteFile sPrograms & "\BIBLE.lnk", True
+If fso.FileExists(sPrograms & "\Actualizar BIBLE.lnk") Then fso.DeleteFile sPrograms & "\Actualizar BIBLE.lnk", True
 Set oLink = oWS.CreateShortcut(sPrograms & "\IMA.lnk")
 oLink.TargetPath = sAppDir & "\BIBLE.exe"
 oLink.WorkingDirectory = sAppDir
 oLink.IconLocation = sAppDir & "\IMA.ico,0"
 oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
+oWS.Run "ie4uinit.exe -show", 0, False
 
 ' Habilitar comandos de terminal globales: "bible" y "bible update" desde cualquier CMD o PowerShell
 Dim sWindowsApps, oFile

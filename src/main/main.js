@@ -27,6 +27,14 @@ if (!app.commandLine.hasSwitch('remote-debugging-port')) {
 }
 SecurityConfig.registerSchemes();
 
+// Preservar ruta histórica de datos del usuario (bibleAPI.db, coros, fondos) antes de fijar el nombre visible IMA
+const legacyUserDataPath = path.join(app.getPath('appData'), 'bible-church-media-system');
+app.setPath('userData', legacyUserDataPath);
+app.setName('IMA');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.ixcoy.ima');
+}
+
 // 2. Ciclo de vida principal
 app.whenReady().then(() => {
   // En Windows: optimizar configuración del sistema para proyección profesional

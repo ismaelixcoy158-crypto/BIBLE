@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.12] — 2026-12-11 (Limpieza de Buscador y Lanzadores Heredados de `BIBLE` a **`IMA`**)
+
+### Registro Único de Buscador y Escritorio (`Linux Mint` y `Windows 10/11`)
+- **Identidad de Proceso sin Pérdida de Datos (`src/main/main.js`, `scripts/start.js`):**
+  - Configurado `app.setName('IMA')` y `app.setAppUserModelId('com.ixcoy.ima')` preservando explícitamente `app.getPath('appData') + '/bible-church-media-system'` para mantener intactos `bibleAPI.db`, coros y fondos.
+  - Agregado `--class=IMA` al arranque en Linux (`start.js` e `iniciar-bible.sh`) para emparejar las ventanas con `StartupWMClass=IMA`.
+- **Eliminación de Entradas Duplicadas de `BIBLE` y Reemplazo de Ícono Legado:**
+  - Actualizados [scripts/instalar-en-este-equipo-linux.sh](../../scripts/instalar-en-este-equipo-linux.sh), [scripts/package-desktop.sh](../../scripts/package-desktop.sh), [instalar.ps1](../../instalar.ps1), [instalar-acceso-directo-windows.bat](../../instalar-acceso-directo-windows.bat), [scripts/build-windows-portable.sh](../../scripts/build-windows-portable.sh) y [scripts/build-windows-exe-installer.sh](../../scripts/build-windows-exe-installer.sh) para borrar accesos anteriores (`bible.desktop`, `BIBLE.desktop`, `BIBLE.lnk`, `Actualizar BIBLE.lnk`), registrar `IMA` con palabras clave (`Keywords=IMA;BIBLE;Biblia;...`) y refrescar las cachés de íconos del sistema.
+  - Sincronizados `src/renderer/shared/assets/bible-logo.png` y `src/assets/icons/bible-logo.png` con el nuevo `ima-logo.png` para evitar que accesos cacheados muestren el gráfico anterior.
+
+---
+
 ## [0.2.11] — 2026-12-11 (Nuevo Logotipo Minimalista Oficial de **IMA** desde `LOGO.jpeg`)
 
 ### Nuevo Emblema Minimalista de Alta Visibilidad en Escritorio (`Windows 10/11`, `Linux` y `Android`)
