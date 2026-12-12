@@ -47,6 +47,38 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const rotatedCam2 = svc.regenerateCameraCode('cam2');
     assert.equal(svc.getPhoneQrInfo('cam1').camCode, qr1.camCode);
     assert.notEqual(rotatedCam2.camCode, qr2.camCode);
+
+    // Simular arranque real (constructor antes de dbManager.init()): luego al llegar DB debe cargar lo persistido
+    const store = new Map([
+      ['transmission_cam1_code', 'CAM1-7777'],
+      ['transmission_cam1_pin', '7701'],
+      ['transmission_cam1_quality', '1080p60'],
+      ['transmission_cam2_code', 'CAM2-8888'],
+      ['transmission_cam2_pin', '8802'],
+      ['transmission_cam2_quality', '720p']
+    ]);
+    let fakeDb = null;
+    const delayedSvc = new TransmissionService({
+      remoteService: mockRemote,
+      projection: mockProjection,
+      db: undefined
+    });
+    // Sobrescribir _resolveDb tras instanciación (como cuando main.js ejecuta dbManager.init() después de require)
+    fakeDb = {
+      prepare: (sql) => ({
+        get: (k) => (sql.includes('SELECT') && store.has(k) ? { value: store.get(k) } : undefined),
+        run: (k, v) => store.set(k, v)
+      })
+    };
+    delayedSvc._resolveDb = () => fakeDb;
+    const loaded1 = delayedSvc.getPhoneQrInfo('cam1');
+    const loaded2 = delayedSvc.getPhoneQrInfo('cam2');
+    assert.equal(loaded1.camCode, 'CAM1-7777');
+    assert.equal(loaded1.camPin, '7701');
+    assert.equal(loaded1.quality, '1080p60');
+    assert.equal(loaded2.camCode, 'CAM2-8888');
+    assert.equal(loaded2.camPin, '8802');
+    assert.equal(loaded2.quality, '720p');
   });
 
   it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {

@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.33] — 2026-12-12 (Verificación End-to-End en Chromium, Persistencia DB en Arranque y Reconexión Segura)
+
+### Estabilidad de Arranque y Reconexión (`transmission-service.js`, `transmission-engine.js`, `camara.html`)
+- **Sincronización SQLite Tras `dbManager.init()` (`_dbLoaded`):**
+  - Resuelto el fallo donde `TransmissionService` se instanciaba antes de inicializar SQLite en `main.js` y conservaba códigos temporales en memoria ignorando los códigos y resoluciones (`transmission_cam1_*` / `transmission_cam2_*`) persistidos en base de datos.
+- **Limpieza de Pistas Obsoletas e Inicialización Perezosa (`_ensureSlotCredsReady`):**
+  - `TransmissionEngine` limpia pistas `'ended'` en reconexiones y sincroniza credenciales antes de validar el primer paquete para evitar carreras en los primeros milisegundos tras abrir la app.
+- **Móvil `camara.html` Blindado y Validación Real WebRTC:**
+  - Serialización de captura (`captureQueue`), actualización en caliente por `applyConstraints`, auto-normalización de código (`CAM14821` → `CAM1-4821`), memoria separada en `localStorage` por cámara (`ima_cam_code_cam1` / `cam2`) y validación real en Electron/Chromium con dos instancias de `docs/camara.html` en vivo.
+
+---
+
 ## [0.2.32] — 2026-12-12 (Código Único por Cámara, Canales MQTT Aislados y Más Resolución 1080p)
 
 ### Aislamiento Dual y Máxima Nitidez (`transmission-service.js`, `cloud-remote-relay.js`, `transmission-engine.js`, `camara.html`, `transmissions/`)

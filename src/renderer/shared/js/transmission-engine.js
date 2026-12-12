@@ -402,8 +402,20 @@ export class TransmissionEngine {
     }
   }
 
+  async _ensureSlotCredsReady(slotId) {
+    if (!this._slotCredentials[slotId]?.camCode && window.bibleAPI?.transmission?.getState) {
+      try {
+        this.state = await window.bibleAPI.transmission.getState();
+        this._syncSlotCredentials(this.state);
+      } catch (_err) {}
+    }
+  }
+
   async handlePhoneSignal(signal) {
     if (!signal || !signal.type) return;
+
+    const prelimSlot = this._resolveSignalSlot(signal);
+    await this._ensureSlotCredsReady(prelimSlot);
 
     const slotId = this._resolveSignalSlot(signal);
     const incomingPin = String(signal.pin || '').trim();
@@ -564,10 +576,13 @@ export class TransmissionEngine {
       let remoteStream = this.phoneStreams[slotId];
       if (event.streams && event.streams[0]) {
         remoteStream = event.streams[0];
-      } else if (!remoteStream) {
-        remoteStream = new MediaStream([inboundTrack]);
-      } else if (inboundTrack && !remoteStream.getTracks().some((t) => t.id === inboundTrack.id)) {
-        remoteStream.addTrack(inboundTrack);
+      } else {
+        const hasLiveTracks = remoteStream && remoteStream.getTracks().some((t) => t.readyState === 'live');
+        if (!remoteStream || !hasLiveTracks) {
+          remoteStream = new MediaStream([inboundTrack]);
+        } else if (inboundTrack && !remoteStream.getTracks().some((t) => t.id === inboundTrack.id)) {
+          remoteStream.addTrack(inboundTrack);
+        }
       }
       this.phoneStreams[slotId] = remoteStream;
 

@@ -102,6 +102,7 @@ class TransmissionService {
     this.projection = deps.projection || projectionService;
     this.windowProvider = deps.windowProvider || null;
     this.db = deps.db !== undefined ? deps.db : undefined;
+    this._dbLoaded = false;
 
     this.state = {
       sourceMode: 'phone-qr', // 'phone-qr' | 'usb-camera'
@@ -162,6 +163,8 @@ class TransmissionService {
   _ensureSlotCredentials() {
     const remoteStatus = this.remoteService?.getStatus?.() || {};
     const basePin = String(remoteStatus.pin || '1234').trim();
+    const db = this._resolveDb();
+    const shouldSyncFromDb = Boolean(db) && !this._dbLoaded;
 
     for (const slotId of VALID_SLOTS) {
       const slot = this.state.slots[slotId];
@@ -170,14 +173,13 @@ class TransmissionService {
       const pinKey = `transmission_${slotId}_pin`;
       const qualityKey = `transmission_${slotId}_quality`;
 
-      if (!slot.camCode) {
+      if (shouldSyncFromDb || !slot.camCode) {
         const savedCode = this._readDbSetting(codeKey);
         if (savedCode && /^CAM[12]-[A-Z0-9]{4,8}$/i.test(savedCode)) {
           slot.camCode = savedCode.toUpperCase();
-        } else {
+        } else if (!slot.camCode || shouldSyncFromDb) {
           const offset = slotId === 'cam2' ? 4729 : 1357;
-          const dbActive = Boolean(this._resolveDb());
-          const digits = dbActive
+          const digits = db
             ? String(Math.floor(1000 + Math.random() * 9000))
             : deriveDistinctDigits(basePin, offset);
           slot.camCode = `${prefix}-${digits}`;
@@ -185,24 +187,29 @@ class TransmissionService {
         }
       }
 
-      if (!slot.camPin) {
+      if (shouldSyncFromDb || !slot.camPin) {
         const savedPin = this._readDbSetting(pinKey);
         if (savedPin && /^\d{4,6}$/.test(savedPin)) {
           slot.camPin = savedPin;
-        } else {
+        } else if (!slot.camPin || shouldSyncFromDb) {
           const offset = slotId === 'cam2' ? 5813 : 2461;
-          const dbActive = Boolean(this._resolveDb());
-          slot.camPin = dbActive
+          slot.camPin = db
             ? String(Math.floor(1000 + Math.random() * 9000))
             : deriveDistinctDigits(basePin, offset);
           this._writeDbSetting(pinKey, slot.camPin);
         }
       }
 
-      const savedQuality = this._readDbSetting(qualityKey);
-      if (savedQuality && savedQuality in QUALITY_PRESETS) {
-        slot.quality = savedQuality;
+      if (shouldSyncFromDb) {
+        const savedQuality = this._readDbSetting(qualityKey);
+        if (savedQuality && savedQuality in QUALITY_PRESETS) {
+          slot.quality = savedQuality;
+        }
       }
+    }
+
+    if (shouldSyncFromDb) {
+      this._dbLoaded = true;
     }
 
     // Garantizar que cam1 y cam2 nunca compartan ni código ni PIN idénticos

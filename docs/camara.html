@@ -279,28 +279,50 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       const zoomRange = document.getElementById('zoomRange');
       const zoomValLabel = document.getElementById('zoomValLabel');
 
-      const paramCode = (params.get('code') || params.get('room') || localStorage.getItem('ima_cam_code') || localStorage.getItem('ima_cam_room') || '').toUpperCase();
-      codeInput.value = paramCode;
-      pinInput.value = params.get('pin') || localStorage.getItem('ima_cam_pin') || '';
-      const initialSlot = (params.get('slot') === 'cam2' || /^CAM2-|^C2-/i.test(paramCode)) ? 'cam2' : 'cam1';
+      function normalizeCamCode(raw) {
+        let v = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        if (/^(CAM[12]|C[12])([A-Z0-9]{4,8})$/.test(v)) {
+          v = v.replace(/^(CAM[12]|C[12])([A-Z0-9]{4,8})$/, '$1-$2');
+        }
+        return v;
+      }
+
+      const urlSlot = params.get('slot') === 'cam2' ? 'cam2' : (params.get('slot') === 'cam1' ? 'cam1' : null);
+      const rawUrlCode = normalizeCamCode(params.get('code') || params.get('room') || '');
+      const inferredInitialSlot = urlSlot || (/^CAM2-|^C2-/.test(rawUrlCode) ? 'cam2' : 'cam1');
+      const cachedSlotCode = normalizeCamCode(localStorage.getItem('ima_cam_code_' + inferredInitialSlot) || localStorage.getItem('ima_cam_code') || '');
+      const cachedSlotPin = localStorage.getItem('ima_cam_pin_' + inferredInitialSlot) || localStorage.getItem('ima_cam_pin') || '';
+
+      codeInput.value = rawUrlCode || cachedSlotCode;
+      pinInput.value = params.get('pin') || cachedSlotPin;
+      const initialSlot = (urlSlot || /^CAM2-|^C2-/.test(codeInput.value)) ? (urlSlot || 'cam2') : 'cam1';
       slotSelect.value = initialSlot;
       if (params.get('q') && PRESETS[params.get('q')]) {
         qualitySelect.value = params.get('q');
       }
 
       function refreshSlotBanner() {
-        const curCode = codeInput.value.trim().toUpperCase();
+        const curCode = normalizeCamCode(codeInput.value);
         const codeTag = curCode ? (' · ' + curCode) : '';
         slotBannerPreview.textContent = slotSelect.value === 'cam2'
           ? ('Conectando como: CÁMARA 2 (Segundo Ángulo)' + codeTag)
           : ('Conectando como: CÁMARA 1 (Principal)' + codeTag);
       }
       refreshSlotBanner();
-      slotSelect.addEventListener('change', refreshSlotBanner);
+      slotSelect.addEventListener('change', () => {
+        const nextSlot = slotSelect.value === 'cam2' ? 'cam2' : 'cam1';
+        if (!params.get('code')) {
+          const savedC = normalizeCamCode(localStorage.getItem('ima_cam_code_' + nextSlot) || '');
+          const savedP = localStorage.getItem('ima_cam_pin_' + nextSlot) || '';
+          if (savedC) codeInput.value = savedC;
+          if (savedP) pinInput.value = savedP;
+        }
+        refreshSlotBanner();
+      });
       codeInput.addEventListener('input', () => {
-        const v = codeInput.value.trim().toUpperCase();
-        if (/^CAM2-|^C2-/i.test(v)) slotSelect.value = 'cam2';
-        else if (/^CAM1-|^C1-/i.test(v)) slotSelect.value = 'cam1';
+        const v = normalizeCamCode(codeInput.value);
+        if (/^CAM2-|^C2-/.test(v)) slotSelect.value = 'cam2';
+        else if (/^CAM1-|^C1-/.test(v)) slotSelect.value = 'cam1';
         refreshSlotBanner();
       });
 
@@ -310,6 +332,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       let roomId = (params.get('room') || '').toUpperCase();
       let pin = '';
       let localStream = null;
+      let captureQueue = Promise.resolve();
       let pc = null;
       let pcCreatedAt = 0;
       let isCreatingOffer = false;
@@ -548,67 +571,94 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         } catch (_err) {}
       }
 
-      async function startCameraCapture() {
-        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
-        if (localStream) {
-          localStream.getTracks().forEach((t) => t.stop());
-        }
-        const baseTarget = currentDeviceId
-          ? { deviceId: { exact: currentDeviceId } }
-          : { facingMode: { ideal: facingMode } };
-        const strictHD = {
-          ...baseTarget,
-          width: { min: Math.min(640, preset.width), ideal: preset.width },
-          height: { min: Math.min(360, preset.height), ideal: preset.height },
-          frameRate: { ideal: preset.fps }
-        };
-        const fallbackIdeal = {
-          ...baseTarget,
-          width: { ideal: preset.width },
-          height: { ideal: preset.height },
-          frameRate: { ideal: preset.fps }
-        };
-        const audioOpt = micEnabled ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false } : false;
+      function startCameraCapture() {
+        captureQueue = captureQueue.then(async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('La cámara requiere abrir el enlace seguro HTTPS');
+          }
+          const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
+          const oldVTrack = localStream?.getVideoTracks?.()[0];
+          const oldATrack = localStream?.getAudioTracks?.()[0];
+          const sameDevice = Boolean(oldVTrack && oldVTrack.readyState === 'live' && (!currentDeviceId || oldVTrack.getSettings?.().deviceId === currentDeviceId) && (oldVTrack.getSettings?.().facingMode ? oldVTrack.getSettings().facingMode === facingMode : true));
+          const sameAudio = Boolean(oldATrack && oldATrack.readyState === 'live') === Boolean(micEnabled);
 
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({ video: strictHD, audio: audioOpt });
-        } catch (_err) {
-          localStream = await navigator.mediaDevices.getUserMedia({ video: fallbackIdeal, audio: audioOpt });
-        }
+          if (sameDevice && sameAudio && oldVTrack.applyConstraints) {
+            try {
+              await oldVTrack.applyConstraints({
+                width: { ideal: preset.width },
+                height: { ideal: preset.height },
+                frameRate: { ideal: preset.fps }
+              });
+              const s = oldVTrack.getSettings ? oldVTrack.getSettings() : {};
+              if (s.height && s.height >= Math.round(preset.height * 0.85)) {
+                try { oldVTrack.contentHint = 'motion'; } catch (_err) {}
+                applyRoleEncoding(true);
+                return;
+              }
+            } catch (_err) {}
+          }
 
-        localPreview.srcObject = localStream;
-        localPreview.muted = true;
-        localPreview.onloadedmetadata = () => localPreview.play().catch(() => {});
-        localPreview.play().catch(() => {});
+          if (localStream) {
+            localStream.getTracks().forEach((t) => t.stop());
+          }
+          const baseTarget = currentDeviceId
+            ? { deviceId: { exact: currentDeviceId } }
+            : { facingMode: { ideal: facingMode } };
+          const strictHD = {
+            ...baseTarget,
+            width: { min: Math.min(640, preset.width), ideal: preset.width },
+            height: { min: Math.min(360, preset.height), ideal: preset.height },
+            frameRate: { ideal: preset.fps }
+          };
+          const fallbackIdeal = {
+            ...baseTarget,
+            width: { ideal: preset.width },
+            height: { ideal: preset.height },
+            frameRate: { ideal: preset.fps }
+          };
+          const audioOpt = micEnabled ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false } : false;
 
-        const vTrack = localStream.getVideoTracks()[0];
-        if (vTrack) {
-          currentDeviceId = vTrack.getSettings().deviceId || currentDeviceId;
-          try { vTrack.contentHint = 'motion'; } catch (_err) {}
           try {
-            const caps = vTrack.getCapabilities ? vTrack.getCapabilities() : {};
-            const adv = {};
-            if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
-            if (caps.exposureMode && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
-            if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
-            if (Object.keys(adv).length) {
-              await vTrack.applyConstraints({ advanced: [adv] }).catch(() => {});
-            }
-            if (caps.zoom) {
-              zoomRow.style.display = 'flex';
-              zoomRange.min = caps.zoom.min || 1;
-              zoomRange.max = Math.min(caps.zoom.max || 4, 6);
-              zoomRange.step = caps.zoom.step || 0.1;
-              zoomRange.value = vTrack.getSettings().zoom || 1;
-              zoomValLabel.textContent = Number(zoomRange.value).toFixed(1) + 'x';
-            } else {
-              zoomRow.style.display = 'none';
-            }
-            btnTorch.style.display = caps.torch ? 'inline-block' : 'none';
-          } catch (_err) {}
-        }
-        applyRoleEncoding(true);
-        await populateLenses();
+            localStream = await navigator.mediaDevices.getUserMedia({ video: strictHD, audio: audioOpt });
+          } catch (_err) {
+            localStream = await navigator.mediaDevices.getUserMedia({ video: fallbackIdeal, audio: audioOpt });
+          }
+
+          localPreview.srcObject = localStream;
+          localPreview.muted = true;
+          localPreview.onloadedmetadata = () => localPreview.play().catch(() => {});
+          localPreview.play().catch(() => {});
+
+          const vTrack = localStream.getVideoTracks()[0];
+          if (vTrack) {
+            currentDeviceId = vTrack.getSettings().deviceId || currentDeviceId;
+            try { vTrack.contentHint = 'motion'; } catch (_err) {}
+            try {
+              const caps = vTrack.getCapabilities ? vTrack.getCapabilities() : {};
+              const adv = {};
+              if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+              if (caps.exposureMode && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+              if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+              if (Object.keys(adv).length) {
+                await vTrack.applyConstraints({ advanced: [adv] }).catch(() => {});
+              }
+              if (caps.zoom) {
+                zoomRow.style.display = 'flex';
+                zoomRange.min = caps.zoom.min || 1;
+                zoomRange.max = Math.min(caps.zoom.max || 4, 6);
+                zoomRange.step = caps.zoom.step || 0.1;
+                zoomRange.value = vTrack.getSettings().zoom || 1;
+                zoomValLabel.textContent = Number(zoomRange.value).toFixed(1) + 'x';
+              } else {
+                zoomRow.style.display = 'none';
+              }
+              btnTorch.style.display = caps.torch ? 'inline-block' : 'none';
+            } catch (_err) {}
+          }
+          applyRoleEncoding(true);
+          await populateLenses();
+        });
+        return captureQueue;
       }
 
       function usesDedicatedCamChannel() {
@@ -838,9 +888,9 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       }
 
       btnConnectCam.addEventListener('click', async () => {
-        channelCode = codeInput.value.trim().toUpperCase();
+        channelCode = normalizeCamCode(codeInput.value);
         pin = pinInput.value.trim();
-        currentSlot = /^CAM2-|^C2-/i.test(channelCode) ? 'cam2' : (slotSelect.value === 'cam2' ? 'cam2' : 'cam1');
+        currentSlot = /^CAM2-|^C2-/.test(channelCode) ? 'cam2' : (slotSelect.value === 'cam2' ? 'cam2' : 'cam1');
         if (!channelCode || !pin) {
           setupErr.textContent = 'Ingresa el Código de Cámara y PIN de IMA.';
           setupErr.style.display = 'block';
@@ -849,6 +899,8 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         setupErr.style.display = 'none';
         localStorage.setItem('ima_cam_code', channelCode);
         localStorage.setItem('ima_cam_pin', pin);
+        localStorage.setItem('ima_cam_code_' + currentSlot, channelCode);
+        localStorage.setItem('ima_cam_pin_' + currentSlot, pin);
         try {
           await keepAwake();
           await startCameraCapture();
