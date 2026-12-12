@@ -1,12 +1,13 @@
 /**
  * IMA — TransmissionsController
- * Interfaz del módulo Transmisiones conectada al motor persistente shared/transmission-engine.js.
- * Al cambiar de módulo, el motor sigue vivo y este controlador reconecta/desconecta la vista limpiamente.
+ * Interfaz multicámara del módulo Transmisiones (Cámara 1 y Cámara 2 por QR + USB/HDMI)
+ * conectada al motor persistente shared/transmission-engine.js.
  */
 export class TransmissionsController {
   constructor() {
     this.engine = window.transmissionEngine;
     this._currentQrUrl = '';
+    this._selectedQrSlot = 'cam1';
     this._unsubEngine = null;
     this.cacheElements();
     this.init();
@@ -14,6 +15,7 @@ export class TransmissionsController {
 
   cacheElements() {
     this.connBadge = document.getElementById('transConnBadge');
+    this.mainMonitorTitle = document.getElementById('transMainMonitorTitle');
     this.resChip = document.getElementById('transResChip');
     this.bitrateChip = document.getElementById('transBitrateChip');
     this.latencyChip = document.getElementById('transLatencyChip');
@@ -24,18 +26,42 @@ export class TransmissionsController {
     this.emptyOverlay = document.getElementById('transEmptyOverlay');
     this.reconnectBanner = document.getElementById('transReconnectBanner');
 
+    // Conmutador dual Cámara 1 / Cámara 2 y rotación
+    this.slotEls = {
+      cam1: {
+        card: document.getElementById('camSlotCard1'),
+        video: document.getElementById('previewSlotCam1'),
+        badge: document.getElementById('slotBadgeCam1'),
+        meta: document.getElementById('slotMetaCam1'),
+        btn: document.getElementById('btnSelectCam1')
+      },
+      cam2: {
+        card: document.getElementById('camSlotCard2'),
+        video: document.getElementById('previewSlotCam2'),
+        badge: document.getElementById('slotBadgeCam2'),
+        meta: document.getElementById('slotMetaCam2'),
+        btn: document.getElementById('btnSelectCam2')
+      }
+    };
+    this.chkAutoRotate = document.getElementById('chkAutoRotate');
+    this.selAutoRotateSec = document.getElementById('selAutoRotateSec');
+
     this.btnToggleCamToTv = document.getElementById('btnToggleCamToTv');
     this.txtBtnToggleCamToTv = document.getElementById('txtBtnToggleCamToTv');
     this.selTvLayout = document.getElementById('selTvLayout');
     this.selTvFit = document.getElementById('selTvFit');
     this.chkMirrorCam = document.getElementById('chkMirrorCam');
 
-    this.tabPhoneQr = document.getElementById('tabSourcePhoneQr');
+    this.tabCam1 = document.getElementById('tabSourceCam1');
+    this.tabCam2 = document.getElementById('tabSourceCam2');
     this.tabUsbCam = document.getElementById('tabSourceUsbCam');
     this.panelPhoneQr = document.getElementById('panelPhoneQr');
     this.panelUsbCamera = document.getElementById('panelUsbCamera');
 
     this.qrBox = document.getElementById('transQrBox');
+    this.qrSlotLabel = document.getElementById('transQrSlotLabel');
+    this.qrPhoneTarget = document.getElementById('transQrPhoneTarget');
+    this.remoteTargetLabel = document.getElementById('transRemoteTargetLabel');
     this.roomCodeEl = document.getElementById('transRoomCode');
     this.roomPinEl = document.getElementById('transRoomPin');
     this.btnCopyCamUrl = document.getElementById('btnCopyCamUrl');
@@ -53,7 +79,7 @@ export class TransmissionsController {
 
   async init() {
     this.bindEvents();
-    await this.loadQrInfo();
+    await this.loadQrInfo(this._selectedQrSlot);
     await this.loadUsbCameras();
 
     if (this.engine?.subscribe) {
@@ -69,8 +95,26 @@ export class TransmissionsController {
   }
 
   bindEvents() {
-    this.tabPhoneQr?.addEventListener('click', () => this.switchSourceTab('phone-qr'));
+    this.tabCam1?.addEventListener('click', () => this.switchSourceTab('phone-qr', 'cam1'));
+    this.tabCam2?.addEventListener('click', () => this.switchSourceTab('phone-qr', 'cam2'));
     this.tabUsbCam?.addEventListener('click', () => this.switchSourceTab('usb-camera'));
+
+    // Cambiar entre Cámara 1 y Cámara 2 al aire
+    this.slotEls.cam1.btn?.addEventListener('click', () => this.switchActiveSlot('cam1'));
+    this.slotEls.cam1.video?.addEventListener('click', () => this.switchActiveSlot('cam1'));
+    this.slotEls.cam2.btn?.addEventListener('click', () => this.switchActiveSlot('cam2'));
+    this.slotEls.cam2.video?.addEventListener('click', () => this.switchActiveSlot('cam2'));
+
+    const updateAutoRotate = async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({
+        autoRotate: {
+          enabled: Boolean(this.chkAutoRotate?.checked),
+          intervalSec: parseInt(this.selAutoRotateSec?.value || '20', 10)
+        }
+      });
+    };
+    this.chkAutoRotate?.addEventListener('change', updateAutoRotate);
+    this.selAutoRotateSec?.addEventListener('change', updateAutoRotate);
 
     this.btnToggleCamToTv?.addEventListener('click', async () => {
       const current = Boolean(this.engine?.state?.cameraToTv);
@@ -92,8 +136,8 @@ export class TransmissionsController {
     this.selCamQuality?.addEventListener('change', async () => {
       const quality = this.selCamQuality.value;
       await window.bibleAPI?.transmission?.setConfig?.({ quality });
-      await this.loadQrInfo();
-      this.engine?.sendPhoneCommand?.({ type: 'cam-set-quality', quality });
+      await this.loadQrInfo(this._selectedQrSlot);
+      this.engine?.sendPhoneCommand?.({ targetSlot: this._selectedQrSlot, type: 'cam-set-quality', quality });
     });
 
     this.btnCopyCamUrl?.addEventListener('click', async () => {
@@ -109,19 +153,20 @@ export class TransmissionsController {
     });
 
     this.btnDisconnectPhone?.addEventListener('click', () => {
-      this.engine?.disconnectPhoneCamera?.();
+      this.engine?.disconnectPhoneCamera?.(this._selectedQrSlot);
     });
 
     this.btnRemoteFlip?.addEventListener('click', () => {
-      this.engine?.sendPhoneCommand?.({ type: 'cam-flip' });
+      this.engine?.sendPhoneCommand?.({ targetSlot: this._selectedQrSlot, type: 'cam-flip' });
     });
 
     this.btnRemoteTorch?.addEventListener('click', () => {
-      this.engine?.sendPhoneCommand?.({ type: 'cam-toggle-torch' });
+      this.engine?.sendPhoneCommand?.({ targetSlot: this._selectedQrSlot, type: 'cam-toggle-torch' });
     });
 
     this.btnRemoteReconnect?.addEventListener('click', () => {
       this.engine?.sendPhoneCommand?.({
+        targetSlot: this._selectedQrSlot,
         type: 'cam-reconnect',
         quality: this.selCamQuality?.value || '1080p'
       });
@@ -136,19 +181,40 @@ export class TransmissionsController {
     });
   }
 
-  async switchSourceTab(mode) {
-    const isUsb = mode === 'usb-camera';
-    this.tabPhoneQr?.classList.toggle('active', !isUsb);
-    this.tabUsbCam?.classList.toggle('active', isUsb);
-    if (this.panelPhoneQr) this.panelPhoneQr.style.display = isUsb ? 'none' : 'flex';
-    if (this.panelUsbCamera) this.panelUsbCamera.style.display = isUsb ? 'flex' : 'none';
-    await window.bibleAPI?.transmission?.setConfig?.({ sourceMode: mode });
+  async switchActiveSlot(slotId) {
+    await window.bibleAPI?.transmission?.setActiveSlot?.(slotId);
   }
 
-  async loadQrInfo() {
+  async switchSourceTab(mode, qrSlot = null) {
+    const isUsb = mode === 'usb-camera';
+    if (!isUsb && qrSlot) {
+      this._selectedQrSlot = qrSlot;
+      await this.loadQrInfo(qrSlot);
+    }
+
+    this.tabCam1?.classList.toggle('active', !isUsb && this._selectedQrSlot === 'cam1');
+    this.tabCam2?.classList.toggle('active', !isUsb && this._selectedQrSlot === 'cam2');
+    this.tabUsbCam?.classList.toggle('active', isUsb);
+
+    if (this.panelPhoneQr) this.panelPhoneQr.style.display = isUsb ? 'none' : 'flex';
+    if (this.panelUsbCamera) this.panelUsbCamera.style.display = isUsb ? 'flex' : 'none';
+
+    const labelNum = this._selectedQrSlot === 'cam2' ? '2' : '1';
+    if (this.qrSlotLabel) this.qrSlotLabel.textContent = `CONEXIÓN HD · CÁMARA ${labelNum}`;
+    if (this.qrPhoneTarget) this.qrPhoneTarget.textContent = `Teléfono ${labelNum}`;
+    if (this.remoteTargetLabel) this.remoteTargetLabel.textContent = `Control remoto de Cámara ${labelNum}:`;
+
+    if (isUsb) {
+      await window.bibleAPI?.transmission?.setConfig?.({ sourceMode: 'usb-camera' });
+    } else if (this.engine?.state?.sourceMode === 'usb-camera') {
+      await window.bibleAPI?.transmission?.setConfig?.({ sourceMode: 'phone-qr' });
+    }
+  }
+
+  async loadQrInfo(slotId = 'cam1') {
     if (!window.bibleAPI?.transmission?.getQrInfo) return;
     try {
-      const info = await window.bibleAPI.transmission.getQrInfo();
+      const info = await window.bibleAPI.transmission.getQrInfo(slotId);
       this._currentQrUrl = info.cameraUrl || '';
       if (this.roomCodeEl) this.roomCodeEl.textContent = info.roomId || '—';
       if (this.roomPinEl) this.roomPinEl.textContent = info.pin || '—';
@@ -180,12 +246,59 @@ export class TransmissionsController {
     } catch (_err) {}
   }
 
+  _renderSlotCard(slotId, activeSlot, slotSnap) {
+    const els = this.slotEls[slotId];
+    if (!els) return;
+    const isOnAir = slotId === activeSlot;
+    const num = slotId === 'cam2' ? '2' : '1';
+    const status = slotSnap?.status || {};
+    const stream = slotSnap?.stream || null;
+
+    els.card?.classList.toggle('is-active', isOnAir);
+    if (els.video) {
+      if (stream && els.video.srcObject !== stream) {
+        els.video.srcObject = stream;
+        els.video.play().catch(() => {});
+      } else if (!stream && els.video.srcObject) {
+        els.video.srcObject = null;
+      }
+    }
+    if (els.badge) {
+      els.badge.className = `trans-slot-badge ${isOnAir ? 'is-onair' : (stream ? 'is-preview' : '')}`;
+      els.badge.textContent = isOnAir
+        ? `AL AIRE · CÁM ${num}`
+        : (stream ? `BUSCANDO ÁNGULO · CÁM ${num}` : `CÁM ${num} LIBRE`);
+    }
+    if (els.meta) {
+      if (status.reconnecting) {
+        els.meta.textContent = 'Reconectando...';
+      } else if (status.width && status.height) {
+        els.meta.textContent = `${status.height}p · ${status.fps || 30}fps`;
+      } else if (stream) {
+        els.meta.textContent = 'En vivo';
+      } else {
+        els.meta.textContent = 'Sin señal';
+      }
+    }
+    if (els.btn) {
+      els.btn.classList.toggle('is-onair', isOnAir);
+      els.btn.textContent = isOnAir ? `Al Aire: Cámara ${num}` : `Cambiar a Cámara ${num}`;
+    }
+  }
+
   renderSnapshot(snapshot) {
     if (!snapshot) return;
-    const { state, activeStream, reconnecting, lastFreezeDataUrl } = snapshot;
+    const { state, activeSlot, activeStream, reconnecting, lastFreezeDataUrl, slots } = snapshot;
     const phone = state?.phoneStatus || {};
+    const camLabel = state?.sourceMode === 'usb-camera'
+      ? 'USB / HDMI'
+      : (activeSlot === 'cam2' ? 'Cámara 2' : 'Cámara 1');
 
-    // 1. Stream de video vivo
+    if (this.mainMonitorTitle) {
+      this.mainMonitorTitle.textContent = `Monitor Al Aire (${camLabel})`;
+    }
+
+    // 1. Stream principal al aire
     if (this.previewVideo) {
       if (activeStream && this.previewVideo.srcObject !== activeStream) {
         this.previewVideo.srcObject = activeStream;
@@ -197,7 +310,7 @@ export class TransmissionsController {
       this.previewVideo.style.transform = state?.mirrorCamera ? 'scaleX(-1)' : 'none';
     }
 
-    // 2. Recuperación visual sin pantalla negra ante micro-corte Wi-Fi
+    // 2. Recuperación visual sin pantalla negra
     if (this.freezeImg && this.reconnectBanner) {
       if (reconnecting && lastFreezeDataUrl) {
         this.freezeImg.src = lastFreezeDataUrl;
@@ -213,16 +326,20 @@ export class TransmissionsController {
       this.emptyOverlay.style.display = (activeStream || (reconnecting && lastFreezeDataUrl)) ? 'none' : 'flex';
     }
 
-    // 3. Estado y telemetría
+    // 3. Tarjetas en vivo Cámara 1 y Cámara 2
+    this._renderSlotCard('cam1', activeSlot, slots?.cam1);
+    this._renderSlotCard('cam2', activeSlot, slots?.cam2);
+
+    // 4. Estado y telemetría de la cámara al aire
     if (this.connBadge) {
       if (reconnecting) {
         this.connBadge.className = 'trans-status-pill is-reconnecting';
-        this.connBadge.textContent = 'Reconectando teléfono...';
+        this.connBadge.textContent = `Reconectando ${camLabel}...`;
       } else if (activeStream) {
         this.connBadge.className = 'trans-status-pill is-live';
         this.connBadge.textContent = state?.sourceMode === 'usb-camera'
           ? 'Cámara USB / HDMI Activa'
-          : `Conectado: ${phone.deviceLabel || 'Teléfono HD'}`;
+          : `${camLabel}: ${phone.deviceLabel || 'Teléfono HD'}`;
       } else {
         this.connBadge.className = 'trans-status-pill';
         this.connBadge.textContent = 'Esperando cámara';
@@ -251,7 +368,7 @@ export class TransmissionsController {
       }
     }
 
-    // 4. Sincronizar controles TV
+    // 5. Sincronizar controles TV y rotación
     const camToTv = Boolean(state?.cameraToTv);
     if (this.btnToggleCamToTv && this.txtBtnToggleCamToTv) {
       this.btnToggleCamToTv.classList.toggle('is-tv-live', camToTv);
@@ -259,10 +376,13 @@ export class TransmissionsController {
         ? 'Quitar Cámara de la TV'
         : 'Enviar Cámara a TV del Templo';
     }
+    if (this.chkAutoRotate) this.chkAutoRotate.checked = Boolean(state?.autoRotate?.enabled);
+    if (this.selAutoRotateSec && state?.autoRotate?.intervalSec) {
+      this.selAutoRotateSec.value = String(state.autoRotate.intervalSec);
+    }
     if (this.selTvLayout && state?.cameraTvLayout) this.selTvLayout.value = state.cameraTvLayout;
     if (this.selTvFit && state?.tvVideoFit) this.selTvFit.value = state.tvVideoFit;
     if (this.chkMirrorCam) this.chkMirrorCam.checked = Boolean(state?.mirrorCamera);
     if (this.selCamQuality && state?.quality) this.selCamQuality.value = state.quality;
   }
 }
-

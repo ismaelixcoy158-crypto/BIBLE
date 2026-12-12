@@ -108,5 +108,42 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(camHtml.includes('maintain-resolution') && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
     assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
   });
+
+  it('debe soportar 2 cámaras simultáneas (cam1 y cam2), Tally móvil, replaceTrack y rotación automática', () => {
+    const mockProjection = new ProjectionService();
+    const svc = new TransmissionService({
+      remoteService: { getStatus: () => ({ roomId: 'BIB-5555', pin: '2026' }) },
+      projection: mockProjection
+    });
+
+    const qr1 = svc.getPhoneQrInfo('cam1');
+    const qr2 = svc.getPhoneQrInfo('cam2');
+    assert.ok(qr1.cameraUrl.includes('slot=cam1'));
+    assert.ok(qr2.cameraUrl.includes('slot=cam2'));
+
+    svc.updatePhoneTelemetry({ slot: 'cam1', connected: true, width: 1920, height: 1080, fps: 30 });
+    svc.updatePhoneTelemetry({ slot: 'cam2', connected: true, width: 1920, height: 1080, fps: 60, battery: 74 });
+
+    const beforeSwitch = svc.getState();
+    assert.equal(beforeSwitch.activeSlot, 'cam1');
+    assert.equal(beforeSwitch.slots.cam1.connected, true);
+    assert.equal(beforeSwitch.slots.cam2.battery, 74);
+
+    const switched = svc.setActiveSlot('cam2');
+    assert.equal(switched.activeSlot, 'cam2');
+    assert.equal(switched.phoneStatus.fps, 60);
+
+    const rot = svc.setConfig({ autoRotate: { enabled: true, intervalSec: 15 } });
+    assert.equal(rot.autoRotate.enabled, true);
+    assert.equal(rot.autoRotate.intervalSec, 15);
+
+    const engineSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/shared/js/transmission-engine.js'), 'utf8');
+    const transHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/modules/transmissions/transmissions.html'), 'utf8');
+    const camHtml = fs.readFileSync(path.join(rootDir, 'docs/camara.html'), 'utf8');
+
+    assert.ok(engineSrc.includes('replaceTrack(') && engineSrc.includes('broadcastTally'));
+    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="previewSlotCam2"') && transHtml.includes('id="chkAutoRotate"'));
+    assert.ok(camHtml.includes('cam-tally') && camHtml.includes('EN ESPERA · Busca tu ángulo'));
+  });
 });
 

@@ -2,9 +2,9 @@
   <!-- Encabezado del Módulo -->
   <header class="trans-header">
     <div class="trans-header-left">
-      <div class="trans-badge-tag">CÁMARA INALÁMBRICA Y TELEVISIÓN EN VIVO</div>
-      <h2>Transmisiones y Cámara del Templo</h2>
-      <p>Conecta la cámara de tu teléfono sin cables en alta definición y envíala en vivo hacia la TV de la iglesia.</p>
+      <div class="trans-badge-tag">CÁMARA INALÁMBRICA DOBLE Y TELEVISIÓN EN VIVO</div>
+      <h2>Transmisiones y Cámaras del Templo</h2>
+      <p>Conecta hasta 2 teléfonos sin cables en alta definición, busca el mejor ángulo en vista previa y cambia entre Cámara 1 y Cámara 2 sin cortes en la TV.</p>
     </div>
     <div class="trans-header-actions">
       <span id="transConnBadge" class="trans-status-pill is-waiting">Esperando cámara</span>
@@ -12,10 +12,10 @@
   </header>
 
   <div class="trans-grid">
-    <!-- Panel Izquierdo: Monitor de Cámara y Envío a TV -->
+    <!-- Panel Izquierdo: Monitor Principal + Conmutador Cámara 1 / Cámara 2 + Envío a TV -->
     <section class="trans-card trans-monitor-card">
       <div class="trans-card-head">
-        <span class="trans-card-title">Monitor de Cámara en Vivo</span>
+        <span class="trans-card-title" id="transMainMonitorTitle">Monitor Al Aire (Cámara 1)</span>
         <div class="trans-telemetry-chips">
           <span id="transResChip" class="trans-chip">—</span>
           <span id="transBitrateChip" class="trans-chip">— Mbps</span>
@@ -32,11 +32,52 @@
             <path d="m22 8-6 4 6 4V8Z"/>
             <rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
           </svg>
-          <strong>Sin señal de cámara activa</strong>
-          <span>Escanea el código QR con tu teléfono o selecciona una cámara USB / capturadora HDMI.</span>
+          <strong>Sin señal en la cámara seleccionada</strong>
+          <span>Escanea el código QR de Cámara 1 o Cámara 2 desde el panel derecho, o cambia al otro teléfono conectado.</span>
         </div>
         <div id="transReconnectBanner" class="trans-reconnect-banner" style="display: none;">
           Reconectando señal inalámbrica del teléfono... manteniendo imagen estable
+        </div>
+      </div>
+
+      <!-- Conmutador en Vivo de 2 Cámaras + Rotación Automática -->
+      <div class="trans-director-panel">
+        <div class="trans-slots-grid">
+          <div id="camSlotCard1" class="trans-slot-card is-active" data-slot="cam1">
+            <div class="trans-slot-video-wrap">
+              <video id="previewSlotCam1" class="trans-slot-video" autoplay playsinline muted></video>
+              <span id="slotBadgeCam1" class="trans-slot-badge is-onair">AL AIRE · CÁM 1</span>
+              <span id="slotMetaCam1" class="trans-slot-meta">Sin señal</span>
+            </div>
+            <button id="btnSelectCam1" class="btn btn-sm trans-slot-btn is-onair" type="button">
+              <span>Al Aire: Cámara 1</span>
+            </button>
+          </div>
+
+          <div id="camSlotCard2" class="trans-slot-card" data-slot="cam2">
+            <div class="trans-slot-video-wrap">
+              <video id="previewSlotCam2" class="trans-slot-video" autoplay playsinline muted></video>
+              <span id="slotBadgeCam2" class="trans-slot-badge is-preview">VISTA PREVIA · CÁM 2</span>
+              <span id="slotMetaCam2" class="trans-slot-meta">Sin señal</span>
+            </div>
+            <button id="btnSelectCam2" class="btn btn-sm trans-slot-btn" type="button">
+              <span>Cambiar a Cámara 2</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="trans-rotate-row">
+          <label class="trans-checkbox-inline">
+            <input type="checkbox" id="chkAutoRotate">
+            <span>Rotar automáticamente entre Cámara 1 y 2 cuando ambas estén activas</span>
+          </label>
+          <select id="selAutoRotateSec" class="trans-select" title="Intervalo de rotación">
+            <option value="10">Cada 10 seg</option>
+            <option value="20" selected>Cada 20 seg</option>
+            <option value="30">Cada 30 seg</option>
+            <option value="45">Cada 45 seg</option>
+            <option value="60">Cada 60 seg</option>
+          </select>
         </div>
       </div>
 
@@ -81,27 +122,28 @@
       </div>
     </section>
 
-    <!-- Panel Derecho: Fuente de Cámara (Teléfono QR / USB HDMI) -->
+    <!-- Panel Derecho: Fuente de Cámara (Teléfono 1 QR / Teléfono 2 QR / USB HDMI) -->
     <section class="trans-card trans-source-card">
-      <div class="trans-tabs-row">
-        <button id="tabSourcePhoneQr" class="trans-tab-btn active" type="button">Teléfono por QR (Sin Cables)</button>
-        <button id="tabSourceUsbCam" class="trans-tab-btn" type="button">Cámara USB / HDMI</button>
+      <div class="trans-tabs-row trans-tabs-three">
+        <button id="tabSourceCam1" class="trans-tab-btn active" type="button">Teléfono 1 (QR)</button>
+        <button id="tabSourceCam2" class="trans-tab-btn" type="button">Teléfono 2 (QR)</button>
+        <button id="tabSourceUsbCam" class="trans-tab-btn" type="button">USB / HDMI</button>
       </div>
 
-      <!-- Subpanel A: Teléfono inalámbrico por QR -->
+      <!-- Subpanel A: Teléfono inalámbrico por QR (reutilizado para Cam 1 y Cam 2) -->
       <div id="panelPhoneQr" class="trans-source-panel">
         <div class="trans-qr-row">
           <div id="transQrBox" class="trans-qr-box" title="Escanea desde la cámara del teléfono">
             <span>Generando QR...</span>
           </div>
           <div class="trans-qr-meta">
-            <span class="trans-meta-kicker">CONEXIÓN DIRECTA HD</span>
+            <span id="transQrSlotLabel" class="trans-meta-kicker">CONEXIÓN HD · CÁMARA 1</span>
             <div class="trans-room-row">
               <span>Sala: <strong id="transRoomCode">—</strong></span>
               <span>PIN: <strong id="transRoomPin">—</strong></span>
             </div>
             <p class="trans-meta-desc">
-              Escanea el QR con la cámara del celular para abrir <strong>IMA Cámara Pro</strong> en HTTPS seguro (sin instalar aplicaciones).
+              Escanea este QR con el <strong id="transQrPhoneTarget">Teléfono 1</strong> para abrir <strong>IMA Cámara Pro</strong> en HTTPS seguro (sin instalar aplicaciones).
             </p>
             <div class="trans-mini-actions">
               <button id="btnCopyCamUrl" class="btn btn-secondary btn-sm" type="button">Copiar enlace</button>
@@ -120,7 +162,7 @@
         </div>
 
         <div class="trans-remote-controls">
-          <span class="trans-label">Control remoto del teléfono conectado:</span>
+          <span class="trans-label" id="transRemoteTargetLabel">Control remoto de Cámara 1:</span>
           <div class="trans-remote-btn-row">
             <button id="btnRemoteFlip" class="btn btn-secondary btn-sm" type="button">Voltear lente</button>
             <button id="btnRemoteTorch" class="btn btn-secondary btn-sm" type="button">Luz / Flash</button>
@@ -129,7 +171,7 @@
         </div>
 
         <div class="trans-tip-banner">
-          <strong>Tip de máxima nitidez a distancia:</strong> Conecta el teléfono al <strong>Wi-Fi 5 GHz</strong> (o activa el Hotspot 5 GHz de la laptop). El video viajará directo por tu red local sin perder resolución al caminar.
+          <strong>Flujo con 2 celulares sin cortes:</strong> Mientras la <strong>Cámara 1</strong> está al aire en la TV, el operador de la <strong>Cámara 2</strong> busca otro ángulo (en su pantalla verá <em>«EN ESPERA»</em>); cuando veas su vista previa lista, haz clic en <strong>Cambiar a Cámara 2</strong> y la TV cambiará al instante sin parpadear.
         </div>
       </div>
 
@@ -153,9 +195,8 @@
 
       <!-- Tarjeta informativa de integración Fase 2 sobre el mismo módulo -->
       <div class="trans-phase-roadmap">
-        <strong>Módulo Unificado:</strong> Esta misma entrada de cámara alimentará en la siguiente fase la transmisión simultánea a <strong>Facebook Live + TikTok Live</strong> y las plecas inteligentes de Biblia/Coros.
+        <strong>Módulo Unificado:</strong> Esta misma entrada multicámara alimentará en la siguiente fase la transmisión simultánea a <strong>Facebook Live + TikTok Live</strong> y las plecas inteligentes de Biblia/Coros.
       </div>
     </section>
   </div>
 </div>
-

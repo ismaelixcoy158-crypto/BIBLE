@@ -173,12 +173,16 @@ function registerIpcHandlers() {
     return transmissionService.getState();
   });
 
-  ipcMain.handle('transmission:get-qr-info', async () => {
-    return transmissionService.getPhoneQrInfo();
+  ipcMain.handle('transmission:get-qr-info', async (_event, slotId = 'cam1') => {
+    return transmissionService.getPhoneQrInfo(slotId);
   });
 
   ipcMain.handle('transmission:set-config', async (_event, config) => {
     return transmissionService.setConfig(config || {});
+  });
+
+  ipcMain.handle('transmission:set-active-slot', async (_event, slotId) => {
+    return transmissionService.setActiveSlot(slotId);
   });
 
   ipcMain.handle('transmission:set-camera-to-tv', async (_event, payload) => {
@@ -190,7 +194,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('transmission:update-phone-telemetry', async (_event, metrics) => {
-    return transmissionService.updatePhoneTelemetry(metrics || {});
+    return transmissionService.updatePhoneTelemetry(metrics || {}, metrics?.slot || null);
   });
 
   ipcMain.handle('transmission:tv-signal', async (_event, envelope) => {

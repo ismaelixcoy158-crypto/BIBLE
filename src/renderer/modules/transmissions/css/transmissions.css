@@ -247,6 +247,118 @@
   border: 1px solid var(--border-default);
 }
 
+.trans-tabs-row.trans-tabs-three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Conmutador multicámara de 2 teléfonos + rotación */
+.trans-director-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trans-slots-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.trans-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  border: 1.5px solid var(--border-default);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.trans-slot-card.is-active {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+}
+
+.trans-slot-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  background: #070b14;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.trans-slot-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.trans-slot-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #e2e8f0;
+}
+
+.trans-slot-badge.is-onair {
+  background: #EF4444;
+  color: #ffffff;
+}
+
+.trans-slot-badge.is-preview {
+  background: rgba(16, 185, 129, 0.9);
+  color: #052e16;
+}
+
+.trans-slot-meta {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1;
+}
+
+.trans-slot-btn {
+  width: 100%;
+  justify-content: center;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.trans-slot-btn.is-onair {
+  background: #EF4444;
+  border-color: #EF4444;
+  color: #ffffff;
+}
+
+.trans-rotate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-default);
+}
+
 .trans-tab-btn {
   padding: 8px 10px;
   border-radius: var(--radius-sm);

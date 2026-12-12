@@ -116,6 +116,10 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
       <span id="statusDot" class="dot"></span>
       <span id="statusLabel">Listo para conectar</span>
     </div>
+    <div id="tallyPill" class="hud-pill" style="display: none;">
+      <span id="tallyDot" class="dot ok"></span>
+      <span id="tallyText">EN ESPERA · Busca tu ángulo</span>
+    </div>
     <div class="hud-pill">
       <span id="metricsBadge">1080p · —</span>
     </div>
@@ -144,6 +148,10 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
     <div class="setup-card">
       <h1>IMA · Cámara Inalámbrica HD</h1>
       <p>Conecta este teléfono directo por Wi-Fi a tu laptop para proyectar en la TV del templo o transmitir en máxima calidad sin cables.</p>
+      <select id="slotSelect" class="field" title="Número de cámara">
+        <option value="cam1">Cámara 1 (Principal / Altar)</option>
+        <option value="cam2">Cámara 2 (Móvil / Segundo Ángulo)</option>
+      </select>
       <input id="roomInput" class="field" placeholder="Sala (ej. BIB-7842)" autocomplete="off">
       <input id="pinInput" class="field" placeholder="PIN (ej. 1234)" inputmode="numeric" autocomplete="off">
       <button id="btnConnectCam" class="primary-cta" type="button">Activar Cámara en Vivo</button>
@@ -172,6 +180,7 @@ __PAHO_CODE__
       ];
 
       const params = new URLSearchParams(window.location.search);
+      const slotSelect = document.getElementById('slotSelect');
       const roomInput = document.getElementById('roomInput');
       const pinInput = document.getElementById('pinInput');
       const setupModal = document.getElementById('setupModal');
@@ -180,6 +189,9 @@ __PAHO_CODE__
       const localPreview = document.getElementById('localPreview');
       const statusDot = document.getElementById('statusDot');
       const statusLabel = document.getElementById('statusLabel');
+      const tallyPill = document.getElementById('tallyPill');
+      const tallyDot = document.getElementById('tallyDot');
+      const tallyText = document.getElementById('tallyText');
       const metricsBadge = document.getElementById('metricsBadge');
       const lensSelect = document.getElementById('lensSelect');
       const qualitySelect = document.getElementById('qualitySelect');
@@ -194,10 +206,13 @@ __PAHO_CODE__
 
       roomInput.value = (params.get('room') || localStorage.getItem('ima_cam_room') || '').toUpperCase();
       pinInput.value = params.get('pin') || localStorage.getItem('ima_cam_pin') || '';
+      const initialSlot = (params.get('slot') === 'cam2') ? 'cam2' : 'cam1';
+      slotSelect.value = initialSlot;
       if (params.get('q') && PRESETS[params.get('q')]) {
         qualitySelect.value = params.get('q');
       }
 
+      let currentSlot = initialSlot;
       let roomId = '';
       let pin = '';
       let localStream = null;
@@ -212,6 +227,21 @@ __PAHO_CODE__
       let torchOn = false;
       let micEnabled = true;
       let batteryLevel = null;
+
+      function updateTallyUi(activeSlot, cameraToTv) {
+        if (!tallyPill || !tallyDot || !tallyText) return;
+        tallyPill.style.display = 'inline-flex';
+        const isOnAir = activeSlot === currentSlot;
+        if (isOnAir) {
+          tallyDot.className = 'dot live';
+          tallyText.textContent = cameraToTv ? 'AL AIRE EN TV' : 'CÁMARA ACTIVA';
+          tallyPill.style.borderColor = 'rgba(239, 68, 68, 0.7)';
+        } else {
+          tallyDot.className = 'dot ok';
+          tallyText.textContent = 'EN ESPERA · Busca tu ángulo';
+          tallyPill.style.borderColor = 'rgba(34, 197, 94, 0.55)';
+        }
+      }
 
       if (navigator.getBattery) {
         navigator.getBattery().then((bat) => {
@@ -322,7 +352,7 @@ __PAHO_CODE__
       function publishCamSignal(payload) {
         if (!mqttConnected || !mqtt || !roomId) return;
         try {
-          const msg = new Paho.MQTT.Message(JSON.stringify({ roomId, pin, ...payload }));
+          const msg = new Paho.MQTT.Message(JSON.stringify({ roomId, pin, slot: currentSlot, ...payload }));
           msg.destinationName = 'bible/room/' + roomId + '/cam-from-phone';
           msg.qos = 0;
           mqtt.send(msg);
@@ -383,6 +413,15 @@ __PAHO_CODE__
         let data;
         try { data = JSON.parse(raw); } catch (_err) { return; }
         if (!data || !data.type) return;
+
+        if (data.type === 'cam-tally' || data.activeSlot) {
+          updateTallyUi(data.activeSlot || 'cam1', Boolean(data.cameraToTv));
+          if (data.type === 'cam-tally') return;
+        }
+
+        if (data.targetSlot && data.targetSlot !== currentSlot) {
+          return;
+        }
 
         if (data.type === 'cam-accept' || data.type === 'cam-reconnect' || data.type === 'cam-laptop-online') {
           if (data.quality && PRESETS[data.quality] && qualitySelect.value !== data.quality) {
@@ -475,6 +514,7 @@ __PAHO_CODE__
       btnConnectCam.addEventListener('click', async () => {
         roomId = roomInput.value.trim().toUpperCase();
         pin = pinInput.value.trim();
+        currentSlot = slotSelect.value === 'cam2' ? 'cam2' : 'cam1';
         if (!roomId || !pin) {
           setupErr.textContent = 'Ingresa Sala y PIN de IMA.';
           setupErr.style.display = 'block';

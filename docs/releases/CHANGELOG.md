@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.28] — 2026-12-12 (Doble Cámara Inalámbrica con Vista Previa en Vivo, Tally Móvil y Rotación)
+
+### Multicámara 1 & 2 sin Cortes (`transmission-service.js`, `transmission-engine.js`, `transmissions/`, `camara.html`)
+- **Dos Teléfonos Inalámbricos Simultáneos (`cam1` y `cam2`):**
+  - El panel muestra códigos QR separados para **Teléfono 1** y **Teléfono 2**, con doble tarjeta de vista previa en vivo (`#previewSlotCam1` y `#previewSlotCam2`) para observar cómo la segunda cámara busca un mejor ángulo antes de ponerla al aire.
+  - Conmutación instantánea **sin pantalla negra ni cortes** en la TV del templo usando **`RTCRtpSender.replaceTrack()`** sobre el túnel WebRTC existente.
+  - **Tally en tiempo real en los celulares (`cam-tally`):** indica al camarógrafo **`AL AIRE EN TV` / `CÁMARA ACTIVA`** o **`EN ESPERA · Busca tu ángulo`**.
+  - **Rotación automática opcional** (`10s` a `60s`) que solo alterna cuando ambas cámaras están activas sin reconexión pendiente.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/transmission-service.test.js` y actualizado [docs/modules/10-transmissions.md](../modules/10-transmissions.md).
+
+---
+
 ## [0.2.27] — 2026-12-12 (Nuevo Módulo «Transmisiones» Fase 1: Cámara Inalámbrica Pro por QR y Envío en Vivo a la TV)
 
 ### Módulo Reutilizable y Motor Persistente (`transmission-service.js`, `transmission-engine.js`, `transmissions/`)

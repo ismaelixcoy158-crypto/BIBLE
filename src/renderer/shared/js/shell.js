@@ -430,7 +430,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnQuickCameraToTv.style.borderColor = camToTv ? '#EF4444' : (liveCam ? '#10B981' : '');
       btnQuickCameraToTv.style.color = camToTv ? '#ffffff' : '';
       if (txtQuickCameraToTv) {
-        txtQuickCameraToTv.textContent = camToTv ? 'Cámara en TV (ON)' : (liveCam ? 'Cámara Lista → TV' : 'Cámara → TV');
+        const slotNum = snap?.state?.sourceMode === 'usb-camera'
+          ? 'USB'
+          : (snap?.activeSlot === 'cam2' ? 'Cám 2' : 'Cám 1');
+        txtQuickCameraToTv.textContent = camToTv ? `${slotNum} en TV (ON)` : (liveCam ? `${slotNum} Lista → TV` : 'Cámara → TV');
       }
     });
   }

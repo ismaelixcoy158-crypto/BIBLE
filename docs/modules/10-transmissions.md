@@ -19,6 +19,11 @@ Esto permite navegar libremente por **Biblia**, **Coros** o **Predicaciones** si
      - Recuperación visual ante micro-cortes Wi-Fi (`captureLastFrameSnapshot` + auto-reconexión ICE automática sin poner la pantalla en negro).
 2. **Cámara USB / Capturadora HDMI:**
    - Captura desde `startUsbCamera(deviceId)` reutilizando la misma salida `activeStream` hacia la TV.
+3. **Producción Multicámara (Hasta 2 Teléfonos Simultáneos `cam1` y `cam2`):**
+   - Dos tarjetas independientes de vista previa en vivo (`#previewSlotCam1` y `#previewSlotCam2`) permiten que **Cámara 1** salga al aire mientras **Cámara 2** busca un mejor ángulo en vivo.
+   - Conmutación instantánea sin parpadeos en la TV mediante `RTCRtpSender.replaceTrack()` sobre el mismo túnel WebRTC (`transmission:tv-signal`).
+   - Indicador **Tally móvil (`cam-tally`)** en cada teléfono: muestra **`🔴 AL AIRE`** al camarógrafo activo y **`🟢 EN ESPERA · Busca tu ángulo`** al otro teléfono.
+   - Opción de **rotación automática** configurable (`10–60 s`) que alterna únicamente cuando ambas cámaras están sanas y conectadas.
 
 ### Salida en Vivo a la TV del Templo (Anti-Eco)
 - Un puente WebRTC interno (`transmission:tv-signal`) envía la pista de video de la cabina a `publicWindow` (`projection.js` → `#cameraTvLayer`) en `< 20 ms`, **sin volver a abrir el hardware de la cámara**.

@@ -66,8 +66,9 @@ contextBridge.exposeInMainWorld('bibleAPI', {
   // Transmisiones, Cámara Inalámbrica por QR y Puente WebRTC a TV
   transmission: {
     getState: () => ipcRenderer.invoke('transmission:get-state'),
-    getQrInfo: () => ipcRenderer.invoke('transmission:get-qr-info'),
+    getQrInfo: (slotId = 'cam1') => ipcRenderer.invoke('transmission:get-qr-info', slotId),
     setConfig: (config) => ipcRenderer.invoke('transmission:set-config', config),
+    setActiveSlot: (slotId) => ipcRenderer.invoke('transmission:set-active-slot', slotId),
     setCameraToTv: (payload) => ipcRenderer.invoke('transmission:set-camera-to-tv', payload),
     updatePhoneTelemetry: (metrics) => ipcRenderer.invoke('transmission:update-phone-telemetry', metrics),
     sendTvSignal: (target, signal) => ipcRenderer.invoke('transmission:tv-signal', { target, signal }),

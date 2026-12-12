@@ -29,14 +29,36 @@ const QUALITY_PRESETS = {
   }
 };
 
+const VALID_SLOTS = ['cam1', 'cam2'];
 const VALID_ROUTE_MODES = ['church-and-stream', 'church-only', 'stream-only'];
 const VALID_TV_LAYOUTS = ['background-with-text', 'camera-only'];
 const VALID_VIDEO_FITS = ['cover', 'contain'];
 
+function createDefaultSlotState(slotId, label) {
+  return {
+    slotId,
+    label,
+    connected: false,
+    reconnecting: false,
+    deviceLabel: '',
+    width: 0,
+    height: 0,
+    fps: 0,
+    bitrateKbps: 0,
+    latencyMs: 0,
+    battery: null,
+    facingMode: 'environment',
+    torchOn: false,
+    zoom: 1,
+    orientation: 'landscape'
+  };
+}
+
 /**
  * Servicio central y reutilizable para el módulo Transmisiones de IMA.
- * Administra fuentes de cámara inalámbrica por QR / USB, calidad WebRTC,
- * puente hacia la TV del templo y enrutamiento Iglesia / Transmisión.
+ * Soporta hasta 2 teléfonos inalámbricos simultáneos (Cámara 1 y Cámara 2)
+ * con vista previa independiente, conmutación al aire sin cortes, rotación automática opcional
+ * y puente hacia la TV del templo.
  */
 class TransmissionService {
   constructor(deps = {}) {
@@ -46,6 +68,15 @@ class TransmissionService {
 
     this.state = {
       sourceMode: 'phone-qr', // 'phone-qr' | 'usb-camera'
+      activeSlot: 'cam1',     // 'cam1' | 'cam2'
+      slots: {
+        cam1: createDefaultSlotState('cam1', 'Cámara 1'),
+        cam2: createDefaultSlotState('cam2', 'Cámara 2')
+      },
+      autoRotate: {
+        enabled: false,
+        intervalSec: 20
+      },
       localDeviceId: '',
       quality: '1080p',
       cameraToTv: false,
@@ -53,28 +84,10 @@ class TransmissionService {
       tvVideoFit: 'cover', // 'cover' | 'contain'
       mirrorCamera: false,
       routeMode: 'church-and-stream', // 'church-and-stream' | 'church-only' | 'stream-only'
-      phoneStatus: {
-        connected: false,
-        reconnecting: false,
-        deviceLabel: '',
-        width: 0,
-        height: 0,
-        fps: 0,
-        bitrateKbps: 0,
-        latencyMs: 0,
-        battery: null,
-        facingMode: 'environment',
-        torchOn: false,
-        zoom: 1,
-        orientation: 'landscape'
-      },
       lastUpdated: Date.now()
     };
   }
 
-  /**
-   * Configura proveedor de ventanas Electron para notificaciones en tiempo real.
-   */
   setWindowProvider(providerFn) {
     this.windowProvider = providerFn;
   }
@@ -84,28 +97,38 @@ class TransmissionService {
   }
 
   getState() {
+    const activeSlotKey = VALID_SLOTS.includes(this.state.activeSlot) ? this.state.activeSlot : 'cam1';
+    const slotsCopy = {
+      cam1: { ...this.state.slots.cam1 },
+      cam2: { ...this.state.slots.cam2 }
+    };
     return {
       ...this.state,
-      phoneStatus: { ...this.state.phoneStatus },
+      activeSlot: activeSlotKey,
+      slots: slotsCopy,
+      autoRotate: { ...this.state.autoRotate },
+      // Compatibilidad directa con consumidores que leen phoneStatus del slot activo
+      phoneStatus: { ...slotsCopy[activeSlotKey] },
       qualityPreset: QUALITY_PRESETS[this.state.quality] || QUALITY_PRESETS['1080p']
     };
   }
 
   /**
-   * Reutiliza la Sala y PIN oficiales de IMA y genera el enlace HTTPS + código QR
-   * para conectar el teléfono como cámara inalámbrica en máxima calidad.
+   * Genera enlace HTTPS + código QR para conectar Cámara 1 o Cámara 2 por QR.
    */
-  getPhoneQrInfo() {
+  getPhoneQrInfo(slotId = 'cam1') {
+    const safeSlot = VALID_SLOTS.includes(slotId) ? slotId : 'cam1';
     const remoteStatus = this.remoteService?.getStatus?.() || {};
     const roomId = String(remoteStatus.roomId || 'BIB-7842').trim().toUpperCase();
     const pin = String(remoteStatus.pin || '1234').trim();
     const localIp = remoteStatus.ip || '127.0.0.1';
     const quality = this.state.quality in QUALITY_PRESETS ? this.state.quality : '1080p';
 
-    const cameraUrl = `https://bible-remote-ixcoy.web.app/camara?room=${encodeURIComponent(roomId)}&pin=${encodeURIComponent(pin)}&q=${encodeURIComponent(quality)}`;
+    const cameraUrl = `https://bible-remote-ixcoy.web.app/camara?room=${encodeURIComponent(roomId)}&pin=${encodeURIComponent(pin)}&slot=${encodeURIComponent(safeSlot)}&q=${encodeURIComponent(quality)}`;
     const qrSvg = QRCode.generateSVG(cameraUrl, 2);
 
     return {
+      slotId: safeSlot,
       cameraUrl,
       qrSvg,
       roomId,
@@ -117,11 +140,27 @@ class TransmissionService {
   }
 
   /**
-   * Actualiza configuración persistente de cámara, TV y enrutamiento.
+   * Actualiza configuración persistente de cámaras, rotación, TV y enrutamiento.
    */
   setConfig(partial = {}) {
     if (partial.sourceMode === 'phone-qr' || partial.sourceMode === 'usb-camera') {
       this.state.sourceMode = partial.sourceMode;
+    }
+    if (VALID_SLOTS.includes(partial.activeSlot)) {
+      this.state.activeSlot = partial.activeSlot;
+    }
+    if (partial.autoRotate && typeof partial.autoRotate === 'object') {
+      const nextEnabled = partial.autoRotate.enabled !== undefined
+        ? Boolean(partial.autoRotate.enabled)
+        : this.state.autoRotate.enabled;
+      const parsedInterval = parseInt(partial.autoRotate.intervalSec, 10);
+      const nextInterval = Number.isFinite(parsedInterval)
+        ? Math.max(5, Math.min(300, parsedInterval))
+        : this.state.autoRotate.intervalSec;
+      this.state.autoRotate = {
+        enabled: nextEnabled,
+        intervalSec: nextInterval
+      };
     }
     if (typeof partial.localDeviceId === 'string') {
       this.state.localDeviceId = partial.localDeviceId;
@@ -152,8 +191,13 @@ class TransmissionService {
   }
 
   /**
-   * Enciende o apaga el envío en vivo de la cámara hacia la TV del templo.
+   * Cambia al aire entre Cámara 1 y Cámara 2 sin interrumpir la conexión.
    */
+  setActiveSlot(slotId) {
+    if (!VALID_SLOTS.includes(slotId)) return this.getState();
+    return this.setConfig({ sourceMode: 'phone-qr', activeSlot: slotId });
+  }
+
   setCameraToTv(enabled, extraConfig = {}) {
     return this.setConfig({
       ...extraConfig,
@@ -162,11 +206,15 @@ class TransmissionService {
   }
 
   /**
-   * Actualiza telemetría en tiempo real recibida del teléfono y estadísticas WebRTC.
+   * Actualiza telemetría en tiempo real de un teléfono específico (cam1 o cam2).
    */
-  updatePhoneTelemetry(metrics = {}) {
-    const prev = this.state.phoneStatus;
-    this.state.phoneStatus = {
+  updatePhoneTelemetry(metrics = {}, slotId = null) {
+    const resolvedSlot = VALID_SLOTS.includes(metrics?.slot)
+      ? metrics.slot
+      : (VALID_SLOTS.includes(slotId) ? slotId : this.state.activeSlot);
+    const prev = this.state.slots[resolvedSlot] || createDefaultSlotState(resolvedSlot, resolvedSlot);
+
+    this.state.slots[resolvedSlot] = {
       ...prev,
       connected: metrics.connected !== undefined ? Boolean(metrics.connected) : prev.connected,
       reconnecting: metrics.reconnecting !== undefined ? Boolean(metrics.reconnecting) : prev.reconnecting,
@@ -216,4 +264,4 @@ const defaultTransmissionService = new TransmissionService();
 module.exports = defaultTransmissionService;
 module.exports.TransmissionService = TransmissionService;
 module.exports.QUALITY_PRESETS = QUALITY_PRESETS;
-
+module.exports.VALID_SLOTS = VALID_SLOTS;
