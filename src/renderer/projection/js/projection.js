@@ -739,11 +739,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         camTvPc = new RTCPeerConnection();
         camTvPc.ontrack = (event) => {
-          const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+          const track = event.track;
+          const stream = (event.streams && event.streams[0]) || new MediaStream([track]);
           cameraTvLayer.srcObject = stream;
           cameraTvLayer.muted = true;
+          cameraTvLayer.defaultMuted = true;
           cameraTvLayer.volume = 0;
-          cameraTvLayer.play().catch(() => {});
+          const safePlay = () => {
+            cameraTvLayer.muted = true;
+            cameraTvLayer.play().catch(() => {});
+          };
+          cameraTvLayer.onloadedmetadata = safePlay;
+          if (track) track.onunmute = safePlay;
+          safePlay();
         };
         camTvPc.onicecandidate = (event) => {
           if (event.candidate) {

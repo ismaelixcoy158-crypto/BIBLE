@@ -51,12 +51,13 @@ export class TransmissionEngine {
 
     this.phonePeers = { cam1: null, cam2: null };
     this.phoneStreams = { cam1: null, cam2: null };
+    this._slotSessionIds = { cam1: '', cam2: '' };
+    this._slotLastHelloAt = { cam1: 0, cam2: 0 };
     this._slotStatsTimers = {};
     this._slotReconnectTimers = {};
     this._slotLastBytes = { cam1: 0, cam2: 0 };
     this._slotLastTs = { cam1: 0, cam2: 0 };
     this._slotFreezeUrls = { cam1: null, cam2: null };
-    this._slotHiddenVideos = {};
 
     this._tvPc = null;
     this._tvVideoSender = null;
@@ -132,41 +133,26 @@ export class TransmissionEngine {
   }
 
   _ensureHiddenElements() {
-    if (typeof document === 'undefined' || !document.body) return;
-    for (const slotId of VALID_SLOTS) {
-      if (!this._slotHiddenVideos[slotId]) {
-        const vid = document.createElement('video');
-        vid.id = `imaPersistentCamVideo_${slotId}`;
-        vid.autoplay = true;
-        vid.playsInline = true;
-        vid.muted = true;
-        vid.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0;pointer-events:none;';
-        document.body.appendChild(vid);
-        this._slotHiddenVideos[slotId] = vid;
-      }
-    }
+    if (typeof document === 'undefined') return;
     if (!this._snapshotCanvas) {
       const c = document.createElement('canvas');
-      c.width = 1280;
-      c.height = 720;
+      c.width = 640;
+      c.height = 360;
       this._snapshotCanvas = c;
     }
   }
 
   captureSlotFrame(slotId = 'cam1') {
     const safeSlot = this._normalizeSlot(slotId);
-    const vid = this._slotHiddenVideos[safeSlot];
+    const uiVidId = safeSlot === 'cam2' ? 'previewSlotCam2' : 'previewSlotCam1';
+    const vid = (typeof document !== 'undefined' && (document.getElementById(uiVidId) || document.getElementById('transCamPreviewVideo'))) || null;
     if (!vid || !this._snapshotCanvas || vid.readyState < 2) {
       return this._slotFreezeUrls[safeSlot];
     }
     try {
-      const vw = vid.videoWidth || 1280;
-      const vh = vid.videoHeight || 720;
-      this._snapshotCanvas.width = vw;
-      this._snapshotCanvas.height = vh;
       const ctx = this._snapshotCanvas.getContext('2d');
-      ctx.drawImage(vid, 0, 0, vw, vh);
-      this._slotFreezeUrls[safeSlot] = this._snapshotCanvas.toDataURL('image/jpeg', 0.8);
+      ctx.drawImage(vid, 0, 0, this._snapshotCanvas.width, this._snapshotCanvas.height);
+      this._slotFreezeUrls[safeSlot] = this._snapshotCanvas.toDataURL('image/jpeg', 0.72);
     } catch (_err) {}
     return this._slotFreezeUrls[safeSlot];
   }
@@ -275,6 +261,20 @@ export class TransmissionEngine {
     const slotId = this._normalizeSlot(signal.slot);
 
     if (signal.type === 'cam-hello') {
+      const incomingSid = String(signal.sessionId || '');
+      const existingPc = this.phonePeers[slotId];
+      const existingState = existingPc?.iceConnectionState || '';
+      const sameSession = incomingSid && incomingSid === this._slotSessionIds[slotId];
+      const now = Date.now();
+
+      // Evitar bucle glare: si la misma sesión del teléfono ya está negociando o conectada, responder solo Tally sin reiniciar WebRTC
+      if (sameSession && ['connected', 'completed', 'checking'].includes(existingState) && (now - (this._slotLastHelloAt[slotId] || 0)) < 8000) {
+        this.broadcastTally();
+        return;
+      }
+      this._slotSessionIds[slotId] = incomingSid;
+      this._slotLastHelloAt[slotId] = now;
+
       await window.bibleAPI?.transmission?.updatePhoneTelemetry?.({
         slot: slotId,
         deviceLabel: signal.deviceLabel || `Teléfono ${slotId.toUpperCase()}`,
@@ -284,13 +284,14 @@ export class TransmissionEngine {
         zoom: signal.zoom || 1,
         orientation: signal.orientation || 'landscape'
       });
-      const preset = this.state?.qualityPreset || { width: 1920, height: 1080, fps: 30, maxBitrateKbps: 5000 };
+      const preset = this.state?.qualityPreset || { width: 1280, height: 720, fps: 30, maxBitrateKbps: 2800 };
       const otherSlot = slotId === 'cam1' ? 'cam2' : 'cam1';
       const dualActive = Boolean(this.phoneStreams[otherSlot]);
       this.sendPhoneCommand({
         targetSlot: slotId,
+        targetSessionId: incomingSid,
         type: 'cam-accept',
-        quality: this.state?.quality || '1080p',
+        quality: this.state?.quality || '720p',
         maxBitrateKbps: preset.maxBitrateKbps,
         width: preset.width,
         height: preset.height,
@@ -337,19 +338,32 @@ export class TransmissionEngine {
     this.phonePeers[slotId] = pc;
 
     pc.ontrack = (event) => {
-      const remoteStream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+      const inboundTrack = event.track;
+      let remoteStream = this.phoneStreams[slotId];
+      if (event.streams && event.streams[0]) {
+        remoteStream = event.streams[0];
+      } else if (!remoteStream) {
+        remoteStream = new MediaStream([inboundTrack]);
+      } else if (inboundTrack && !remoteStream.getTracks().some((t) => t.id === inboundTrack.id)) {
+        remoteStream.addTrack(inboundTrack);
+      }
       this.phoneStreams[slotId] = remoteStream;
 
-      const hiddenVid = this._slotHiddenVideos[slotId];
-      if (hiddenVid) {
-        hiddenVid.srcObject = remoteStream;
-        hiddenVid.play().catch(() => {});
-      }
-
-      if ((this.state?.sourceMode || 'phone-qr') === 'phone-qr' && this._normalizeSlot(this.state?.activeSlot) === slotId) {
-        this._setActiveStream(remoteStream);
-      } else {
-        this._notifySubscribers();
+      // Solo disparar actualización fuerte y puente TV cuando entra la pista de video o al conectarse
+      if (!inboundTrack || inboundTrack.kind === 'video') {
+        if ((this.state?.sourceMode || 'phone-qr') === 'phone-qr' && this._normalizeSlot(this.state?.activeSlot) === slotId) {
+          this._setActiveStream(remoteStream);
+        } else {
+          this._notifySubscribers();
+        }
+        if (inboundTrack) {
+          inboundTrack.onunmute = () => {
+            this._notifySubscribers();
+            if (this._normalizeSlot(this.state?.activeSlot) === slotId) {
+              this._syncTvBridge();
+            }
+          };
+        }
       }
 
       window.bibleAPI?.transmission?.updatePhoneTelemetry?.({
@@ -417,10 +431,10 @@ export class TransmissionEngine {
       this.sendPhoneCommand({
         targetSlot: slotId,
         type: 'cam-reconnect',
-        quality: this.state?.quality || '1080p',
-        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 5000
+        quality: this.state?.quality || '720p',
+        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 2800
       });
-    }, 1500);
+    }, 2200);
   }
 
   _startSlotStatsLoop(slotId) {
@@ -487,8 +501,6 @@ export class TransmissionEngine {
     }
     if (clearStream) {
       this.phoneStreams[slotId] = null;
-      const vid = this._slotHiddenVideos[slotId];
-      if (vid) vid.srcObject = null;
     }
   }
 
@@ -561,12 +573,12 @@ export class TransmissionEngine {
   // --- PUENTE WEBRTC INTERNO HACIA LA TV SIN CORTES NI PARPADEOS (replaceTrack) ---
   async _syncTvBridge() {
     if (this.state?.cameraToTv && this.activeStream) {
-      const videoTrack = this.activeStream.getVideoTracks()[0];
-      if (!videoTrack) return;
+      const videoTrack = this.activeStream.getVideoTracks().find((t) => t.readyState === 'live') || this.activeStream.getVideoTracks()[0];
+      if (!videoTrack || videoTrack.readyState !== 'live') return;
 
       const isConnAlive = this._tvPc &&
         this._tvVideoSender &&
-        ['connected', 'completed', 'new', 'connecting'].includes(this._tvPc.iceConnectionState);
+        ['connected', 'completed'].includes(this._tvPc.iceConnectionState);
 
       if (isConnAlive) {
         try {

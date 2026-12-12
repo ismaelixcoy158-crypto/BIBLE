@@ -22,14 +22,14 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const qrInfo = svc.getPhoneQrInfo();
     assert.equal(qrInfo.roomId, 'BIB-9090');
     assert.equal(qrInfo.pin, '4321');
-    assert.equal(qrInfo.quality, '1080p');
+    assert.equal(qrInfo.quality, '720p');
     assert.ok(qrInfo.cameraUrl.startsWith('https://bible-remote-ixcoy.web.app/camara?'));
     assert.ok(qrInfo.cameraUrl.includes('room=BIB-9090'));
     assert.ok(qrInfo.cameraUrl.includes('pin=4321'));
     assert.ok(qrInfo.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
-    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 6500);
-    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 5000);
-    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 3000);
+    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 6000);
+    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 4500);
+    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 2800);
   });
 
   it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {
@@ -56,7 +56,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
 
     // Ignorar valores inválidos preservando los válidos
     const s2 = svc.setConfig({ quality: 'invalid', routeMode: 'invalid', tvVideoFit: 'cover' });
-    assert.equal(s2.quality, '1080p');
+    assert.equal(s2.quality, '720p');
     assert.equal(s2.routeMode, 'church-and-stream');
     assert.equal(s2.tvVideoFit, 'cover');
 
@@ -108,7 +108,8 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(projJs.includes('cameraTvLayer.muted = true') && projJs.includes('cameraTvLayer.volume = 0'));
     assert.ok(shellHtml.includes('data-module="transmissions"') && shellHtml.includes('id="btnQuickCameraToTv"'));
     assert.ok(camHtml.includes("degradationPreference = 'balanced'") && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
-    assert.ok(camHtml.includes('scaleResolutionDownBy = 2.0') && camHtml.includes('900000'));
+    assert.ok(camHtml.includes('scaleResolutionDownBy = 2.0') && camHtml.includes('650000'));
+    assert.ok(camHtml.includes('sessionId') && camHtml.includes('isCreatingOffer'), 'Debe prevenir bucles glare al negociar WebRTC');
     assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
   });
 
@@ -146,6 +147,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const camHtml = fs.readFileSync(path.join(rootDir, 'docs/camara.html'), 'utf8');
 
     assert.ok(engineSrc.includes('replaceTrack(') && engineSrc.includes('broadcastTally'));
+    assert.ok(engineSrc.includes('_slotSessionIds') && engineSrc.includes('targetSlot: slotId'), 'Debe aislar reconexiones por slot sin romper el otro teléfono');
     assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="previewSlotCam2"') && transHtml.includes('id="chkAutoRotate"'));
     assert.ok(camHtml.includes('cam-tally') && camHtml.includes('EN ESPERA · Busca tu ángulo'));
   });

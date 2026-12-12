@@ -5,27 +5,27 @@ const projectionService = require('./projection-service.js');
 const QUALITY_PRESETS = {
   '720p': {
     id: '720p',
-    label: 'Estable Fluida (720p · 3.0 Mbps)',
+    label: 'Estable Fluida (720p · 2.8 Mbps · Recomendada Dual)',
     width: 1280,
     height: 720,
     fps: 30,
-    maxBitrateKbps: 3000
+    maxBitrateKbps: 2800
   },
   '1080p': {
     id: '1080p',
-    label: 'Alta Calidad Balanceada (1080p · 5.0 Mbps)',
+    label: 'Alta Calidad (1080p · 4.5 Mbps · 5GHz)',
     width: 1920,
     height: 1080,
     fps: 30,
-    maxBitrateKbps: 5000
+    maxBitrateKbps: 4500
   },
   '1080p60': {
     id: '1080p60',
-    label: 'Estudio 5GHz (1080p60 · 6.5 Mbps)',
+    label: 'Estudio Pro 5GHz (1080p60 · 6.0 Mbps)',
     width: 1920,
     height: 1080,
     fps: 60,
-    maxBitrateKbps: 6500
+    maxBitrateKbps: 6000
   }
 };
 
@@ -78,7 +78,7 @@ class TransmissionService {
         intervalSec: 20
       },
       localDeviceId: '',
-      quality: '1080p',
+      quality: '720p',
       cameraToTv: false,
       cameraTvLayout: 'background-with-text', // 'background-with-text' | 'camera-only'
       tvVideoFit: 'cover', // 'cover' | 'contain'
@@ -111,7 +111,7 @@ class TransmissionService {
       autoRotate: { ...this.state.autoRotate },
       // Compatibilidad directa con consumidores que leen phoneStatus del slot activo
       phoneStatus: { ...slotsCopy[activeSlotKey] },
-      qualityPreset: QUALITY_PRESETS[this.state.quality] || QUALITY_PRESETS['1080p']
+      qualityPreset: QUALITY_PRESETS[this.state.quality] || QUALITY_PRESETS['720p']
     };
   }
 
@@ -124,7 +124,7 @@ class TransmissionService {
     const roomId = String(remoteStatus.roomId || 'BIB-7842').trim().toUpperCase();
     const pin = String(remoteStatus.pin || '1234').trim();
     const localIp = remoteStatus.ip || '127.0.0.1';
-    const quality = this.state.quality in QUALITY_PRESETS ? this.state.quality : '1080p';
+    const quality = this.state.quality in QUALITY_PRESETS ? this.state.quality : '720p';
 
     const cameraUrl = `https://bible-remote-ixcoy.web.app/camara?room=${encodeURIComponent(roomId)}&pin=${encodeURIComponent(pin)}&slot=${encodeURIComponent(safeSlot)}&q=${encodeURIComponent(quality)}`;
     const qrSvg = QRCode.generateSVG(cameraUrl, 2);

@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.30] — 2026-12-12 (Corrección Definitiva de Pantalla Negra y Congelamiento con 2 Cámaras)
+
+### Estabilidad WebRTC Multicámara (`transmission-engine.js`, `camara.html`, `projection.js`, `transmissions.js`)
+- **Eliminación de Bucle Glare (`cam-hello` ↔ `cam-accept`):**
+  - Agregado `sessionId` único por pestaña móvil y bloqueo de re-ofertas mientras el `RTCPeerConnection` está en estado `'checking'`, `'connected'` o `'completed'`.
+  - Corregido `_scheduleSlotReconnect(slotId)` para incluir `targetSlot: slotId`, evitando que la reconexión de un teléfono reinicie el otro.
+- **Eliminación de Pantalla Negra por Pistas Pendientes / Decodificadores Duplicados:**
+  - Removidos los `<video>` ocultos duplicados fuera de pantalla en `TransmissionEngine`; ahora las vistas previas y `cameraTvLayer` enlazan eventos `onloadedmetadata` + `track.onunmute` para reproducir inmediatamente al recibir el primer fotograma.
+- **Video Fluido sin Retrasos de Sincronización A/V:**
+  - Predeterminado **`Solo Video`** (`audio: false` hasta que el camarógrafo active el micrófono si lo necesita) para eliminar atascos del búfer de audio NetEQ en Wi-Fi, junto con perfil inicial balanceado **`720p · 2.8 Mbps`** y vista previa en espera de **`0.65 Mbps`**.
+- **Pruebas:** ampliada la verificación anti-glare y aislamiento por slot en `tests/unit/transmission-service.test.js`.
+
+---
+
 ## [0.2.29] — 2026-12-12 (Optimización Anti-Tirones y Anti-Pixelado para Doble Cámara Inalámbrica)
 
 ### Rendimiento Wi-Fi y GPU (`transmission-service.js`, `transmission-engine.js`, `camara.html`)

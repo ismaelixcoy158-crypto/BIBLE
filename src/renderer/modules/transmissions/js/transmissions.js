@@ -246,6 +246,26 @@ export class TransmissionsController {
     } catch (_err) {}
   }
 
+  _attachVideoStream(videoEl, stream) {
+    if (!videoEl) return;
+    if (stream) {
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
+      videoEl.muted = true;
+      videoEl.defaultMuted = true;
+      const playSafe = () => videoEl.play().catch(() => {});
+      videoEl.onloadedmetadata = playSafe;
+      const vTrack = stream.getVideoTracks?.()[0];
+      if (vTrack) {
+        vTrack.onunmute = playSafe;
+      }
+      playSafe();
+    } else if (videoEl.srcObject) {
+      videoEl.srcObject = null;
+    }
+  }
+
   _renderSlotCard(slotId, activeSlot, slotSnap) {
     const els = this.slotEls[slotId];
     if (!els) return;
@@ -255,14 +275,7 @@ export class TransmissionsController {
     const stream = slotSnap?.stream || null;
 
     els.card?.classList.toggle('is-active', isOnAir);
-    if (els.video) {
-      if (stream && els.video.srcObject !== stream) {
-        els.video.srcObject = stream;
-        els.video.play().catch(() => {});
-      } else if (!stream && els.video.srcObject) {
-        els.video.srcObject = null;
-      }
-    }
+    this._attachVideoStream(els.video, stream);
     if (els.badge) {
       els.badge.className = `trans-slot-badge ${isOnAir ? 'is-onair' : (stream ? 'is-preview' : '')}`;
       els.badge.textContent = isOnAir
@@ -300,12 +313,7 @@ export class TransmissionsController {
 
     // 1. Stream principal al aire
     if (this.previewVideo) {
-      if (activeStream && this.previewVideo.srcObject !== activeStream) {
-        this.previewVideo.srcObject = activeStream;
-        this.previewVideo.play().catch(() => {});
-      } else if (!activeStream && this.previewVideo.srcObject) {
-        this.previewVideo.srcObject = null;
-      }
+      this._attachVideoStream(this.previewVideo, activeStream);
       this.previewVideo.style.objectFit = state?.tvVideoFit === 'contain' ? 'contain' : 'cover';
       this.previewVideo.style.transform = state?.mirrorCamera ? 'scaleX(-1)' : 'none';
     }

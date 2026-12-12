@@ -133,13 +133,13 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
     <div class="controls-bar">
       <select id="lensSelect" class="cam-select" title="Elegir lente/cámara"></select>
       <select id="qualitySelect" class="cam-select" title="Calidad de video">
-        <option value="720p">720p · 3M</option>
-        <option value="1080p" selected>1080p · 5M</option>
-        <option value="1080p60">1080p60 · 6.5M</option>
+        <option value="720p" selected>720p · 2.8M</option>
+        <option value="1080p">1080p · 4.5M</option>
+        <option value="1080p60">1080p60 · 6M</option>
       </select>
       <button id="btnFlip" class="cam-btn" type="button">Voltear</button>
       <button id="btnTorch" class="cam-btn" type="button" style="display: none;">Luz</button>
-      <button id="btnAudioMute" class="cam-btn active" type="button">Mic: Activo</button>
+      <button id="btnAudioMute" class="cam-btn" type="button">Solo Video</button>
       <button id="btnScreenLock" class="cam-btn" type="button">Bloquear</button>
     </div>
   </div>
@@ -170,9 +170,9 @@ __PAHO_CODE__
   <script>
     (function () {
       const PRESETS = {
-        '720p': { width: 1280, height: 720, fps: 30, maxBitrate: 3000000 },
-        '1080p': { width: 1920, height: 1080, fps: 30, maxBitrate: 5000000 },
-        '1080p60': { width: 1920, height: 1080, fps: 60, maxBitrate: 6500000 }
+        '720p': { width: 1280, height: 720, fps: 30, maxBitrate: 2800000 },
+        '1080p': { width: 1920, height: 1080, fps: 30, maxBitrate: 4500000 },
+        '1080p60': { width: 1920, height: 1080, fps: 60, maxBitrate: 6000000 }
       };
       const BROKERS = [
         { name: 'EMQX', host: 'broker.emqx.io', port: 8084, path: '/mqtt' },
@@ -212,11 +212,14 @@ __PAHO_CODE__
         qualitySelect.value = params.get('q');
       }
 
+      const sessionId = Math.random().toString(36).slice(2, 10);
       let currentSlot = initialSlot;
       let roomId = '';
       let pin = '';
       let localStream = null;
       let pc = null;
+      let pcCreatedAt = 0;
+      let isCreatingOffer = false;
       let videoSender = null;
       let mqtt = null;
       let brokerIdx = 0;
@@ -226,20 +229,20 @@ __PAHO_CODE__
       let facingMode = 'environment';
       let currentDeviceId = '';
       let torchOn = false;
-      let micEnabled = true;
+      let micEnabled = false;
       let batteryLevel = null;
       let currentActiveSlot = 'cam1';
       let currentCameraToTv = false;
       let isDualActive = false;
 
       async function applyRoleBitrate() {
-        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
+        const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
         const isStandbyDual = isDualActive && currentActiveSlot !== currentSlot;
         const vTrack = localStream?.getVideoTracks?.()[0];
         const actualHeight = vTrack?.getSettings?.().height || preset.height;
 
         if (isStandbyDual) {
-          metricsBadge.textContent = 'Previa · 0.9M';
+          metricsBadge.textContent = 'Previa · 0.65M';
         } else {
           const mb = (preset.maxBitrate / 1e6).toFixed(1).replace('.0', '');
           metricsBadge.textContent = actualHeight + 'p · ' + mb + 'M';
@@ -250,7 +253,7 @@ __PAHO_CODE__
           const params = videoSender.getParameters();
           if (!params.encodings || !params.encodings.length) params.encodings = [{}];
           if (isStandbyDual) {
-            params.encodings[0].maxBitrate = 900000;
+            params.encodings[0].maxBitrate = 650000;
             params.encodings[0].maxFramerate = 15;
             params.encodings[0].scaleResolutionDownBy = 2.0;
           } else {
@@ -340,7 +343,7 @@ __PAHO_CODE__
       }
 
       async function startCameraCapture() {
-        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
+        const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
         if (localStream) {
           localStream.getTracks().forEach((t) => t.stop());
         }
@@ -350,10 +353,13 @@ __PAHO_CODE__
 
         localStream = await navigator.mediaDevices.getUserMedia({
           video: videoConstraint,
-          audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+          audio: micEnabled ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false } : false
         });
 
         localPreview.srcObject = localStream;
+        localPreview.muted = true;
+        localPreview.onloadedmetadata = () => localPreview.play().catch(() => {});
+        localPreview.play().catch(() => {});
         const vTrack = localStream.getVideoTracks()[0];
         const aTrack = localStream.getAudioTracks()[0];
         if (aTrack) aTrack.enabled = micEnabled;
@@ -392,7 +398,7 @@ __PAHO_CODE__
       function publishCamSignal(payload) {
         if (!mqttConnected || !mqtt || !roomId) return;
         try {
-          const msg = new Paho.MQTT.Message(JSON.stringify({ roomId, pin, slot: currentSlot, ...payload }));
+          const msg = new Paho.MQTT.Message(JSON.stringify({ roomId, pin, slot: currentSlot, sessionId, ...payload }));
           msg.destinationName = 'bible/room/' + roomId + '/cam-from-phone';
           msg.qos = 0;
           mqtt.send(msg);
@@ -400,54 +406,61 @@ __PAHO_CODE__
       }
 
       async function createAndSendOffer() {
-        if (!localStream) return;
-        if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
+        if (!localStream || isCreatingOffer) return;
+        isCreatingOffer = true;
+        try {
+          if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
+          pcCreatedAt = Date.now();
 
-        pc = new RTCPeerConnection({
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-          ]
-        });
+          pc = new RTCPeerConnection({
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+          });
 
-        localStream.getTracks().forEach((track) => {
-          const sender = pc.addTrack(track, localStream);
-          if (track.kind === 'video') {
-            videoSender = sender;
-            setTimeout(() => { applyRoleBitrate(); }, 150);
-          } else if (track.kind === 'audio' && sender.getParameters) {
-            setTimeout(() => {
-              try {
-                const params = sender.getParameters();
-                if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-                params.encodings[0].maxBitrate = 64000;
-                sender.setParameters(params).catch(() => {});
-              } catch (_err) {}
-            }, 150);
-          }
-        });
+          localStream.getTracks().forEach((track) => {
+            const sender = pc.addTrack(track, localStream);
+            if (track.kind === 'video') {
+              videoSender = sender;
+              setTimeout(() => { applyRoleBitrate(); }, 150);
+            } else if (track.kind === 'audio' && sender.getParameters) {
+              setTimeout(() => {
+                try {
+                  const params = sender.getParameters();
+                  if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+                  params.encodings[0].maxBitrate = 64000;
+                  sender.setParameters(params).catch(() => {});
+                } catch (_err) {}
+              }, 150);
+            }
+          });
 
-        pc.onicecandidate = (e) => {
-          if (e.candidate) {
-            publishCamSignal({ type: 'cam-ice', candidate: e.candidate.toJSON() });
-          }
-        };
+          pc.onicecandidate = (e) => {
+            if (e.candidate) {
+              publishCamSignal({ type: 'cam-ice', candidate: e.candidate.toJSON() });
+            }
+          };
 
-        pc.oniceconnectionstatechange = () => {
-          if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-            setStatus('EN VIVO con IMA', 'live');
-          } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
-            setStatus('Reconectando Wi-Fi...', 'warn');
-          }
-        };
+          pc.oniceconnectionstatechange = () => {
+            if (!pc) return;
+            if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+              setStatus('EN VIVO con IMA', 'live');
+            } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+              setStatus('Reconectando Wi-Fi...', 'warn');
+            }
+          };
 
-        const offer = await pc.createOffer();
-        offer.sdp = preferH264(offer.sdp);
-        await pc.setLocalDescription(offer);
-        publishCamSignal({
-          type: 'cam-offer',
-          sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
-        });
+          const offer = await pc.createOffer();
+          offer.sdp = preferH264(offer.sdp);
+          await pc.setLocalDescription(offer);
+          publishCamSignal({
+            type: 'cam-offer',
+            sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
+          });
+        } finally {
+          isCreatingOffer = false;
+        }
       }
 
       async function handleLaptopMessage(raw) {
@@ -464,7 +477,20 @@ __PAHO_CODE__
           return;
         }
 
-        if (data.type === 'cam-accept' || data.type === 'cam-reconnect' || data.type === 'cam-laptop-online') {
+        if (data.type === 'cam-accept' || data.type === 'cam-laptop-online') {
+          if (data.targetSessionId && data.targetSessionId !== sessionId) return;
+          const st = pc?.iceConnectionState || '';
+          if (isCreatingOffer || ['connected', 'completed'].includes(st) || (st === 'checking' && (Date.now() - pcCreatedAt) < 9000)) {
+            return;
+          }
+          if (data.quality && PRESETS[data.quality] && qualitySelect.value !== data.quality) {
+            qualitySelect.value = data.quality;
+            await startCameraCapture();
+          }
+          await createAndSendOffer();
+          return;
+        }
+        if (data.type === 'cam-reconnect') {
           if (data.quality && PRESETS[data.quality] && qualitySelect.value !== data.quality) {
             qualitySelect.value = data.quality;
             await startCameraCapture();
@@ -516,9 +542,10 @@ __PAHO_CODE__
             sendHello();
             if (helloTimer) clearInterval(helloTimer);
             helloTimer = setInterval(() => {
-              if (!pc || pc.iceConnectionState !== 'connected') {
+              const st = pc?.iceConnectionState || '';
+              if (!pc || st === 'new' || st === 'failed' || st === 'closed' || (st === 'checking' && (Date.now() - pcCreatedAt) > 9000)) {
                 sendHello();
-              } else {
+              } else if (st === 'connected' || st === 'completed') {
                 publishCamSignal({
                   type: 'cam-telemetry',
                   deviceLabel: lensSelect.options[lensSelect.selectedIndex]?.text || 'Cámara Móvil',
@@ -529,7 +556,7 @@ __PAHO_CODE__
                   orientation: window.innerHeight > window.innerWidth ? 'portrait' : 'landscape'
                 });
               }
-            }, 3000);
+            }, 4000);
           },
           onFailure: () => {
             mqttConnected = false;
@@ -612,13 +639,12 @@ __PAHO_CODE__
         }
       });
 
-      btnAudioMute.addEventListener('click', () => {
+      btnAudioMute.addEventListener('click', async () => {
         micEnabled = !micEnabled;
-        const aTrack = localStream?.getAudioTracks?.()[0];
-        if (aTrack) aTrack.enabled = micEnabled;
-        btnAudioMute.textContent = micEnabled ? 'Mic: Activo' : 'Mic: Mudo';
+        btnAudioMute.textContent = micEnabled ? 'Mic: Activo' : 'Solo Video';
         btnAudioMute.classList.toggle('active', micEnabled);
-        btnAudioMute.classList.toggle('danger', !micEnabled);
+        await startCameraCapture();
+        await createAndSendOffer();
       });
 
       btnScreenLock.addEventListener('click', () => lockCurtain.classList.add('visible'));
