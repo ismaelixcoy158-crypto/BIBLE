@@ -228,7 +228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewLogoImg.style.display = 'block';
           if (previewLogoSvgFallback) previewLogoSvgFallback.style.display = 'none';
         } else if (previewLogoImg) {
-          previewLogoImg.src = 'assets/bible-logo.png';
+          previewLogoImg.src = 'assets/ima-logo.png';
           previewLogoImg.style.display = 'block';
           if (previewLogoSvgFallback) previewLogoSvgFallback.style.display = 'none';
         }
@@ -862,7 +862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnAccept) {
           btnAccept.disabled = true;
           const span = btnAccept.querySelector('span');
-          if (span) span.textContent = 'Aceptar y Comenzar a Usar BIBLE';
+          if (span) span.textContent = 'Aceptar y Comenzar a Usar IMA';
         }
       }
     };

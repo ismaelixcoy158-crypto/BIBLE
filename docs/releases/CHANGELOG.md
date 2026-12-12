@@ -1,6 +1,20 @@
 # Registro de Cambios y Versiones (CHANGELOG)
 
-Todos los cambios relevantes de BIBLE se documentan en este archivo por versión y plataforma (**Windows 10/11** y **Linux**).
+Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo por versión y plataforma (**Windows 10/11** y **Linux**).
+
+---
+
+## [0.2.9] — 2026-12-11 (Cambio Oficial de Nombre y Logotipo a **IMA**)
+
+### Identidad Oficial de Aplicación (**IMA** · Desarrollado por **Startup IXCOY**)
+- **Nuevo Logotipo Oficial (`LOGO_IMA.jpeg` -> `ima-logo.png` e `icon.ico`):**
+  - Generados en cuadrado de alta resolución (`1024×1024`) `src/renderer/shared/assets/ima-logo.png`, `src/assets/icons/ima-logo.png`, el ícono multiresolución de Windows `src/renderer/shared/assets/icon.ico` (`16px` a `256px`) y los íconos adaptados `mipmap-*` de Android (`android-build/app/res/`).
+- **Cambio Completo de Nombre a `IMA` en UI, Ventanas y Móvil (`Windows 10/11` y `Linux`):**
+  - `src/main/services/app-info-service.js`: `name: 'IMA'` manteniendo `brandFullName: 'Startup IXCOY'` y `tagline: 'Tecnología que avanza'`.
+  - Actualizados títulos de ventanas en `window-manager.js`, barra principal e intro en `shell.html` / `shell.js` / `startup-intro.js`, ventana pública `projection.html` / `projection.js`, módulo de identidad (`church-identity.html` / `church-identity.js`), Control Remoto y Centro de Descargas (`remote-control-service.js`, `remote-client.html`, `download-center.html`) y nombre Android (`strings.xml`: `IMA Control`).
+- **Instaladores y Accesos Directos (`package-desktop.sh`, `build-windows-portable.sh`, `build-windows-exe-installer.sh`, `instalar-en-este-equipo-linux.sh`):**
+  - Accesos directos actualizados a **`IMA.desktop`** (Linux) e **`IMA.lnk`** / **`IMA.ico`** / **`Instalador IMA`** (Windows), conservando rutas y comandos de compatibilidad (`bible update`) para actualizaciones sin interrupciones.
+- **Pruebas y Documentación:** actualizadas pruebas en `tests/unit/startup-intro.test.js` y `tests/unit/remote-control-service.test.js`, más documentación en [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
 
 ---
 

@@ -239,8 +239,8 @@ export class ChurchIdentityController {
   async applySampleEmblem(emblemKey) {
     if (emblemKey === 'bible_official') {
       try {
-        this.showAlert('Aplicando logotipo oficial de BIBLE...', 'success');
-        const resp = await fetch('../../shared/assets/bible-logo.png');
+        this.showAlert('Aplicando logotipo oficial de IMA...', 'success');
+        const resp = await fetch('../../shared/assets/ima-logo.png');
         const blob = await resp.blob();
         const reader = new FileReader();
         reader.onload = async (e) => {
@@ -248,17 +248,17 @@ export class ChurchIdentityController {
             const base64Data = e.target.result;
             const updated = await window.bibleAPI.church.uploadLogoBase64({
               base64Data,
-              filename: 'bible_official_logo.png'
+              filename: 'ima_official_logo.png'
             });
             this.renderIdentity(updated);
-            this.showAlert('¡Logotipo oficial de BIBLE asignado con éxito!');
+            this.showAlert('¡Logotipo oficial de IMA asignado con éxito!');
           } catch (err) {
             this.showAlert(err.message, 'error');
           }
         };
         reader.readAsDataURL(blob);
       } catch (err) {
-        this.showAlert('Error al cargar logotipo de BIBLE: ' + err.message, 'error');
+        this.showAlert('Error al cargar logotipo de IMA: ' + err.message, 'error');
       }
       return;
     }

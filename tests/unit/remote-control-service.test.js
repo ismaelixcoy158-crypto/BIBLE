@@ -128,7 +128,7 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
 
     assert.equal(res.statusCode, 200);
     assert.ok(res.headers['content-type'].includes('text/html'));
-    assert.ok(res.body.includes('BIBLE Control'));
+    assert.ok(res.body.includes('IMA Control'));
     assert.ok(res.body.includes('Modo Predicador'));
     assert.ok(res.body.includes('Modo Multimedia'));
   });
@@ -164,7 +164,7 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
     });
 
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.name, 'BIBLE Control Remoto');
+    assert.equal(res.body.name, 'IMA Control Remoto');
     assert.equal(res.body.display, 'standalone');
   });
 
@@ -372,7 +372,7 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
 
     assert.equal(res.statusCode, 200);
     assert.ok(res.headers['content-type'].includes('text/html'));
-    assert.ok(res.body.includes('Centro de Descargas BIBLE'));
+    assert.ok(res.body.includes('Centro de Descargas IMA'));
     assert.ok(res.body.includes('bible-control.apk'));
     assert.ok(res.body.includes('bible-desktop-linux.tar.gz'));
   });

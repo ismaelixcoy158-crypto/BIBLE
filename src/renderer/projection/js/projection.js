@@ -300,7 +300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           churchLogoImg.src = state.churchIdentity.logoUrl;
           churchLogoImg.style.display = 'block';
         } else {
-          churchLogoImg.src = '../shared/assets/bible-logo.png';
+          churchLogoImg.src = '../shared/assets/ima-logo.png';
           churchLogoImg.style.display = 'block';
         }
 
@@ -311,7 +311,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           churchNameTitle.style.display = 'none';
         }
       } else {
-        churchLogoImg.src = '../shared/assets/bible-logo.png';
+        churchLogoImg.src = '../shared/assets/ima-logo.png';
         churchLogoImg.style.display = 'block';
       }
     } else {

@@ -34,10 +34,10 @@ class WindowManager {
   createOperatorWindow() {
     const { primaryDisplay } = this.getDisplays();
 
-    const appIcon = path.join(__dirname, '../../assets/icons/bible-logo.png');
+    const appIcon = path.join(__dirname, '../../assets/icons/ima-logo.png');
 
     this.operatorWindow = new BrowserWindow({
-      title: 'BIBLE — Panel del Operador',
+      title: 'IMA — Panel del Operador',
       icon: appIcon,
       width: Math.min(1366, primaryDisplay.workAreaSize.width),
       height: Math.min(820, primaryDisplay.workAreaSize.height),
@@ -170,10 +170,10 @@ class WindowManager {
     const isSingleMonitor = !secondaryDisplay;
     const isWindows = process.platform === 'win32';
 
-    const appIcon = path.join(__dirname, '../../assets/icons/bible-logo.png');
+    const appIcon = path.join(__dirname, '../../assets/icons/ima-logo.png');
 
     const windowOptions = {
-      title: 'BIBLE — Proyección Pública',
+      title: 'IMA — Proyección Pública',
       icon: appIcon,
       x: targetDisplay.bounds.x + (isSingleMonitor ? 100 : 0),
       y: targetDisplay.bounds.y + (isSingleMonitor ? 100 : 0),

@@ -403,15 +403,15 @@ class RemoteControlService {
       this.loadClientHtml();
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       if (req.method === 'HEAD') { res.end(); return; }
-      res.end(this.clientHtml || '<h1>BIBLE Control Remoto</h1>');
+      res.end(this.clientHtml || '<h1>IMA Control Remoto</h1>');
       return;
     }
 
     // Manifest PWA (Permite instalar en Android como una aplicación/APK sin descargas)
     if (pathname === '/manifest.json' && isGetOrHead) {
       const manifest = {
-        name: 'BIBLE Control Remoto',
-        short_name: 'BIBLE Control',
+        name: 'IMA Control Remoto',
+        short_name: 'IMA Control',
         description: 'Control remoto local para púlpito y multimedia en iglesias',
         start_url: '/',
         display: 'standalone',
@@ -435,7 +435,7 @@ class RemoteControlService {
 
     // Icono oficial de la aplicación
     if (pathname === '/icon.png' && isGetOrHead) {
-      const iconPath = path.join(__dirname, '../../renderer/shared/assets/bible-logo.png');
+      const iconPath = path.join(__dirname, '../../renderer/shared/assets/ima-logo.png');
       if (fs.existsSync(iconPath)) {
         res.writeHead(200, { 'Content-Type': 'image/png' });
         if (req.method === 'HEAD') { res.end(); return; }

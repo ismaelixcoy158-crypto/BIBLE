@@ -1,6 +1,6 @@
 /**
- * BIBLE · Startup IXCOY — Controlador de Intro Minimalista Adaptativa al Tema
- * Muestra únicamente el logo de BIBLE, "Startup IXCOY · Tecnología que avanza",
+ * IMA · Startup IXCOY — Controlador de Intro Minimalista Adaptativa al Tema
+ * Muestra únicamente el logo de IMA, "Startup IXCOY · Tecnología que avanza",
  * la versión de la app y el botón "Iniciar".
  */
 

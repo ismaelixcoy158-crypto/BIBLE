@@ -55,7 +55,8 @@ cp "$ROOT_DIR/node_modules/better-sqlite3/package.json" "$APP_DIR/node_modules/b
 cp -r "$ROOT_DIR/node_modules/bindings/"* "$APP_DIR/node_modules/bindings/"
 cp -r "$ROOT_DIR/node_modules/file-uri-to-path/"* "$APP_DIR/node_modules/file-uri-to-path/"
 
-# Copiar icono oficial
+# Copiar icono oficial de IMA
+cp "$ROOT_DIR/src/renderer/shared/assets/icon.ico" "$OUT_DIR/IMA.ico"
 cp "$ROOT_DIR/src/renderer/shared/assets/icon.ico" "$OUT_DIR/BIBLE.ico"
 
 # Copiar scripts CLI de terminal y actualización ("bible" y "bible update")
@@ -76,21 +77,23 @@ sAppDir = fso.GetParentFolderName(WScript.ScriptFullName)
 sDesktop = oWS.SpecialFolders("Desktop")
 sPrograms = oWS.SpecialFolders("Programs")
 
-' Crear acceso directo en el Escritorio
+' Crear acceso directo en el Escritorio (reemplazando acceso directo previo si existia)
 On Error Resume Next
-Set oLink = oWS.CreateShortcut(sDesktop & "\BIBLE.lnk")
+If fso.FileExists(sDesktop & "\BIBLE.lnk") Then fso.DeleteFile sDesktop & "\BIBLE.lnk", True
+Set oLink = oWS.CreateShortcut(sDesktop & "\IMA.lnk")
 oLink.TargetPath = sAppDir & "\BIBLE.exe"
 oLink.WorkingDirectory = sAppDir
-oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
-oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
+oLink.IconLocation = sAppDir & "\IMA.ico,0"
+oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
 
 ' Crear acceso directo en el Menú Inicio (Programas)
-Set oLink = oWS.CreateShortcut(sPrograms & "\BIBLE.lnk")
+If fso.FileExists(sPrograms & "\BIBLE.lnk") Then fso.DeleteFile sPrograms & "\BIBLE.lnk", True
+Set oLink = oWS.CreateShortcut(sPrograms & "\IMA.lnk")
 oLink.TargetPath = sAppDir & "\BIBLE.exe"
 oLink.WorkingDirectory = sAppDir
-oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
-oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
+oLink.IconLocation = sAppDir & "\IMA.ico,0"
+oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
 
 ' Habilitar comandos de terminal globales: "bible" y "bible update" desde cualquier CMD o PowerShell
@@ -159,7 +162,7 @@ chcp 65001 > nul
 cd /d "%~dp0"
 cscript //nologo make-shortcuts.vbs
 echo ========================================================
-echo   Icono de BIBLE creado en tu Escritorio y Menu Inicio
+echo   Icono de IMA creado en tu Escritorio y Menu Inicio
 echo ========================================================
 pause
 EOF

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Empaquetando BIBLE para Escritorio (Linux Portable) ==="
+echo "=== Empaquetando IMA para Escritorio (Linux Portable) ==="
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist/bible-desktop-linux"
 DOWNLOADS_DIR="$ROOT_DIR/src/main/services/downloads"
@@ -40,17 +40,18 @@ EOF
 chmod +x "$DIST_DIR/iniciar-bible.sh"
 chmod +x "$DIST_DIR/bible-app"
 
-cat << 'EOF' > "$DIST_DIR/BIBLE.desktop"
+cat << 'EOF' > "$DIST_DIR/IMA.desktop"
 [Desktop Entry]
-Name=BIBLE
+Name=IMA
 Comment=Sistema Multimedia y Proyección para Iglesias
 Exec=bash -c "cd $(dirname %k) && ./iniciar-bible.sh"
-Icon=resources/app/src/renderer/shared/assets/bible-logo.png
+Icon=resources/app/src/renderer/shared/assets/ima-logo.png
 Terminal=false
 Type=Application
 Categories=AudioVideo;Utility;
 EOF
-chmod +x "$DIST_DIR/BIBLE.desktop"
+chmod +x "$DIST_DIR/IMA.desktop"
+rm -f "$DIST_DIR/BIBLE.desktop"
 
 echo "5. Creando archivo comprimido portable (.tar.gz)..."
 cd "$ROOT_DIR/dist"

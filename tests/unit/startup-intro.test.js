@@ -13,7 +13,7 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
     const info = appInfoService.getAppInfo();
 
-    assert.equal(info.name, 'BIBLE');
+    assert.equal(info.name, 'IMA');
     assert.equal(info.brand, 'IXCOY');
     assert.equal(info.brandFullName, 'Startup IXCOY');
     assert.equal(info.tagline, 'Tecnología que avanza');
@@ -43,7 +43,10 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     assert.ok(shellHtml.includes('id="startupIntroOverlay"'), 'shell.html debe montar el overlay de intro');
     assert.ok(shellHtml.includes('STARTUP IXCOY'), 'debe mostrar explícitamente STARTUP IXCOY');
     assert.ok(shellHtml.includes('Tecnología') && shellHtml.includes('que avanza'), 'debe mostrar la frase Tecnología que avanza');
-    assert.ok(shellHtml.includes('assets/bible-logo.png'), 'debe mostrar el logo oficial de la app BIBLE');
+    assert.ok(shellHtml.includes('assets/ima-logo.png'), 'debe mostrar el logo oficial de la app IMA');
+    assert.ok(shellHtml.includes('<span class="brand-name">IMA</span>'), 'debe mostrar el nombre oficial IMA');
+    assert.ok(fs.existsSync(path.join(sharedDir, 'assets/ima-logo.png')), 'debe existir ima-logo.png');
+    assert.ok(fs.existsSync(path.join(sharedDir, 'assets/icon.ico')), 'debe existir icon.ico');
     assert.ok(shellHtml.includes('id="introVersionBadge"'), 'debe mostrar la versión de la app');
     assert.ok(shellHtml.includes('id="btnStartBibleIntro"'), 'debe incluir botón protagonista Iniciar');
 

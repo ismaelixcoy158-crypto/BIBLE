@@ -1,17 +1,17 @@
 # Módulo 9: Introducción Minimalista Startup IXCOY (Adaptativa al Tema) y Términos Únicos
 
 ## 1. Identidad Visual y Composición Minimalista
-La bienvenida al abrir BIBLE (en **Windows 10/11** y **Linux**) prioriza el minimalismo puro de alto impacto visual sin textos ni bloques innecesarios, mostrando exclusivamente:
-1. **Logotipo oficial de BIBLE** (`bible-logo.png`) sobre pedestal flotante limpio y aura sutil.
+La bienvenida al abrir **IMA** (en **Windows 10/11** y **Linux**) prioriza el minimalismo puro de alto impacto visual sin textos ni bloques innecesarios, mostrando exclusivamente:
+1. **Logotipo oficial de IMA** (`ima-logo.png`, generado desde `LOGO_IMA.jpeg`) sobre pedestal flotante limpio y aura sutil.
 2. **Frase oficial:** **`STARTUP IXCOY` · `Tecnología que avanza`**.
-3. **Versión activa de la aplicación** (`v0.2.4`) en píldora discreta.
+3. **Versión activa de la aplicación** (`v0.2.9`) en píldora discreta.
 4. **Línea fina de carga paralela** (`~750 ms`) que habilita el botón **`Iniciar`**.
 
 ---
 
 ## 2. Adaptación Automática al Modo / Tema Elegido (`variables.css` + `theme-preload.js`)
 
-- **Adaptación Nativa a los 8 Temas de BIBLE:**
+- **Adaptación Nativa a los 8 Temas de IMA:**
   - En [intro.css](../../src/renderer/shared/css/intro.css), el fondo, resplandor, tipografía, bordes y botón `Iniciar` consumen directamente las variables CSS del tema activo (`--bg-app`, `--bg-primary`, `--bg-surface`, `--text-primary`, `--accent-primary`, `--accent-hover`, `--text-inverse`, `--accent-glow`).
   - Se adapta automáticamente tanto a los modos claros pastel (*Warm Cream*, *Sage*, *Lavender*, *Peach*, *Sky*, *Rose*) como a los modos oscuros (*Dark Elegant*, *Dark Blue*).
 - **Cero Parpadeos desde el Primer Fotograma (`theme-preload.js`):**
@@ -23,4 +23,4 @@ La bienvenida al abrir BIBLE (en **Windows 10/11** y **Linux**) prioriza el mini
 ## 3. Aceptación Única de Términos y Ficha Técnica
 
 - **Persistencia Única (`shell.js`):** `initTermsAndConditions()` consulta y guarda `'terms_accepted'` en SQLite (`window.bibleAPI.db`) y `localStorage`, solicitando aceptación una sola vez tras instalar.
-- **Metadatos (`src/main/services/app-info-service.js`):** `getAppInfo()` provee `brand: 'IXCOY'`, `brandFullName: 'Startup IXCOY'`, `tagline: 'Tecnología que avanza'` y la versión viva de `package.json`.
+- **Metadatos (`src/main/services/app-info-service.js`):** `getAppInfo()` provee `name: 'IMA'`, `brand: 'IXCOY'`, `brandFullName: 'Startup IXCOY'`, `tagline: 'Tecnología que avanza'` y la versión viva de `package.json`.

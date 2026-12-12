@@ -2,11 +2,11 @@
 set -e
 
 echo "========================================================"
-echo "    Instalando BIBLE en este computador (Linux Mint)   "
+echo "     Instalando IMA en este computador (Linux Mint)    "
 echo "========================================================"
 
 APP_DIR="/home/ismadev/Escritorio/BIBLE"
-ICON_PATH="$APP_DIR/src/renderer/shared/assets/bible-logo.png"
+ICON_PATH="$APP_DIR/src/renderer/shared/assets/ima-logo.png"
 NODE_BIN_DIR="/home/ismadev/.nvm/versions/node/v20.20.2/bin"
 
 mkdir -p "$HOME/.local/bin"
@@ -37,36 +37,37 @@ EOF
 chmod +x "$HOME/.local/bin/start"
 
 echo "3. Creando lanzador para el Menú de Aplicaciones..."
-cat << EOF > "$HOME/.local/share/applications/bible.desktop"
+cat << EOF > "$HOME/.local/share/applications/ima.desktop"
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=BIBLE
+Name=IMA
 GenericName=Sistema Multimedia y Proyección
-Comment=Sistema Multimedia y Proyección para Iglesias Pentecostales
+Comment=Sistema Multimedia y Proyección para Iglesias
 Exec=$HOME/.local/bin/bible
 Icon=$ICON_PATH
 Path=$APP_DIR
 Terminal=false
 Categories=AudioVideo;Audio;Video;Utility;
 StartupNotify=true
-StartupWMClass=BIBLE
+StartupWMClass=IMA
 EOF
-chmod +x "$HOME/.local/share/applications/bible.desktop"
+chmod +x "$HOME/.local/share/applications/ima.desktop"
 
 echo "4. Creando acceso directo en el Escritorio..."
-cp "$HOME/.local/share/applications/bible.desktop" "$HOME/Escritorio/BIBLE.desktop"
-chmod +x "$HOME/Escritorio/BIBLE.desktop"
+cp "$HOME/.local/share/applications/ima.desktop" "$HOME/Escritorio/IMA.desktop"
+chmod +x "$HOME/Escritorio/IMA.desktop"
+ln -sf "$HOME/.local/bin/bible" "$HOME/.local/bin/ima"
 
 if command -v gio >/dev/null 2>&1; then
-    gio set "$HOME/Escritorio/BIBLE.desktop" metadata::trusted true 2>/dev/null || true
+    gio set "$HOME/Escritorio/IMA.desktop" metadata::trusted true 2>/dev/null || true
 fi
 
 echo "========================================================"
-echo "   ¡BIBLE instalado con éxito en este computador!       "
+echo "    ¡IMA instalado con éxito en este computador!        "
 echo "                                                        "
-echo "  • Icono en el Escritorio: Haz doble clic en BIBLE     "
-echo "  • En el Menú de Linux Mint: Búscalo como 'BIBLE'      "
-echo "  • En la Terminal: Escribe 'bible' o 'start bible'     "
+echo "  • Icono en el Escritorio: Haz doble clic en IMA       "
+echo "  • En el Menú de Linux Mint: Búscalo como 'IMA'        "
+echo "  • En la Terminal: Escribe 'ima' o 'bible'             "
 echo "========================================================"
 

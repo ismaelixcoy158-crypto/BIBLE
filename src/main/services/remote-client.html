@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <title>BIBLE — Control Remoto Universal</title>
+  <title>IMA — Control Remoto Universal</title>
   <style>
     :root {
       --bg-dark: #0f172a;
@@ -678,7 +678,7 @@
         <span id="pinConnectionLabel">Conectando a la laptop...</span>
       </div>
 
-      <h1 class="pin-title">BIBLE Control</h1>
+      <h1 class="pin-title">IMA Control</h1>
       <p class="pin-subtitle" id="pinSubtitle">Ingresa el código que muestra tu laptop:</p>
 
       <!-- Entrada unificada: BIB - [ • • • • ] -->
@@ -725,7 +725,7 @@
         <div class="header-status-dot"></div>
         <div class="header-title-wrap">
           <div class="header-title">
-            <span>BIBLE Control</span>
+            <span>IMA Control</span>
             <span class="header-room-badge" id="headerRoomBadge">BIB-7842</span>
           </div>
           <span id="connectionStateLabel" class="header-subtitle">En Línea (Cloud WSS)</span>
@@ -1059,13 +1059,13 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
           badge.style.background = 'rgba(34, 197, 94, 0.15)';
           badge.style.borderColor = 'rgba(34, 197, 94, 0.35)';
           if (dot) dot.style.background = 'var(--accent-green)';
-          label.textContent = text || 'Laptop BIBLE Conectada';
+          label.textContent = text || 'Laptop IMA Conectada';
         } else {
           badge.style.color = 'var(--accent-amber)';
           badge.style.background = 'rgba(245, 158, 11, 0.15)';
           badge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
           if (dot) dot.style.background = 'var(--accent-amber)';
-          label.textContent = text || 'Buscando laptop BIBLE...';
+          label.textContent = text || 'Buscando laptop IMA...';
         }
       }
 
@@ -1161,7 +1161,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
 
         // Manejar presencia / pong o actualización de estado de la laptop
         if (payload.type === 'pong' || payload.type === 'presence' || payload.type === 'state') {
-          updatePinConnectionStatus(true, 'Laptop BIBLE Conectada');
+          updatePinConnectionStatus(true, 'Laptop IMA Conectada');
         }
 
         // Respuesta a intento de PIN con error

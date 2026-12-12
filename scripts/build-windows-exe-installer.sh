@@ -23,21 +23,23 @@ sAppDir = fso.GetParentFolderName(WScript.ScriptFullName)
 sDesktop = oWS.SpecialFolders("Desktop")
 sPrograms = oWS.SpecialFolders("Programs")
 
-' Crear acceso directo en el Escritorio
+' Crear acceso directo en el Escritorio (reemplazando acceso directo previo si existia)
 On Error Resume Next
-Set oLink = oWS.CreateShortcut(sDesktop & "\BIBLE.lnk")
+If fso.FileExists(sDesktop & "\BIBLE.lnk") Then fso.DeleteFile sDesktop & "\BIBLE.lnk", True
+Set oLink = oWS.CreateShortcut(sDesktop & "\IMA.lnk")
 oLink.TargetPath = sAppDir & "\BIBLE.exe"
 oLink.WorkingDirectory = sAppDir
-oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
-oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
+oLink.IconLocation = sAppDir & "\IMA.ico,0"
+oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
 
 ' Crear acceso directo en el Menú Inicio (Programas)
-Set oLink = oWS.CreateShortcut(sPrograms & "\BIBLE.lnk")
+If fso.FileExists(sPrograms & "\BIBLE.lnk") Then fso.DeleteFile sPrograms & "\BIBLE.lnk", True
+Set oLink = oWS.CreateShortcut(sPrograms & "\IMA.lnk")
 oLink.TargetPath = sAppDir & "\BIBLE.exe"
 oLink.WorkingDirectory = sAppDir
-oLink.IconLocation = sAppDir & "\BIBLE.ico,0"
-oLink.Description = "BIBLE - Sistema Multimedia y Proyeccion"
+oLink.IconLocation = sAppDir & "\IMA.ico,0"
+oLink.Description = "IMA - Sistema Multimedia y Proyeccion"
 oLink.Save
 
 ' Habilitar comandos de terminal globales: "bible" y "bible update" desde cualquier CMD o PowerShell
@@ -116,10 +118,10 @@ rm -f "$BUILD_DIR/app.7z"
 echo "3. Creando archivo de configuración SFX..."
 cat << 'EOF' > "$BUILD_DIR/sfx-config.txt"
 ;!@Install@!UTF-8!
-Title="Instalador BIBLE"
-BeginPrompt="¿Desea instalar BIBLE en esta computadora?"
-ExtractDialogText="Instalando BIBLE en su equipo..."
-ExtractTitle="Instalando BIBLE..."
+Title="Instalador IMA"
+BeginPrompt="¿Desea instalar IMA en esta computadora?"
+ExtractDialogText="Instalando IMA en su equipo..."
+ExtractTitle="Instalando IMA..."
 InstallPath="%LOCALAPPDATA%\\Programs\\BIBLE"
 OverwriteMode="0"
 RunProgram="setup-install.bat"
@@ -156,7 +158,7 @@ SIZE_ZIP=$(stat -c%s "$DOWNLOADS_DIR/BIBLE-Windows-Portable.zip" 2>/dev/null || 
 cat << EOF > "$DOWNLOADS_DIR/version.json"
 {
   "version": "$VERSION",
-  "name": "BIBLE",
+  "name": "IMA",
   "releaseDate": "$(date -u +'%Y-%m-%d')",
   "files": {
     "installer": {
