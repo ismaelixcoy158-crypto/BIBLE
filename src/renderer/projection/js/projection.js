@@ -22,7 +22,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const slideImg = document.getElementById('slideImg');
   const bgAmbientLayer = document.getElementById('bgAmbientLayer');
   const bgVideoLayer = document.getElementById('bgVideoLayer');
+  const cameraTvLayer = document.getElementById('cameraTvLayer');
   const bgScrim = document.getElementById('bgScrim');
+  let camTvPc = null;
   const rouletteLayer = document.getElementById('rouletteLayer');
   const projRouletteTitle = document.getElementById('projRouletteTitle');
   const projectionRouletteCanvas = document.getElementById('projectionRouletteCanvas');
@@ -261,6 +263,47 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     } else {
       logoLayer.classList.remove('active');
+    }
+
+    // 2B. Cámara en vivo enviada hacia la TV del templo (siempre sin audio para evitar eco)
+    const camFeed = state.cameraFeed || {};
+    const camEnabled = Boolean(camFeed.enabled);
+    if (cameraTvLayer) {
+      if (camEnabled) {
+        cameraTvLayer.style.display = 'block';
+        cameraTvLayer.style.objectFit = camFeed.fit === 'contain' ? 'contain' : 'cover';
+        cameraTvLayer.style.transform = camFeed.mirror ? 'scaleX(-1) translateZ(0)' : 'translateZ(0)';
+        cameraTvLayer.muted = true;
+        cameraTvLayer.defaultMuted = true;
+        cameraTvLayer.volume = 0;
+
+        if (!cameraTvLayer.srcObject && window.bibleAPI?.transmission?.sendTvSignal) {
+          window.bibleAPI.transmission.sendTvSignal('operator', { type: 'tv-need-offer' });
+        }
+        if (bgAmbientLayer) bgAmbientLayer.style.display = 'none';
+        if (bgLayer) bgLayer.style.display = 'none';
+        if (bgVideoLayer) {
+          bgVideoLayer.pause();
+          bgVideoLayer.style.display = 'none';
+        }
+        if (camFeed.layout === 'camera-only') {
+          contentLayer.style.display = 'none';
+          if (slideLayer) slideLayer.style.display = 'none';
+          if (mediaSpotLayer) mediaSpotLayer.style.display = 'none';
+          if (rouletteLayer) rouletteLayer.style.display = 'none';
+          if (bgScrim) bgScrim.style.background = 'transparent';
+          return;
+        }
+      } else {
+        cameraTvLayer.style.display = 'none';
+        if (cameraTvLayer.srcObject) {
+          cameraTvLayer.srcObject = null;
+        }
+        if (camTvPc) {
+          try { camTvPc.close(); } catch (_err) {}
+          camTvPc = null;
+        }
+      }
     }
 
     // 3. Manejo de Borrar Texto (Clear Text)
@@ -513,7 +556,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       // Fondo dinámico (Video en bucle, Imagen local/HTTP, o Degradado)
-      if (background) {
+      if (camEnabled) {
+        if (bgAmbientLayer) bgAmbientLayer.style.display = 'none';
+        if (bgLayer) bgLayer.style.display = 'none';
+        if (bgVideoLayer) {
+          bgVideoLayer.pause();
+          bgVideoLayer.style.display = 'none';
+        }
+        if (bgScrim) {
+          bgScrim.style.background = 'rgba(0, 0, 0, 0.48)';
+          bgScrim.style.opacity = '1';
+        }
+      } else if (background) {
         let bgType = 'image';
         let bgUrl = '';
         let bgGradient = '';
@@ -638,10 +692,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       // 5. Modo de Color de Texto (Blanco para fondos oscuros, Negro para fondos claros)
-      const isDarkText = Boolean(
-        (customStyles && (customStyles.color === '#000000' || customStyles.color === 'black' || customStyles.theme === 'dark')) ||
-        (state.activeContent.textColor === 'black')
-      );
+      const isDarkText = camEnabled
+        ? false
+        : Boolean(
+          (customStyles && (customStyles.color === '#000000' || customStyles.color === 'black' || customStyles.theme === 'dark')) ||
+          (state.activeContent.textColor === 'black')
+        );
 
       if (isDarkText) {
         contentLayer.classList.add('dark-text');
@@ -664,7 +720,52 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (refBottom) refBottom.style.fontSize = customStyles.refFontSize;
         }
       }
+    } else if (camEnabled) {
+      contentLayer.style.display = 'none';
+      if (slideLayer) slideLayer.style.display = 'none';
+      if (mediaSpotLayer) mediaSpotLayer.style.display = 'none';
+      if (rouletteLayer) rouletteLayer.style.display = 'none';
+      if (bgScrim) bgScrim.style.background = 'transparent';
     }
+  }
+
+  // Receptor WebRTC loopback local para mostrar cámara sin eco en TV
+  if (window.bibleAPI?.transmission?.onTvSignal && cameraTvLayer) {
+    window.bibleAPI.transmission.onTvSignal(async (signal) => {
+      if (!signal || !signal.type) return;
+      if (signal.type === 'tv-offer' && signal.sdp) {
+        if (camTvPc) {
+          try { camTvPc.close(); } catch (_err) {}
+        }
+        camTvPc = new RTCPeerConnection();
+        camTvPc.ontrack = (event) => {
+          const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+          cameraTvLayer.srcObject = stream;
+          cameraTvLayer.muted = true;
+          cameraTvLayer.volume = 0;
+          cameraTvLayer.play().catch(() => {});
+        };
+        camTvPc.onicecandidate = (event) => {
+          if (event.candidate) {
+            window.bibleAPI.transmission.sendTvSignal('operator', {
+              type: 'tv-ice',
+              candidate: event.candidate.toJSON()
+            });
+          }
+        };
+        await camTvPc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        const answer = await camTvPc.createAnswer();
+        await camTvPc.setLocalDescription(answer);
+        await window.bibleAPI.transmission.sendTvSignal('operator', {
+          type: 'tv-answer',
+          sdp: { type: camTvPc.localDescription.type, sdp: camTvPc.localDescription.sdp }
+        });
+      } else if (signal.type === 'tv-ice' && signal.candidate && camTvPc) {
+        try {
+          await camTvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+        } catch (_err) {}
+      }
+    });
   }
 
   // Eventos de control de reproducción y sincronización de video de Spots

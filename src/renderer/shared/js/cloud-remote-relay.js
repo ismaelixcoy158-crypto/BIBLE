@@ -17,6 +17,7 @@ export class CloudRemoteRelay {
     this.broadcastDebounceTimer = null;
     this.lastClientActivityAt = 0;
     this.lastState = null;
+    this._camSignalHandlers = new Set();
 
     // Brokers públicos de alta disponibilidad WSS (HTTPS WebSockets)
     // Prioridad EMQX (conexión ultrarrápida sin problemas de enrutamiento IPv6)
@@ -107,6 +108,11 @@ export class CloudRemoteRelay {
       };
 
       this.client.onMessageArrived = (msg) => {
+        const camFromTopic = `bible/room/${this.roomId}/cam-from-phone`;
+        if (msg?.destinationName === camFromTopic) {
+          this.handleIncomingCameraSignal(msg.payloadString);
+          return;
+        }
         this.handleIncomingCommand(msg.payloadString);
       };
 
@@ -121,9 +127,11 @@ export class CloudRemoteRelay {
           console.log(`[CloudRemoteRelay] Conectado exitosamente a ${broker.name} WSS (Sala: ${this.roomId})`);
           this.notifyStatus(true, broker.name);
 
-          // Suscribirse a órdenes remotas para esta sala
+          // Suscribirse a órdenes remotas y señales de cámara para esta sala
           const cmdTopic = `bible/room/${this.roomId}/cmd`;
+          const camFromTopic = `bible/room/${this.roomId}/cam-from-phone`;
           this.client.subscribe(cmdTopic, { qos: 0 });
+          this.client.subscribe(camFromTopic, { qos: 0 });
 
           // Anunciar presencia inmediata de la laptop en la sala
           this.publishResponse({
@@ -333,6 +341,48 @@ export class CloudRemoteRelay {
       this.client.send(msg);
     } catch (err) {
       console.warn('[CloudRemoteRelay] Error al publicar respuesta:', err);
+    }
+  }
+
+  onCameraSignal(handler) {
+    if (typeof handler !== 'function') return () => {};
+    this._camSignalHandlers.add(handler);
+    return () => this._camSignalHandlers.delete(handler);
+  }
+
+  handleIncomingCameraSignal(rawPayload) {
+    let data = null;
+    try {
+      data = JSON.parse(rawPayload);
+    } catch (_err) {
+      return;
+    }
+    if (!data || !data.type) return;
+    this._camSignalHandlers.forEach((cb) => {
+      try {
+        cb(data);
+      } catch (err) {
+        console.warn('[CloudRemoteRelay] Error en handler de cámara:', err);
+      }
+    });
+  }
+
+  sendCameraSignal(payloadObj) {
+    if (!this.isConnected || !this.client || !this.roomId) return false;
+    try {
+      const topic = `bible/room/${this.roomId}/cam-to-phone`;
+      const msg = new window.Paho.MQTT.Message(JSON.stringify({
+        roomId: this.roomId,
+        timestamp: Date.now(),
+        ...payloadObj
+      }));
+      msg.destinationName = topic;
+      msg.qos = 0;
+      this.client.send(msg);
+      return true;
+    } catch (err) {
+      console.warn('[CloudRemoteRelay] Error al publicar señal de cámara:', err);
+      return false;
     }
   }
 

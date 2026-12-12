@@ -1,0 +1,112 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const { TransmissionService, QUALITY_PRESETS } = require('../../src/main/services/transmission-service.js');
+const { ProjectionService } = require('../../src/main/services/projection-service.js');
+
+describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y TV', () => {
+  const rootDir = path.join(__dirname, '../..');
+
+  it('debe reutilizar Room/PIN y QRCode para generar enlace seguro HTTPS de cámara móvil', () => {
+    const mockProjection = new ProjectionService();
+    const mockRemote = {
+      getStatus: () => ({ roomId: 'BIB-9090', pin: '4321', ip: '192.168.1.50' })
+    };
+    const svc = new TransmissionService({
+      remoteService: mockRemote,
+      projection: mockProjection
+    });
+
+    const qrInfo = svc.getPhoneQrInfo();
+    assert.equal(qrInfo.roomId, 'BIB-9090');
+    assert.equal(qrInfo.pin, '4321');
+    assert.equal(qrInfo.quality, '1080p');
+    assert.ok(qrInfo.cameraUrl.startsWith('https://bible-remote-ixcoy.web.app/camara?'));
+    assert.ok(qrInfo.cameraUrl.includes('room=BIB-9090'));
+    assert.ok(qrInfo.cameraUrl.includes('pin=4321'));
+    assert.ok(qrInfo.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
+    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 10000);
+  });
+
+  it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {
+    const mockProjection = new ProjectionService();
+    const emitted = [];
+    const svc = new TransmissionService({
+      remoteService: { getStatus: () => ({ roomId: 'BIB-1111', pin: '0000' }) },
+      projection: mockProjection,
+      windowProvider: () => ({
+        operatorWindow: {
+          isDestroyed: () => false,
+          webContents: { send: (_ch, data) => emitted.push(data) }
+        }
+      })
+    });
+
+    const s1 = svc.setCameraToTv(true, { cameraTvLayout: 'camera-only', tvVideoFit: 'contain', mirrorCamera: true });
+    assert.equal(s1.cameraToTv, true);
+    assert.equal(mockProjection.getState().cameraFeed.enabled, true);
+    assert.equal(mockProjection.getState().cameraFeed.layout, 'camera-only');
+    assert.equal(mockProjection.getState().cameraFeed.fit, 'contain');
+    assert.equal(mockProjection.getState().cameraFeed.mirror, true);
+    assert.equal(emitted.length, 1);
+
+    // Ignorar valores inválidos preservando los válidos
+    const s2 = svc.setConfig({ quality: 'invalid', routeMode: 'invalid', tvVideoFit: 'cover' });
+    assert.equal(s2.quality, '1080p');
+    assert.equal(s2.routeMode, 'church-and-stream');
+    assert.equal(s2.tvVideoFit, 'cover');
+
+    const tel = svc.updatePhoneTelemetry({
+      connected: true,
+      deviceLabel: 'Pixel Trasera',
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      bitrateKbps: 7850,
+      latencyMs: 14,
+      battery: 88
+    });
+    assert.equal(tel.phoneStatus.connected, true);
+    assert.equal(tel.phoneStatus.width, 1920);
+    assert.equal(tel.phoneStatus.battery, 88);
+  });
+
+  it('preferH264Codec debe priorizar códecs H.264 en SDP para máxima fluidez móvil', async () => {
+    const { preferH264Codec } = await import('../../src/renderer/shared/js/transmission-engine.js');
+    const sampleSdp = [
+      'v=0',
+      'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96 98 102 103',
+      'a=rtpmap:96 VP8/90000',
+      'a=rtpmap:98 VP9/90000',
+      'a=rtpmap:102 H264/90000',
+      'a=rtpmap:103 H264/90000'
+    ].join('\r\n');
+
+    const updated = preferH264Codec(sampleSdp);
+    assert.ok(updated.includes('m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 98'));
+  });
+
+  it('debe integrar CloudRemoteRelay, IPC, Preload, Proyección anti-eco y web /camara', () => {
+    const relay = fs.readFileSync(path.join(rootDir, 'src/renderer/shared/js/cloud-remote-relay.js'), 'utf8');
+    const ipc = fs.readFileSync(path.join(rootDir, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preload = fs.readFileSync(path.join(rootDir, 'src/preload/preload.js'), 'utf8');
+    const projHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/projection.html'), 'utf8');
+    const projJs = fs.readFileSync(path.join(rootDir, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const shellHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/shared/shell.html'), 'utf8');
+    const camHtml = fs.readFileSync(path.join(rootDir, 'docs/camara.html'), 'utf8');
+    const firebaseCfg = fs.readFileSync(path.join(rootDir, 'firebase.json'), 'utf8');
+
+    assert.ok(relay.includes('cam-from-phone') && relay.includes('cam-to-phone'));
+    assert.ok(ipc.includes("'transmissions'") && ipc.includes("ipcMain.handle('transmission:tv-signal'"));
+    assert.ok(preload.includes('transmission:') && preload.includes('sendTvSignal'));
+    assert.ok(projHtml.includes('id="cameraTvLayer"') && projHtml.includes('muted'));
+    assert.ok(projJs.includes('cameraTvLayer.muted = true') && projJs.includes('cameraTvLayer.volume = 0'));
+    assert.ok(shellHtml.includes('data-module="transmissions"') && shellHtml.includes('id="btnQuickCameraToTv"'));
+    assert.ok(camHtml.includes('maintain-resolution') && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
+    assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
+  });
+});
+

@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.27] — 2026-12-12 (Nuevo Módulo «Transmisiones» Fase 1: Cámara Inalámbrica Pro por QR y Envío en Vivo a la TV)
+
+### Módulo Reutilizable y Motor Persistente (`transmission-service.js`, `transmission-engine.js`, `transmissions/`)
+- **Cámara del Teléfono sin Cables en Alta Calidad (`docs/camara.html`, `/camara`):**
+  - Reutiliza la Sala/PIN oficial, `QRCode` (`qrcode-generator.js`) y `CloudRemoteRelay` (MQTT WSS) para emparejar mediante código QR el cliente seguro HTTPS en `https://bible-remote-ixcoy.web.app/camara`.
+  - Transmite video **WebRTC P2P directo por la red local** con prioridad **H.264 por hardware**, `maintain-resolution`, presets de `4 / 8 / 10 Mbps` (`720p`, `1080p`, `1080p60`), enfoque/exposición continuos, cambio de lente, zoom, linterna, `WakeLock`, candado anti-toques y recuperación automática con último fotograma sin pantalla negra.
+  - Soporta también entrada directa de cámara **USB / Capturadora HDMI** compartiendo la misma salida persistente aunque el operador navegue por Biblia o Coros.
+- **Puente en Vivo a la TV del Templo (`projection.html`, `projection.js`, `projection-service.js`):**
+  - Túnel WebRTC local entre ventanas (`transmission:tv-signal`) con audio estrictamente silenciado (`muted = true`, `volume = 0`) en la TV para cero eco/chillido con el sonido del templo.
+  - Incluye botón rápido **Cámara → TV** en la barra superior, modos *Cámara de Fondo + Versículos/Coros* y *Solo Cámara Limpia*, más ajuste de encuadre (`cover` / `contain`) y espejo.
+- **Pruebas y Documentación:** agregada suite en `tests/unit/transmission-service.test.js` y documentación en [docs/modules/10-transmissions.md](../modules/10-transmissions.md).
+
+---
+
 ## [0.2.26] — 2026-12-12 (Entrada Minimalista «STARTUP IXCOY» y Coreografía Animada al Ingresar)
 
 ### Diseño y Transición Mejorados (`shell.html`, `intro.css`, `startup-intro.js`, `app-info-service.js`)

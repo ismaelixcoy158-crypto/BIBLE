@@ -1,0 +1,268 @@
+/**
+ * IMA — TransmissionsController
+ * Interfaz del módulo Transmisiones conectada al motor persistente shared/transmission-engine.js.
+ * Al cambiar de módulo, el motor sigue vivo y este controlador reconecta/desconecta la vista limpiamente.
+ */
+export class TransmissionsController {
+  constructor() {
+    this.engine = window.transmissionEngine;
+    this._currentQrUrl = '';
+    this._unsubEngine = null;
+    this.cacheElements();
+    this.init();
+  }
+
+  cacheElements() {
+    this.connBadge = document.getElementById('transConnBadge');
+    this.resChip = document.getElementById('transResChip');
+    this.bitrateChip = document.getElementById('transBitrateChip');
+    this.latencyChip = document.getElementById('transLatencyChip');
+    this.batteryChip = document.getElementById('transBatteryChip');
+
+    this.previewVideo = document.getElementById('transCamPreviewVideo');
+    this.freezeImg = document.getElementById('transCamFreezeImg');
+    this.emptyOverlay = document.getElementById('transEmptyOverlay');
+    this.reconnectBanner = document.getElementById('transReconnectBanner');
+
+    this.btnToggleCamToTv = document.getElementById('btnToggleCamToTv');
+    this.txtBtnToggleCamToTv = document.getElementById('txtBtnToggleCamToTv');
+    this.selTvLayout = document.getElementById('selTvLayout');
+    this.selTvFit = document.getElementById('selTvFit');
+    this.chkMirrorCam = document.getElementById('chkMirrorCam');
+
+    this.tabPhoneQr = document.getElementById('tabSourcePhoneQr');
+    this.tabUsbCam = document.getElementById('tabSourceUsbCam');
+    this.panelPhoneQr = document.getElementById('panelPhoneQr');
+    this.panelUsbCamera = document.getElementById('panelUsbCamera');
+
+    this.qrBox = document.getElementById('transQrBox');
+    this.roomCodeEl = document.getElementById('transRoomCode');
+    this.roomPinEl = document.getElementById('transRoomPin');
+    this.btnCopyCamUrl = document.getElementById('btnCopyCamUrl');
+    this.btnDisconnectPhone = document.getElementById('btnDisconnectPhone');
+    this.selCamQuality = document.getElementById('selCamQuality');
+    this.btnRemoteFlip = document.getElementById('btnRemoteFlip');
+    this.btnRemoteTorch = document.getElementById('btnRemoteTorch');
+    this.btnRemoteReconnect = document.getElementById('btnRemoteReconnect');
+
+    this.selUsbCamera = document.getElementById('selUsbCamera');
+    this.btnRefreshUsbCams = document.getElementById('btnRefreshUsbCams');
+    this.btnStartUsbCam = document.getElementById('btnStartUsbCam');
+    this.btnStopUsbCam = document.getElementById('btnStopUsbCam');
+  }
+
+  async init() {
+    this.bindEvents();
+    await this.loadQrInfo();
+    await this.loadUsbCameras();
+
+    if (this.engine?.subscribe) {
+      this._unsubEngine = this.engine.subscribe((snapshot) => {
+        if (!document.body.contains(this.previewVideo)) {
+          this._unsubEngine?.();
+          this._unsubEngine = null;
+          return;
+        }
+        this.renderSnapshot(snapshot);
+      });
+    }
+  }
+
+  bindEvents() {
+    this.tabPhoneQr?.addEventListener('click', () => this.switchSourceTab('phone-qr'));
+    this.tabUsbCam?.addEventListener('click', () => this.switchSourceTab('usb-camera'));
+
+    this.btnToggleCamToTv?.addEventListener('click', async () => {
+      const current = Boolean(this.engine?.state?.cameraToTv);
+      await window.bibleAPI?.transmission?.setCameraToTv?.(!current);
+    });
+
+    this.selTvLayout?.addEventListener('change', async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({ cameraTvLayout: this.selTvLayout.value });
+    });
+
+    this.selTvFit?.addEventListener('change', async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({ tvVideoFit: this.selTvFit.value });
+    });
+
+    this.chkMirrorCam?.addEventListener('change', async () => {
+      await window.bibleAPI?.transmission?.setConfig?.({ mirrorCamera: this.chkMirrorCam.checked });
+    });
+
+    this.selCamQuality?.addEventListener('change', async () => {
+      const quality = this.selCamQuality.value;
+      await window.bibleAPI?.transmission?.setConfig?.({ quality });
+      await this.loadQrInfo();
+      this.engine?.sendPhoneCommand?.({ type: 'cam-set-quality', quality });
+    });
+
+    this.btnCopyCamUrl?.addEventListener('click', async () => {
+      if (!this._currentQrUrl) return;
+      try {
+        await navigator.clipboard.writeText(this._currentQrUrl);
+        const orig = this.btnCopyCamUrl.textContent;
+        this.btnCopyCamUrl.textContent = '¡Copiado!';
+        setTimeout(() => {
+          if (this.btnCopyCamUrl) this.btnCopyCamUrl.textContent = orig;
+        }, 1800);
+      } catch (_err) {}
+    });
+
+    this.btnDisconnectPhone?.addEventListener('click', () => {
+      this.engine?.disconnectPhoneCamera?.();
+    });
+
+    this.btnRemoteFlip?.addEventListener('click', () => {
+      this.engine?.sendPhoneCommand?.({ type: 'cam-flip' });
+    });
+
+    this.btnRemoteTorch?.addEventListener('click', () => {
+      this.engine?.sendPhoneCommand?.({ type: 'cam-toggle-torch' });
+    });
+
+    this.btnRemoteReconnect?.addEventListener('click', () => {
+      this.engine?.sendPhoneCommand?.({
+        type: 'cam-reconnect',
+        quality: this.selCamQuality?.value || '1080p'
+      });
+    });
+
+    this.btnRefreshUsbCams?.addEventListener('click', () => this.loadUsbCameras());
+    this.btnStartUsbCam?.addEventListener('click', async () => {
+      await this.engine?.startUsbCamera?.(this.selUsbCamera?.value || '');
+    });
+    this.btnStopUsbCam?.addEventListener('click', async () => {
+      this.engine?.stopUsbCamera?.();
+    });
+  }
+
+  async switchSourceTab(mode) {
+    const isUsb = mode === 'usb-camera';
+    this.tabPhoneQr?.classList.toggle('active', !isUsb);
+    this.tabUsbCam?.classList.toggle('active', isUsb);
+    if (this.panelPhoneQr) this.panelPhoneQr.style.display = isUsb ? 'none' : 'flex';
+    if (this.panelUsbCamera) this.panelUsbCamera.style.display = isUsb ? 'flex' : 'none';
+    await window.bibleAPI?.transmission?.setConfig?.({ sourceMode: mode });
+  }
+
+  async loadQrInfo() {
+    if (!window.bibleAPI?.transmission?.getQrInfo) return;
+    try {
+      const info = await window.bibleAPI.transmission.getQrInfo();
+      this._currentQrUrl = info.cameraUrl || '';
+      if (this.roomCodeEl) this.roomCodeEl.textContent = info.roomId || '—';
+      if (this.roomPinEl) this.roomPinEl.textContent = info.pin || '—';
+      if (this.qrBox && info.qrSvg) {
+        this.qrBox.innerHTML = info.qrSvg;
+      }
+    } catch (_err) {}
+  }
+
+  async loadUsbCameras() {
+    if (!this.selUsbCamera || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+      this.selUsbCamera.innerHTML = '';
+      if (!videoInputs.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No se detectaron cámaras USB/HDMI';
+        this.selUsbCamera.appendChild(opt);
+        return;
+      }
+      videoInputs.forEach((dev, idx) => {
+        const opt = document.createElement('option');
+        opt.value = dev.deviceId;
+        opt.textContent = dev.label || `Cámara ${idx + 1}`;
+        this.selUsbCamera.appendChild(opt);
+      });
+    } catch (_err) {}
+  }
+
+  renderSnapshot(snapshot) {
+    if (!snapshot) return;
+    const { state, activeStream, reconnecting, lastFreezeDataUrl } = snapshot;
+    const phone = state?.phoneStatus || {};
+
+    // 1. Stream de video vivo
+    if (this.previewVideo) {
+      if (activeStream && this.previewVideo.srcObject !== activeStream) {
+        this.previewVideo.srcObject = activeStream;
+        this.previewVideo.play().catch(() => {});
+      } else if (!activeStream && this.previewVideo.srcObject) {
+        this.previewVideo.srcObject = null;
+      }
+      this.previewVideo.style.objectFit = state?.tvVideoFit === 'contain' ? 'contain' : 'cover';
+      this.previewVideo.style.transform = state?.mirrorCamera ? 'scaleX(-1)' : 'none';
+    }
+
+    // 2. Recuperación visual sin pantalla negra ante micro-corte Wi-Fi
+    if (this.freezeImg && this.reconnectBanner) {
+      if (reconnecting && lastFreezeDataUrl) {
+        this.freezeImg.src = lastFreezeDataUrl;
+        this.freezeImg.style.display = 'block';
+        this.reconnectBanner.style.display = 'block';
+      } else {
+        this.freezeImg.style.display = 'none';
+        this.reconnectBanner.style.display = 'none';
+      }
+    }
+
+    if (this.emptyOverlay) {
+      this.emptyOverlay.style.display = (activeStream || (reconnecting && lastFreezeDataUrl)) ? 'none' : 'flex';
+    }
+
+    // 3. Estado y telemetría
+    if (this.connBadge) {
+      if (reconnecting) {
+        this.connBadge.className = 'trans-status-pill is-reconnecting';
+        this.connBadge.textContent = 'Reconectando teléfono...';
+      } else if (activeStream) {
+        this.connBadge.className = 'trans-status-pill is-live';
+        this.connBadge.textContent = state?.sourceMode === 'usb-camera'
+          ? 'Cámara USB / HDMI Activa'
+          : `Conectado: ${phone.deviceLabel || 'Teléfono HD'}`;
+      } else {
+        this.connBadge.className = 'trans-status-pill';
+        this.connBadge.textContent = 'Esperando cámara';
+      }
+    }
+
+    if (this.resChip) {
+      this.resChip.textContent = phone.width && phone.height
+        ? `${phone.width}×${phone.height} · ${phone.fps || 30} fps`
+        : (activeStream ? 'Video activo' : '—');
+    }
+    if (this.bitrateChip) {
+      this.bitrateChip.textContent = phone.bitrateKbps > 0
+        ? `${(phone.bitrateKbps / 1000).toFixed(1)} Mbps`
+        : '— Mbps';
+    }
+    if (this.latencyChip) {
+      this.latencyChip.textContent = phone.latencyMs > 0 ? `${phone.latencyMs} ms` : '— ms';
+    }
+    if (this.batteryChip) {
+      if (phone.battery !== null && phone.battery !== undefined && state?.sourceMode === 'phone-qr') {
+        this.batteryChip.style.display = 'inline-flex';
+        this.batteryChip.textContent = `🔋 ${phone.battery}%`;
+      } else {
+        this.batteryChip.style.display = 'none';
+      }
+    }
+
+    // 4. Sincronizar controles TV
+    const camToTv = Boolean(state?.cameraToTv);
+    if (this.btnToggleCamToTv && this.txtBtnToggleCamToTv) {
+      this.btnToggleCamToTv.classList.toggle('is-tv-live', camToTv);
+      this.txtBtnToggleCamToTv.textContent = camToTv
+        ? 'Quitar Cámara de la TV'
+        : 'Enviar Cámara a TV del Templo';
+    }
+    if (this.selTvLayout && state?.cameraTvLayout) this.selTvLayout.value = state.cameraTvLayout;
+    if (this.selTvFit && state?.tvVideoFit) this.selTvFit.value = state.tvVideoFit;
+    if (this.chkMirrorCam) this.chkMirrorCam.checked = Boolean(state?.mirrorCamera);
+    if (this.selCamQuality && state?.quality) this.selCamQuality.value = state.quality;
+  }
+}
+

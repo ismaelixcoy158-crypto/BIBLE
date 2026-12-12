@@ -1,0 +1,161 @@
+<div class="trans-container">
+  <!-- Encabezado del Módulo -->
+  <header class="trans-header">
+    <div class="trans-header-left">
+      <div class="trans-badge-tag">CÁMARA INALÁMBRICA Y TELEVISIÓN EN VIVO</div>
+      <h2>Transmisiones y Cámara del Templo</h2>
+      <p>Conecta la cámara de tu teléfono sin cables en alta definición y envíala en vivo hacia la TV de la iglesia.</p>
+    </div>
+    <div class="trans-header-actions">
+      <span id="transConnBadge" class="trans-status-pill is-waiting">Esperando cámara</span>
+    </div>
+  </header>
+
+  <div class="trans-grid">
+    <!-- Panel Izquierdo: Monitor de Cámara y Envío a TV -->
+    <section class="trans-card trans-monitor-card">
+      <div class="trans-card-head">
+        <span class="trans-card-title">Monitor de Cámara en Vivo</span>
+        <div class="trans-telemetry-chips">
+          <span id="transResChip" class="trans-chip">—</span>
+          <span id="transBitrateChip" class="trans-chip">— Mbps</span>
+          <span id="transLatencyChip" class="trans-chip">— ms</span>
+          <span id="transBatteryChip" class="trans-chip" style="display: none;">🔋 —%</span>
+        </div>
+      </div>
+
+      <div class="trans-stage-frame" id="transStageFrame">
+        <video id="transCamPreviewVideo" class="trans-preview-video" autoplay playsinline muted></video>
+        <img id="transCamFreezeImg" class="trans-freeze-img" alt="Último fotograma en vivo" style="display: none;">
+        <div id="transEmptyOverlay" class="trans-empty-overlay">
+          <svg class="icon icon-xl" viewBox="0 0 24 24" style="width: 46px; height: 46px; opacity: 0.5;">
+            <path d="m22 8-6 4 6 4V8Z"/>
+            <rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+          </svg>
+          <strong>Sin señal de cámara activa</strong>
+          <span>Escanea el código QR con tu teléfono o selecciona una cámara USB / capturadora HDMI.</span>
+        </div>
+        <div id="transReconnectBanner" class="trans-reconnect-banner" style="display: none;">
+          Reconectando señal inalámbrica del teléfono... manteniendo imagen estable
+        </div>
+      </div>
+
+      <!-- Control Principal: TV del Templo -->
+      <div class="trans-tv-control-box">
+        <div class="trans-tv-primary-row">
+          <button id="btnToggleCamToTv" class="btn btn-primary trans-tv-cta" type="button">
+            <svg class="icon icon-sm" viewBox="0 0 24 24">
+              <rect width="20" height="14" x="2" y="3" rx="2"/>
+              <path d="M8 21h8M12 17v4"/>
+            </svg>
+            <span id="txtBtnToggleCamToTv">Enviar Cámara a TV del Templo</span>
+          </button>
+
+          <span class="trans-mute-note" title="Para evitar chillido con bocinas del templo">
+            🔇 Audio TV silenciado (anti-eco)
+          </span>
+        </div>
+
+        <div class="trans-tv-options-row">
+          <label class="trans-field-inline">
+            <span>Cómo se ve en TV:</span>
+            <select id="selTvLayout" class="trans-select">
+              <option value="background-with-text">Cámara de Fondo + Versículos / Coros</option>
+              <option value="camera-only">Solo Cámara Limpia (Pantalla Completa)</option>
+            </select>
+          </label>
+
+          <label class="trans-field-inline">
+            <span>Ajuste de encuadre:</span>
+            <select id="selTvFit" class="trans-select">
+              <option value="cover">Llenar toda la TV</option>
+              <option value="contain">Ver encuadre completo (sin recortes)</option>
+            </select>
+          </label>
+
+          <label class="trans-checkbox-inline">
+            <input type="checkbox" id="chkMirrorCam">
+            <span>Espejo horizontal</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel Derecho: Fuente de Cámara (Teléfono QR / USB HDMI) -->
+    <section class="trans-card trans-source-card">
+      <div class="trans-tabs-row">
+        <button id="tabSourcePhoneQr" class="trans-tab-btn active" type="button">Teléfono por QR (Sin Cables)</button>
+        <button id="tabSourceUsbCam" class="trans-tab-btn" type="button">Cámara USB / HDMI</button>
+      </div>
+
+      <!-- Subpanel A: Teléfono inalámbrico por QR -->
+      <div id="panelPhoneQr" class="trans-source-panel">
+        <div class="trans-qr-row">
+          <div id="transQrBox" class="trans-qr-box" title="Escanea desde la cámara del teléfono">
+            <span>Generando QR...</span>
+          </div>
+          <div class="trans-qr-meta">
+            <span class="trans-meta-kicker">CONEXIÓN DIRECTA HD</span>
+            <div class="trans-room-row">
+              <span>Sala: <strong id="transRoomCode">—</strong></span>
+              <span>PIN: <strong id="transRoomPin">—</strong></span>
+            </div>
+            <p class="trans-meta-desc">
+              Escanea el QR con la cámara del celular para abrir <strong>IMA Cámara Pro</strong> en HTTPS seguro (sin instalar aplicaciones).
+            </p>
+            <div class="trans-mini-actions">
+              <button id="btnCopyCamUrl" class="btn btn-secondary btn-sm" type="button">Copiar enlace</button>
+              <button id="btnDisconnectPhone" class="btn btn-secondary btn-sm" type="button">Desconectar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="trans-form-block">
+          <label class="trans-label" for="selCamQuality">Calidad y Bitrate Inalámbrico:</label>
+          <select id="selCamQuality" class="trans-select">
+            <option value="720p">Estable HD (720p · 4 Mbps)</option>
+            <option value="1080p" selected>Alta Calidad (1080p · 8 Mbps · H.264)</option>
+            <option value="1080p60">Estudio 5GHz (1080p60 · 10 Mbps)</option>
+          </select>
+        </div>
+
+        <div class="trans-remote-controls">
+          <span class="trans-label">Control remoto del teléfono conectado:</span>
+          <div class="trans-remote-btn-row">
+            <button id="btnRemoteFlip" class="btn btn-secondary btn-sm" type="button">Voltear lente</button>
+            <button id="btnRemoteTorch" class="btn btn-secondary btn-sm" type="button">Luz / Flash</button>
+            <button id="btnRemoteReconnect" class="btn btn-secondary btn-sm" type="button">Reconectar señal</button>
+          </div>
+        </div>
+
+        <div class="trans-tip-banner">
+          <strong>Tip de máxima nitidez a distancia:</strong> Conecta el teléfono al <strong>Wi-Fi 5 GHz</strong> (o activa el Hotspot 5 GHz de la laptop). El video viajará directo por tu red local sin perder resolución al caminar.
+        </div>
+      </div>
+
+      <!-- Subpanel B: Cámara USB / Capturadora HDMI -->
+      <div id="panelUsbCamera" class="trans-source-panel" style="display: none;">
+        <div class="trans-form-block">
+          <label class="trans-label" for="selUsbCamera">Cámara USB o Capturadora HDMI:</label>
+          <div class="trans-usb-row">
+            <select id="selUsbCamera" class="trans-select"></select>
+            <button id="btnRefreshUsbCams" class="btn btn-secondary btn-sm" type="button">Actualizar</button>
+          </div>
+        </div>
+        <div class="trans-mini-actions">
+          <button id="btnStartUsbCam" class="btn btn-primary btn-sm" type="button">Activar Cámara USB</button>
+          <button id="btnStopUsbCam" class="btn btn-secondary btn-sm" type="button">Detener USB</button>
+        </div>
+        <p class="trans-meta-desc">
+          Usa la misma salida compartida hacia la TV y futuras transmisiones en vivo cuando conectes una webcam o cámara profesional por capturadora HDMI.
+        </p>
+      </div>
+
+      <!-- Tarjeta informativa de integración Fase 2 sobre el mismo módulo -->
+      <div class="trans-phase-roadmap">
+        <strong>Módulo Unificado:</strong> Esta misma entrada de cámara alimentará en la siguiente fase la transmisión simultánea a <strong>Facebook Live + TikTok Live</strong> y las plecas inteligentes de Biblia/Coros.
+      </div>
+    </section>
+  </div>
+</div>
+
