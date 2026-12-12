@@ -4,6 +4,16 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.11] — 2026-12-11 (Nuevo Logotipo Minimalista Oficial de **IMA** desde `LOGO.jpeg`)
+
+### Nuevo Emblema Minimalista de Alta Visibilidad en Escritorio (`Windows 10/11`, `Linux` y `Android`)
+- **Acabado Flagship de Escritorio (`ima-logo.png`, `icon.ico`, `ic_launcher.png`):**
+  - Integrado el nuevo diseño minimalista (`LOGO.jpeg`) con suavizado subpíxel 2× libre de compresión JPEG, color teal enriquecido (`#035266`) y encuadre ampliado (`876 px`) sobre tarjeta porcelana redondeada con sombra suave y borde definido para lograr máxima calidad y visibilidad a `32 px`, `48 px`, `64 px` y `256 px` sobre cualquier fondo de escritorio claro u oscuro.
+  - Generadas las 7 resoluciones de `src/renderer/shared/assets/icon.ico` (`256` a `16 px`) con nitidez optimizada por nivel para barra de tareas y accesos directos de Windows, además de `src/assets/icons/ima-logo.png` e íconos Android `mipmap-*`.
+  - Limpiados los marcos duplicados en `.intro-logo-pedestal` (`intro.css`) y `.brand-logo-mark` (`shell.css`).
+
+---
+
 ## [0.2.10] — 2026-12-11 (Logotipo **IMA** Transparente sin Fondo Negro y Mayor Tamaño en Escritorio)
 
 ### Logotipo Oficial sin Fondo Negro y Encuadre Completo (`Windows 10/11`, `Linux` y `Android`)
