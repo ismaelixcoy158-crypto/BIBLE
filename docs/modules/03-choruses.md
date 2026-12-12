@@ -32,7 +32,7 @@ Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Cori
 ## 5. Modo Repertorio (Listas de Culto)
 - Creación de listas para el día (ej. *Culto Domingo Mañana*, *Vigilia de Oración*).
 - Agregar, reordenar (subir/bajar) y eliminar coritos de la lista.
-- **Guardado automático desde Internet:** Al pulsar `+ Repertorio` sobre un canto web aún no guardado (`id = null`), `ensureCurrentChorusPersisted()` lo guarda automáticamente en SQLite (evitando duplicados) y luego lo añade al repertorio seleccionado.
+- **Guardado automático desde Internet:** Al pulsar `+ Repertorio` sobre un canto web aún no guardado (`id = null`), `ensureCurrentChorusPersisted()` lo guarda automáticamente en SQLite reutilizando coincidencias existentes por título (`returnExisting: true`, evitando errores `UNIQUE` o `NOT NULL`), crea el repertorio del día si aún no existía ninguno y añade el canto mediante `addCurrentChorusToPlaylistAndSync()`.
 - Selección en un solo clic del siguiente corito planificado.
 
 ## 6. Fondos y Personalización

@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.18] — 2026-12-11 (Blindaje SQLite por Título Único, Repertorio Automático y Prueba Real Integrada)
+
+### Correcciones Adicionales (`choruses.repository.js`, `choruses.js`)
+- **Protección contra `UNIQUE` y Claves Foráneas en `ChorusesRepository.create`:**
+  - Agregado `returnExisting: true` para reutilizar automáticamente cualquier alabanza ya guardada con igual título (`COLLATE NOCASE`, `idx_choruses_title_unique`) al guardar desde resultados web (`Guardar`, `+ Añadir y Guardar`, `+ Repertorio` y `ensureCurrentChorusPersisted`).
+  - Validación segura de `category_id` frente a `chorus_categories` antes de insertar.
+- **Repertorio del Día Automático (`addCurrentChorusToPlaylistAndSync`):**
+  - Unificado el guardado y sincronización con `addCurrentChorusToPlaylistAndSync()`; si el usuario aún no había creado ningún repertorio y pulsa `+ Repertorio`, crea automáticamente la lista del día y agrega la alabanza en un solo paso.
+- **Pruebas:** agregado flujo real completo conectado a `DatabaseManager` y `ChorusesRepository` SQLite en `tests/unit/choruses-repository.test.js`.
+
+---
+
 ## [0.2.17] — 2026-12-11 (Guardado Automático de Alabanzas de Internet al Añadir al Repertorio)
 
 ### Corrección en Coros y Repertorio (`choruses.js`, `choruses.repository.js`)

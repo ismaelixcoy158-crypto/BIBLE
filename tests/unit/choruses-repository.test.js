@@ -155,7 +155,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     }
   });
 
-  const createMockChorusesController = ({ searchSpontaneous, searchOnline, projectSlide } = {}) => {
+  const createMockChorusesController = ({ searchSpontaneous, searchOnline, projectSlide, chorusesApiOverrides } = {}) => {
     const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
     const scriptSource = rawSource
       .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
@@ -334,7 +334,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
               return [];
             },
             getPlaylistItems: async () => playlistAdds.map((p, idx) => ({ id: p.chId, position: idx + 1 })),
-            getPlaylists: async () => [{ id: 10, name: 'Culto Domingo' }]
+            getPlaylists: async () => [{ id: 10, name: 'Culto Domingo' }],
+            ...(chorusesApiOverrides || {})
           }
         }
       },
@@ -595,6 +596,61 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(modalRep.getStats().createdChoruses.length, 1);
     assert.equal(modalRep.getStats().playlistAdds.length, 1);
     assert.equal(modalRep.getStats().playlistAdds[0].chId, 900);
+
+    // 3. Flujo real conectado a SQLite (DatabaseManager + ChorusesRepository):
+    //    - Crea automáticamente el repertorio del día cuando no hay ninguno creado
+    //    - Reutiliza el canto si ya existía con igual título (sin choque UNIQUE idx_choruses_title_unique)
+    //    - Tolera category_id inexistente por FK
+    const realFlow = createMockChorusesController({
+      chorusesApiOverrides: {
+        getAll: async (catId) => repo.getAll(catId || null),
+        getById: async (id) => repo.getById(id),
+        searchSpontaneous: async (q, lim) => repo.searchSpontaneous(q, lim),
+        create: async (data) => repo.create(data),
+        getPlaylists: async () => repo.getPlaylists(),
+        createPlaylist: async (p) => repo.createPlaylist(p.name || p, p.serviceDate || null),
+        getPlaylistItems: async (id) => repo.getPlaylistItems(id),
+        addToPlaylist: async (plId, chId) => repo.addChorusToPlaylist(plId, chId)
+      }
+    });
+    realFlow.ctrl.playlists = [];
+    realFlow.ctrl.activePlaylistId = null;
+    await realFlow.ctrl.executeChorusSearch('way maker', ++realFlow.ctrl.searchRequestSeq, { immediateOnline: true });
+    await realFlow.ctrl.openAddToPlaylistModal();
+
+    const realPlaylists = repo.getPlaylists();
+    assert.equal(realPlaylists.length, 1, 'Debe crear automáticamente el repertorio del día si no existía ninguno');
+    const itemsFirst = repo.getPlaylistItems(realPlaylists[0].id);
+    assert.equal(itemsFirst.length, 1);
+    assert.equal(itemsFirst[0].title, 'Way Maker (Sinach)');
+
+    // Simular segunda búsqueda web del mismo canto con distinta capitalización + segundo repertorio
+    const secondPl = repo.createPlaylist('Culto Especial', '2026-12-12');
+    realFlow.ctrl.activePlaylistId = secondPl.id;
+    realFlow.ctrl.selectOnlineChorus({
+      title: 'way maker',
+      artist: 'SINACH',
+      lyrics: 'You are here',
+      slides: ['You are here'],
+      isOnline: true
+    });
+    // Pasar categoría inexistente no debe romper FK en create()
+    const createdFkSafe = repo.create({
+      title: 'Canto Prueba FK Segura',
+      lyrics: 'Letra segura',
+      category_id: 999999
+    });
+    assert.ok(createdFkSafe.id > 0);
+    repo.delete(createdFkSafe.id);
+
+    await realFlow.ctrl.openAddToPlaylistModal();
+    const itemsSecond = repo.getPlaylistItems(secondPl.id);
+    assert.equal(itemsSecond.length, 1);
+    assert.equal(itemsSecond[0].id, itemsFirst[0].id, 'Debe reutilizar el ID existente en SQLite sin UNIQUE constraint error');
+
+    repo.deletePlaylist(realPlaylists[0].id);
+    repo.deletePlaylist(secondPl.id);
+    repo.delete(itemsFirst[0].id);
   });
 });
 

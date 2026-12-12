@@ -407,24 +407,45 @@ class ChorusesRepository {
   }
 
   /**
-   * Crea un nuevo corito
+   * Crea un nuevo corito (opcionalmente reutiliza uno existente por título si returnExisting=true)
    */
-  create({ title, lyrics, category_id = 1, background = null, custom_slides = null }) {
+  create({ title, lyrics, category_id = 1, background = null, custom_slides = null, returnExisting = false }) {
     const trimmedTitle = (title || '').trim();
     const trimmedLyrics = (lyrics || '').trim();
 
     if (!trimmedTitle) throw new Error('El título del corito es obligatorio');
     if (!trimmedLyrics) throw new Error('La letra del corito es obligatoria');
 
+    const existing = this.db.prepare(
+      'SELECT id FROM choruses WHERE title = ? COLLATE NOCASE LIMIT 1'
+    ).get(trimmedTitle);
+    if (existing) {
+      if (returnExisting) {
+        return this.getById(existing.id);
+      }
+      throw new Error(`Ya existe un coro con el título "${trimmedTitle}".`);
+    }
+
+    let safeCategoryId = null;
+    if (category_id !== null && category_id !== undefined) {
+      const catExists = this.db.prepare('SELECT id FROM chorus_categories WHERE id = ?').get(category_id);
+      if (catExists) {
+        safeCategoryId = catExists.id;
+      } else {
+        const firstCat = this.db.prepare('SELECT id FROM chorus_categories ORDER BY id ASC LIMIT 1').get();
+        safeCategoryId = firstCat ? firstCat.id : null;
+      }
+    }
+
     const slidesJson = custom_slides ? JSON.stringify(custom_slides) : null;
 
     const info = this.db.prepare(`
       INSERT INTO choruses (title, lyrics, category_id, background, custom_slides_json)
       VALUES (?, ?, ?, ?, ?)
-    `).run(trimmedTitle, trimmedLyrics, category_id, background, slidesJson);
+    `).run(trimmedTitle, trimmedLyrics, safeCategoryId, background, slidesJson);
 
     this._searchIndexCache = null;
-    return this.getById(info.lastInsertRowid);
+    return this.getById(Number(info.lastInsertRowid));
   }
 
   /**

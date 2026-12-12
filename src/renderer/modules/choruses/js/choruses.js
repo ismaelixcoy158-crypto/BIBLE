@@ -299,7 +299,8 @@ export class ChorusesController {
         const saved = await window.bibleAPI.choruses.create({
           title: chorusItem.artist ? `${chorusItem.title} (${chorusItem.artist})` : chorusItem.title,
           lyrics: chorusItem.lyrics,
-          category_id: 1
+          category_id: 1,
+          returnExisting: true
         });
         this.chorusesLoaded = false;
 
@@ -1291,10 +1292,18 @@ export class ChorusesController {
     }
 
     if (!saved) {
+      const fallbackLyrics = (
+        this.currentChorus.lyrics ||
+        (Array.isArray(this.currentChorus.slides) ? this.currentChorus.slides.join('\n\n') : '') ||
+        this.currentChorus.title ||
+        ''
+      ).trim();
+
       saved = await window.bibleAPI.choruses.create({
         title: this.currentChorus.title,
-        lyrics: this.currentChorus.lyrics,
-        category_id: 1
+        lyrics: fallbackLyrics,
+        category_id: 1,
+        returnExisting: true
       });
       this.chorusesLoaded = false;
     }
@@ -1343,6 +1352,20 @@ export class ChorusesController {
     return saved.id;
   }
 
+  async addCurrentChorusToPlaylistAndSync(playlistId) {
+    const chorusId = await this.ensureCurrentChorusPersisted();
+    await window.bibleAPI.choruses.addToPlaylist(playlistId, chorusId);
+    this.playlists = await window.bibleAPI.choruses.getPlaylists();
+    this.populatePlaylistSelect();
+    if (this.selectCurrentPlaylist && this.activePlaylistId === playlistId) {
+      this.selectCurrentPlaylist.value = String(this.activePlaylistId);
+    }
+    if (this.currentCategoryFilter === 'playlist' && this.activePlaylistId === playlistId) {
+      await this.loadPlaylistItems(this.activePlaylistId);
+    }
+    return this.playlists?.find((p) => p.id === playlistId) || null;
+  }
+
   async openAddToPlaylistModal() {
     if (!this.currentChorus) {
       // Si no hay corito seleccionado, abrir directamente el buscador para encontrar cantos por nombre o letra
@@ -1353,17 +1376,7 @@ export class ChorusesController {
     // Si ya hay un repertorio activo, guardar si viene de Internet y agregarlo directamente con 1 clic
     if (this.activePlaylistId) {
       try {
-        const chorusId = await this.ensureCurrentChorusPersisted();
-        await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, chorusId);
-        this.playlists = await window.bibleAPI.choruses.getPlaylists();
-        this.populatePlaylistSelect();
-        if (this.selectCurrentPlaylist) {
-          this.selectCurrentPlaylist.value = String(this.activePlaylistId);
-        }
-        if (this.currentCategoryFilter === 'playlist') {
-          await this.loadPlaylistItems(this.activePlaylistId);
-        }
-        const activePl = this.playlists.find(p => p.id === this.activePlaylistId);
+        const activePl = await this.addCurrentChorusToPlaylistAndSync(this.activePlaylistId);
         alert(`"${this.currentChorus.title}" añadido al repertorio: ${activePl ? activePl.name : 'Culto'}`);
         return;
       } catch (err) {
@@ -1376,8 +1389,27 @@ export class ChorusesController {
       this.addToPlaylistChorusTitle.textContent = this.currentChorus.title;
     }
 
-    // Asegurarse de tener las listas cargadas
+    // Asegurarse de tener las listas cargadas; si no existe ninguna aún, crear automáticamente el repertorio del día
     this.playlists = await window.bibleAPI.choruses.getPlaylists();
+    if ((!this.playlists || this.playlists.length === 0) && typeof window.bibleAPI?.choruses?.createPlaylist === 'function') {
+      try {
+        const todayStr = this.getTodayDateStr();
+        const createdPl = await window.bibleAPI.choruses.createPlaylist({
+          name: this.getAutoDayName(todayStr),
+          serviceDate: todayStr
+        });
+        if (createdPl?.id) {
+          this.activePlaylistId = createdPl.id;
+          const activePl = await this.addCurrentChorusToPlaylistAndSync(this.activePlaylistId);
+          alert(`"${this.currentChorus.title}" añadido al repertorio: ${activePl ? activePl.name : createdPl.name}`);
+          return;
+        }
+      } catch (err) {
+        alert('Error al agregar al repertorio: ' + err.message);
+        return;
+      }
+    }
+
     if (this.selectTargetPlaylist) {
       this.selectTargetPlaylist.innerHTML = '';
       if (!this.playlists || this.playlists.length === 0) {
@@ -1417,18 +1449,8 @@ export class ChorusesController {
     }
 
     try {
-      const chorusId = await this.ensureCurrentChorusPersisted();
-      await window.bibleAPI.choruses.addToPlaylist(playlistId, chorusId);
+      const targetPl = await this.addCurrentChorusToPlaylistAndSync(playlistId);
       this.closeAddToPlaylistModal();
-
-      this.playlists = await window.bibleAPI.choruses.getPlaylists();
-      this.populatePlaylistSelect();
-
-      if (this.currentCategoryFilter === 'playlist' && this.activePlaylistId === playlistId) {
-        await this.loadPlaylistItems(this.activePlaylistId);
-      }
-
-      const targetPl = this.playlists.find(p => p.id === playlistId);
       alert(`"${this.currentChorus.title}" agregado a: ${targetPl ? targetPl.name : 'Repertorio'}`);
     } catch (err) {
       alert('Error al agregar al repertorio: ' + err.message);
@@ -1542,7 +1564,8 @@ export class ChorusesController {
         const saved = await window.bibleAPI.choruses.create({
           title: c.artist ? `${c.title} (${c.artist})` : c.title,
           lyrics: c.lyrics,
-          category_id: 1
+          category_id: 1,
+          returnExisting: true
         });
         this.chorusesLoaded = false;
 
@@ -2335,22 +2358,27 @@ export class ChorusesController {
     }
 
     try {
+      let savedItem = null;
       if (this.editingChorusId) {
-        await window.bibleAPI.choruses.update(this.editingChorusId, {
+        savedItem = await window.bibleAPI.choruses.update(this.editingChorusId, {
           title,
           lyrics,
           category_id: categoryId
         });
       } else {
-        await window.bibleAPI.choruses.create({
+        savedItem = await window.bibleAPI.choruses.create({
           title,
           lyrics,
-          category_id: categoryId
+          category_id: categoryId,
+          returnExisting: Boolean(this.currentChorus?.isOnline)
         });
       }
       this.chorusesLoaded = false;
       this.closeModal();
-      await this.loadChoruses(null, { forceRefresh: true });
+      await this.loadChoruses(null, { forceRefresh: true, preserveSelection: Boolean(savedItem?.id) });
+      if (savedItem?.id) {
+        await this.selectChorus(savedItem.id);
+      }
     } catch (err) {
       alert(err.message);
     }
