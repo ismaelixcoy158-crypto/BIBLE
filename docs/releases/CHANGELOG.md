@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.10] — 2026-12-11 (Logotipo **IMA** Transparente sin Fondo Negro y Mayor Tamaño en Escritorio)
+
+### Logotipo Oficial sin Fondo Negro y Encuadre Completo (`Windows 10/11`, `Linux` y `Android`)
+- **Extracción Transparente y Recorte Ajustado (`ima-logo.png`, `icon.ico`, `ic_launcher.png`):**
+  - Eliminado por completo el fondo negro de `LOGO_IMA.jpeg` mediante recorte limpio con alfa suavizado (`RGBA`), ocupando el emblema **~99 %** del ancho útil (`1012×762` dentro de `1024×1024`) para que en accesos directos de escritorio, barra de tareas y menú resalte el logotipo y no un recuadro negro.
+  - Regenerado `src/renderer/shared/assets/icon.ico` con 7 tamaños (`16×16` a `256×256`) en canal alfa nativo para Windows 10/11 y actualizado el paquete Android (`mipmap-*`).
+- **Presentación Más Amplia en Interfaz y Refresco de Caché:**
+  - Ampliados `.intro-logo-pedestal` (`intro.css`) a `138×138 px` y `.brand-logo-mark` (`shell.css`) a `40×40 px` usando `object-fit: contain` sin recorte de puntas.
+  - Refresco de accesos directos y caché de íconos agregado al flujo de actualización (`scripts/bible-update.ps1` con `ie4uinit.exe -show` y `scripts/instalar-en-este-equipo-linux.sh`).
+
+---
+
 ## [0.2.9] — 2026-12-11 (Cambio Oficial de Nombre y Logotipo a **IMA**)
 
 ### Identidad Oficial de Aplicación (**IMA** · Desarrollado por **Startup IXCOY**)

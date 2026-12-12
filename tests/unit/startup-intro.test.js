@@ -47,6 +47,9 @@ describe('StartupIntro — Startup IXCOY Minimalista Adaptativa al Tema', () => 
     assert.ok(shellHtml.includes('<span class="brand-name">IMA</span>'), 'debe mostrar el nombre oficial IMA');
     assert.ok(fs.existsSync(path.join(sharedDir, 'assets/ima-logo.png')), 'debe existir ima-logo.png');
     assert.ok(fs.existsSync(path.join(sharedDir, 'assets/icon.ico')), 'debe existir icon.ico');
+    const logoPng = fs.readFileSync(path.join(sharedDir, 'assets/ima-logo.png'));
+    assert.equal(logoPng[25], 6, 'ima-logo.png debe ser RGBA transparente (tipo color 6) sin fondo negro');
+    assert.ok(introCss.includes('object-fit: contain'), 'intro-logo-img debe mostrar el logo completo sin recortar');
     assert.ok(shellHtml.includes('id="introVersionBadge"'), 'debe mostrar la versión de la app');
     assert.ok(shellHtml.includes('id="btnStartBibleIntro"'), 'debe incluir botón protagonista Iniciar');
 

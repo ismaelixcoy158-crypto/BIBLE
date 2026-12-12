@@ -287,6 +287,9 @@ if (Test-Path "$AppDir\make-shortcuts.vbs") {
         Start-Process -FilePath "cscript.exe" -ArgumentList "//nologo `"$AppDir\make-shortcuts.vbs`"" -Wait -WindowStyle Hidden
     } catch { }
 }
+try {
+    Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue
+} catch { }
 
 # 9. Mensaje final de éxito y estado de datos
 Write-Host ""

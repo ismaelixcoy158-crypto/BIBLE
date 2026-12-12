@@ -62,6 +62,10 @@ ln -sf "$HOME/.local/bin/bible" "$HOME/.local/bin/ima"
 if command -v gio >/dev/null 2>&1; then
     gio set "$HOME/Escritorio/IMA.desktop" metadata::trusted true 2>/dev/null || true
 fi
+touch "$HOME/.local/share/applications/ima.desktop" "$HOME/Escritorio/IMA.desktop" 2>/dev/null || true
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+fi
 
 echo "========================================================"
 echo "    ¡IMA instalado con éxito en este computador!        "
