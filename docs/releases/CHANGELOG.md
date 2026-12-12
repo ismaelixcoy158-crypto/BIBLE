@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.16] — 2026-12-11 (Simplificación de Coros a Solo **Coros** y **Repertorio** + Optimización de Carga)
+
+### Simplificación de Interfaz y Optimización (`choruses.html`, `choruses.css`, `choruses.js`)
+- **Solo 2 Pestañas Principales (`Coros` y `Repertorio`):**
+  - Eliminadas las pestañas por secciones/categorías (*Todos*, *Coritos Pentecostales*, *Coros de Adoración*) tanto en `#categoryFilterTabs` como en el modal `#chorusEditorModal`, dejando dos pestañas de ancho equilibrado (`50 % / 50 %`) sin barra de desplazamiento horizontal.
+  - Omitido el selector de categoría en creación/edición (conservando internamente `category_id` en SQLite para compatibilidad retroactiva) y retiradas las etiquetas de sección en cada tarjeta de la lista.
+- **Optimización de Arranque y Renderizado:**
+  - Arranque en paralelo (`Promise.all`) de la barra inferior y la carga de coros sin consulta IPC previa de categorías.
+  - Caché en memoria de `loadChoruses()` al alternar entre `Repertorio` y `Coros` o limpiar búsquedas (con refresco forzado al crear/editar/eliminar).
+  - Renderizado por lotes con `DocumentFragment` y `requestAnimationFrame` (`60` elementos iniciales + bloques de `140`) con cancelación por secuencia (`renderListSeq`) para evitar bloqueos con bibliotecas de `800+` coros.
+- **Pruebas y Documentación:** agregada verificación de pestañas simplificadas y caché/renderizado en `tests/unit/choruses-repository.test.js` y actualizado [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.15] — 2026-12-11 (Búsqueda Directa en Internet con `Enter` y Consultas Paralelas más Rápidas en Coros)
 
 ### Corrección de `Enter` y Prioridad Web en Coros (`choruses.js`, `choruses.repository.js`)

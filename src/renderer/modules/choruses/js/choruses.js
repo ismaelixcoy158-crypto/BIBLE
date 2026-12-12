@@ -45,6 +45,10 @@ export class ChorusesController {
     this.pickLastLocalList = [];
     this.pendingPickOnlineSearch = null;
     this.pickCompletedOnlineQuery = null;
+    this.chorusesLoaded = false;
+    this.renderListSeq = 0;
+    this.renderRafId = null;
+    this.editingChorusCategoryId = 1;
 
     this.btnProjectSlide = document.getElementById('btnProjectActiveSlide');
     this.btnOpenModal = document.getElementById('btnOpenNewChorusModal');
@@ -157,12 +161,21 @@ export class ChorusesController {
         }
       }
     });
-    await this.toolbar.init();
+    this.loadCategories();
+    await Promise.all([
+      this.toolbar.init(),
+      this.loadChoruses()
+    ]);
     this.bgPicker = this.toolbar.bgPicker;
-
-    await this.loadCategories();
-    await this.loadChoruses();
     this.initSplitter();
+  }
+
+  cancelPendingListRender() {
+    this.renderListSeq += 1;
+    if (this.renderRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.renderRafId);
+    }
+    this.renderRafId = null;
   }
 
   initSplitter() {
@@ -286,8 +299,9 @@ export class ChorusesController {
         const saved = await window.bibleAPI.choruses.create({
           title: chorusItem.artist ? `${chorusItem.title} (${chorusItem.artist})` : chorusItem.title,
           lyrics: chorusItem.lyrics,
-          category_id: 2
+          category_id: 1
         });
+        this.chorusesLoaded = false;
 
         if (isRepMode && this.activePlaylistId) {
           await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, saved.id);
@@ -461,10 +475,11 @@ export class ChorusesController {
     } else if (localList.length > 0) {
       this.renderChorusesList(localList);
       if (this.chorusCountHeader) {
-        this.chorusCountHeader.textContent = `Coritos (${localList.length})`;
+        this.chorusCountHeader.textContent = `Coros (${localList.length})`;
       }
       this.updateSearchKeyboardSelection(0);
     } else if (canSearchOnline) {
+      this.cancelPendingListRender();
       if (this.chorusesList) {
         this.chorusesList.innerHTML = `
           <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
@@ -481,7 +496,7 @@ export class ChorusesController {
     } else {
       this.renderChorusesList([]);
       if (this.chorusCountHeader) {
-        this.chorusCountHeader.textContent = 'Coritos (0)';
+        this.chorusCountHeader.textContent = 'Coros (0)';
       }
     }
 
@@ -539,13 +554,14 @@ export class ChorusesController {
 
         if (onlineList.length === 0) {
           if (localList.length === 0) {
+            this.cancelPendingListRender();
             this.chorusesList.innerHTML = `
               <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-                No se encontraron coritos locales ni en Internet para "<strong>${this.escapeHtml(query)}</strong>".
+                No se encontraron coros locales ni en Internet para "<strong>${this.escapeHtml(query)}</strong>".
               </div>
             `;
             if (this.chorusCountHeader) {
-              this.chorusCountHeader.textContent = 'Coritos (0)';
+              this.chorusCountHeader.textContent = 'Coros (0)';
             }
             if (this.hudMatchTitle) {
               this.hudMatchTitle.textContent = 'Sin coincidencias';
@@ -555,6 +571,7 @@ export class ChorusesController {
         }
 
         if (localList.length === 0) {
+          this.cancelPendingListRender();
           this.chorusesList.innerHTML = '';
         }
 
@@ -577,7 +594,7 @@ export class ChorusesController {
         this.searchResultsItems = [...localList, ...onlineList];
         if (this.chorusCountHeader && !isPlaylistTab) {
           this.chorusCountHeader.textContent = localList.length > 0
-            ? `Coritos (${localList.length} + ${onlineList.length} web)`
+            ? `Coros (${localList.length} + ${onlineList.length} web)`
             : `Internet (${onlineList.length})`;
         }
 
@@ -795,10 +812,7 @@ export class ChorusesController {
     if (this.currentCategoryFilter === 'playlist') {
       await this.loadPlaylistItems(this.activePlaylistId, { preserveSelection });
     } else {
-      await this.loadChoruses(
-        this.currentCategoryFilter ? parseInt(this.currentCategoryFilter, 10) : null,
-        { preserveSelection }
-      );
+      await this.loadChoruses(null, { preserveSelection });
     }
   }
 
@@ -819,91 +833,77 @@ export class ChorusesController {
     await this.executeChorusSearch(raw, ++this.searchRequestSeq);
   }
 
-  async loadCategories() {
-    try {
-      this.categories = await window.bibleAPI.choruses.getCategories();
-      if (!this.categoryTabsContainer) return;
+  /**
+   * Configura las 2 pestañas simplificadas del módulo: Coros y Repertorio.
+   */
+  loadCategories() {
+    if (!this.categoryTabsContainer) return;
 
-      this.categoryTabsContainer.innerHTML = '';
+    this.categoryTabsContainer.innerHTML = '';
 
-      // Pestaña "Todos"
-      const btnAll = document.createElement('button');
-      btnAll.id = 'tabCatAll';
-      btnAll.className = 'category-tab-btn tab-btn active';
-      btnAll.dataset.cat = '';
-      btnAll.textContent = 'Todos';
-      this.categoryTabsContainer.appendChild(btnAll);
+    // Pestaña principal "Coros" (biblioteca completa unificada)
+    const btnAll = document.createElement('button');
+    btnAll.id = 'tabCatAll';
+    btnAll.className = `category-tab-btn tab-btn ${this.currentCategoryFilter !== 'playlist' ? 'active' : ''}`;
+    btnAll.dataset.cat = '';
+    btnAll.innerHTML = `
+      <svg class="icon icon-xs" viewBox="0 0 24 24">
+        <path d="M9 18V5l12-2v13"/>
+        <circle cx="6" cy="18" r="3"/>
+        <circle cx="18" cy="16" r="3"/>
+      </svg>
+      <span>Coros</span>
+    `;
+    this.categoryTabsContainer.appendChild(btnAll);
 
-      // Pestañas por categoría temática
-      (this.categories || []).forEach(cat => {
-        const btn = document.createElement('button');
-        btn.className = 'category-tab-btn tab-btn';
-        btn.dataset.cat = String(cat.id);
-        const dot = `<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background-color:${cat.color || 'var(--accent-primary)'}; margin-right:5px;"></span>`;
-        btn.innerHTML = `${dot}<span>${cat.name}</span>`;
-        this.categoryTabsContainer.appendChild(btn);
+    // Pestaña "Repertorio" (listas / repositorios de culto)
+    const btnPlaylist = document.createElement('button');
+    btnPlaylist.id = 'tabCatPlaylists';
+    btnPlaylist.className = `category-tab-btn tab-btn ${this.currentCategoryFilter === 'playlist' ? 'active' : ''}`;
+    btnPlaylist.dataset.cat = 'playlist';
+    btnPlaylist.innerHTML = `
+      <svg class="icon icon-xs" viewBox="0 0 24 24">
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+      </svg>
+      <span>Repertorio</span>
+    `;
+    this.categoryTabsContainer.appendChild(btnPlaylist);
+
+    const tabBtns = this.categoryTabsContainer.querySelectorAll('.category-tab-btn');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const cat = btn.dataset.cat || '';
+        this.currentCategoryFilter = cat;
+        if (cat === 'playlist') {
+          await this.loadPlaylists();
+        } else {
+          await this.loadChoruses(null);
+        }
       });
-
-      // Pestaña "Repertorio"
-      const btnPlaylist = document.createElement('button');
-      btnPlaylist.id = 'tabCatPlaylists';
-      btnPlaylist.className = 'category-tab-btn tab-btn';
-      btnPlaylist.dataset.cat = 'playlist';
-      btnPlaylist.innerHTML = `
-        <svg class="icon icon-xs" viewBox="0 0 24 24" style="margin-right:4px;">
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-          <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
-        </svg>
-        <span>Repertorio</span>
-      `;
-      this.categoryTabsContainer.appendChild(btnPlaylist);
-
-      // Enlazar eventos de clic en las pestañas generadas
-      const tabBtns = this.categoryTabsContainer.querySelectorAll('.category-tab-btn');
-      tabBtns.forEach(btn => {
-        btn.addEventListener('click', async () => {
-          tabBtns.forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          const cat = btn.dataset.cat;
-          this.currentCategoryFilter = cat;
-          if (cat === 'playlist') {
-            await this.loadPlaylists();
-          } else {
-            await this.loadChoruses(cat ? parseInt(cat, 10) : null);
-          }
-        });
-      });
-
-      // Rellenar selector de categorías del modal de creación/edición
-      if (this.selectCategory && this.categories) {
-        this.selectCategory.innerHTML = '';
-        this.categories.forEach(cat => {
-          const opt = document.createElement('option');
-          opt.value = String(cat.id);
-          opt.textContent = cat.name;
-          this.selectCategory.appendChild(opt);
-        });
-      }
-    } catch (err) {
-      console.error('[ChorusesController] Error al cargar categorías:', err);
-    }
+    });
   }
 
-  async loadChoruses(categoryId = null, { preserveSelection = false } = {}) {
+  async loadChoruses(categoryId = null, { preserveSelection = false, forceRefresh = false } = {}) {
     try {
       if (this.repertoireControlBar) {
         this.repertoireControlBar.style.display = 'none';
       }
-      this.choruses = await window.bibleAPI.choruses.getAll(categoryId);
+      if (forceRefresh || categoryId || !this.chorusesLoaded || !Array.isArray(this.choruses) || this.choruses.length === 0) {
+        this.choruses = await window.bibleAPI.choruses.getAll(categoryId);
+        this.chorusesLoaded = !categoryId;
+      }
       this.renderChorusesList(this.choruses);
       if (this.chorusCountHeader) {
-        this.chorusCountHeader.textContent = `Coritos (${this.choruses.length})`;
+        this.chorusCountHeader.textContent = `Coros (${this.choruses.length})`;
       }
       if (this.choruses.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.choruses[0].id);
       }
     } catch (err) {
-      console.error('[ChorusesController] Error al cargar coritos:', err);
+      console.error('[ChorusesController] Error al cargar coros:', err);
     }
   }
 
@@ -981,6 +981,7 @@ export class ChorusesController {
   }
 
   renderPlaylistItems(items) {
+    this.cancelPendingListRender();
     this.chorusesList.innerHTML = '';
     if (!items || !items.length) {
       this.chorusesList.innerHTML = `
@@ -1460,8 +1461,9 @@ export class ChorusesController {
         const saved = await window.bibleAPI.choruses.create({
           title: c.artist ? `${c.title} (${c.artist})` : c.title,
           lyrics: c.lyrics,
-          category_id: 2
+          category_id: 1
         });
+        this.chorusesLoaded = false;
 
         if (this.activePlaylistId) {
           await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, saved.id);
@@ -1945,11 +1947,12 @@ export class ChorusesController {
   }
 
   renderPlaylistSearchResults(results) {
+    this.cancelPendingListRender();
     this.chorusesList.innerHTML = '';
     if (!results || !results.length) {
       this.chorusesList.innerHTML = `
         <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-          No se encontraron coritos por título o letra.
+          No se encontraron coros por título o letra.
         </div>
       `;
       return;
@@ -2016,43 +2019,68 @@ export class ChorusesController {
     });
   }
 
+  buildLocalChorusCardElement(c) {
+    const card = document.createElement('div');
+    card.className = `chorus-item-card ${this.currentChorus && this.currentChorus.id === c.id ? 'active' : ''}`;
+    card.dataset.id = c.id;
+
+    const previewText = c.match_snippet || (c.lyrics || '').split('\n')[0] || '';
+    card.innerHTML = `
+      <div class="chorus-card-header">
+        <span class="chorus-card-title">${c.title}</span>
+      </div>
+      <div class="chorus-card-snippet">${previewText}</div>
+    `;
+
+    card.addEventListener('click', () => this.selectChorus(c.id));
+    return card;
+  }
+
   renderChorusesList(list) {
+    this.cancelPendingListRender();
+    const renderSeq = this.renderListSeq;
     this.chorusesList.innerHTML = '';
+
     if (!list || !list.length) {
       this.chorusesList.innerHTML = `
         <div style="padding: 20px; color: var(--text-muted); text-align: center; font-size: 13px;">
-          No se encontraron coritos coincidentes.
+          No se encontraron coros coincidentes.
         </div>
       `;
       return;
     }
 
-    list.forEach(c => {
-      const card = document.createElement('div');
-      card.className = `chorus-item-card ${this.currentChorus && this.currentChorus.id === c.id ? 'active' : ''}`;
-      card.dataset.id = c.id;
-
-      let snippetHtml = '';
-      if (c.match_snippet) {
-        snippetHtml = `<div class="chorus-card-snippet">${c.match_snippet}</div>`;
-      } else {
-        const previewText = c.lyrics.split('\n')[0] || '';
-        snippetHtml = `<div class="chorus-card-snippet">${previewText}</div>`;
+    const appendSlice = (start, end) => {
+      const target = typeof document.createDocumentFragment === 'function'
+        ? document.createDocumentFragment()
+        : this.chorusesList;
+      for (let i = start; i < end && i < list.length; i += 1) {
+        target.appendChild(this.buildLocalChorusCardElement(list[i]));
       }
+      if (target !== this.chorusesList) {
+        this.chorusesList.appendChild(target);
+      }
+    };
 
-      card.innerHTML = `
-        <div class="chorus-card-header">
-          <span class="chorus-card-title">${c.title}</span>
-          <span class="chorus-card-tag" style="color: ${c.category_color || 'var(--accent-primary)'};">
-            ${c.category_name || 'Corito'}
-          </span>
-        </div>
-        ${snippetHtml}
-      `;
+    const canChunk = typeof requestAnimationFrame === 'function' && list.length > 60;
+    const initialEnd = canChunk ? 60 : list.length;
+    appendSlice(0, initialEnd);
 
-      card.addEventListener('click', () => this.selectChorus(c.id));
-      this.chorusesList.appendChild(card);
-    });
+    if (canChunk) {
+      let cursor = initialEnd;
+      const step = () => {
+        if (renderSeq !== this.renderListSeq) return;
+        const nextEnd = Math.min(cursor + 140, list.length);
+        appendSlice(cursor, nextEnd);
+        cursor = nextEnd;
+        if (cursor < list.length) {
+          this.renderRafId = requestAnimationFrame(step);
+        } else {
+          this.renderRafId = null;
+        }
+      };
+      this.renderRafId = requestAnimationFrame(step);
+    }
   }
 
   async selectChorus(chorusId) {
@@ -2071,7 +2099,7 @@ export class ChorusesController {
       });
 
       this.detailTitle.textContent = detailed.title;
-      this.detailCategory.textContent = detailed.category_name || 'Alabanza';
+      this.detailCategory.textContent = this.currentCategoryFilter === 'playlist' ? 'Repertorio' : 'Coro';
 
       this.renderSlides(detailed.slides || []);
     } catch (err) {
@@ -2185,10 +2213,13 @@ export class ChorusesController {
 
   openCreateModal() {
     this.editingChorusId = null;
-    this.modalTitle.textContent = 'Registrar Nuevo Corito';
+    this.editingChorusCategoryId = 1;
+    this.modalTitle.textContent = 'Registrar Nuevo Coro';
     this.inputTitle.value = '';
     this.textareaLyrics.value = '';
-    this.selectCategory.value = '1';
+    if (this.selectCategory) {
+      this.selectCategory.value = '1';
+    }
     this.modal.style.display = 'flex';
     this.inputTitle.focus();
   }
@@ -2196,10 +2227,13 @@ export class ChorusesController {
   openEditModal() {
     if (!this.currentChorus) return;
     this.editingChorusId = this.currentChorus.id;
+    this.editingChorusCategoryId = this.currentChorus.category_id || 1;
     this.modalTitle.textContent = `Editar: ${this.currentChorus.title}`;
     this.inputTitle.value = this.currentChorus.title;
     this.textareaLyrics.value = this.currentChorus.lyrics;
-    this.selectCategory.value = String(this.currentChorus.category_id || '1');
+    if (this.selectCategory) {
+      this.selectCategory.value = String(this.editingChorusCategoryId);
+    }
     this.modal.style.display = 'flex';
     this.inputTitle.focus();
   }
@@ -2212,10 +2246,10 @@ export class ChorusesController {
   async saveChorusFromModal() {
     const title = this.inputTitle.value.trim();
     const lyrics = this.textareaLyrics.value.trim();
-    const categoryId = parseInt(this.selectCategory.value, 10);
+    const categoryId = parseInt(this.selectCategory?.value || String(this.editingChorusCategoryId || 1), 10) || 1;
 
     if (!title || !lyrics) {
-      alert('Por favor ingresa un título y la letra del corito.');
+      alert('Por favor ingresa un título y la letra del coro.');
       return;
     }
 
@@ -2233,8 +2267,9 @@ export class ChorusesController {
           category_id: categoryId
         });
       }
+      this.chorusesLoaded = false;
       this.closeModal();
-      await this.loadChoruses(this.currentCategoryFilter ? parseInt(this.currentCategoryFilter, 10) : null);
+      await this.loadChoruses(null, { forceRefresh: true });
     } catch (err) {
       alert(err.message);
     }
@@ -2242,11 +2277,12 @@ export class ChorusesController {
 
   async deleteCurrentChorus() {
     if (!this.currentChorus) return;
-    if (!confirm(`¿Eliminar definitivamente el corito "${this.currentChorus.title}"?`)) return;
+    if (!confirm(`¿Eliminar definitivamente el coro "${this.currentChorus.title}"?`)) return;
 
     try {
       await window.bibleAPI.choruses.delete(this.currentChorus.id);
-      await this.loadChoruses();
+      this.chorusesLoaded = false;
+      await this.loadChoruses(null, { forceRefresh: true });
     } catch (err) {
       alert(err.message);
     }

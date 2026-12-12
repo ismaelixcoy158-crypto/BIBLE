@@ -157,17 +157,24 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
 
     const makeEl = (tag = 'div') => {
       const classSet = new Set();
+      let _innerHtml = '';
       const el = {
         tagName: tag.toUpperCase(),
         style: { display: 'none' },
         dataset: {},
         value: '',
         textContent: '',
-        innerHTML: '',
         scrollTop: 0,
         disabled: false,
         _children: [],
         _listeners: {},
+        get innerHTML() {
+          return _innerHtml;
+        },
+        set innerHTML(val) {
+          _innerHtml = String(val || '');
+          this._children.length = 0;
+        },
         get className() {
           return Array.from(classSet).join(' ');
         },
@@ -191,7 +198,14 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
           },
           contains(c) { return classSet.has(c); }
         },
-        appendChild(child) { this._children.push(child); return child; },
+        appendChild(child) {
+          if (child?.tagName === 'FRAGMENT' && Array.isArray(child._children)) {
+            this._children.push(...child._children);
+            return child;
+          }
+          this._children.push(child);
+          return child;
+        },
         remove() {},
         addEventListener(type, fn) { this._listeners[type] = fn; },
         click() { return this._listeners.click?.({ stopPropagation() {}, preventDefault() {} }); },
@@ -210,6 +224,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       el.querySelectorAll = (sel) => {
         if (sel === '.chorus-item-card') return collectByClass(el, 'chorus-item-card');
         if (sel === '.slide-card') return collectByClass(el, 'slide-card');
+        if (sel === '.category-tab-btn') return collectByClass(el, 'category-tab-btn');
         return [];
       };
       el.querySelector = (sel) => {
@@ -258,6 +273,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
 
     let reloadCalls = 0;
     let onlineCalls = 0;
+    let getAllCalls = 0;
+    let getCategoriesCalls = 0;
     let lastOnlineQuery = '';
     const projectedPayloads = [];
     const playlistAdds = [];
@@ -269,6 +286,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       document: {
         getElementById: () => makeEl(),
         createElement: (t) => makeEl(t),
+        createDocumentFragment: () => makeEl('fragment'),
         querySelector: () => null,
         querySelectorAll: () => [],
         activeElement: null
@@ -284,7 +302,14 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
               if (searchOnline) return searchOnline(q, onlineCalls);
               return q === 'way maker' ? mockOnlineResults : [];
             },
-            getAll: async () => mockResults,
+            getCategories: async () => {
+              getCategoriesCalls += 1;
+              return [];
+            },
+            getAll: async () => {
+              getAllCalls += 1;
+              return mockResults;
+            },
             getById: async (id) => {
               const found = mockResults.find((r) => r.id === id);
               return found ? { ...found, slides: [found.lyrics] } : null;
@@ -348,17 +373,32 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.pickCompletedOnlineQuery = null;
     ctrl.pickLastQuery = null;
     ctrl.pickLastLocalList = [];
+    ctrl.categoryTabsContainer = makeEl('div');
+    ctrl.chorusesLoaded = false;
+    ctrl.renderListSeq = 0;
+    ctrl.renderRafId = null;
+    ctrl.editingChorusCategoryId = 1;
     ctrl.loadChoruses = async () => {
       reloadCalls += 1;
       ctrl.renderChorusesList(mockResults);
     };
 
     return {
+      ChorusesController,
       ctrl,
       makeEl,
       mockResults,
       mockOnlineResults,
-      getStats: () => ({ reloadCalls, onlineCalls, lastOnlineQuery, projectedPayloads, playlistAdds, createdChoruses })
+      getStats: () => ({
+        reloadCalls,
+        onlineCalls,
+        getAllCalls,
+        getCategoriesCalls,
+        lastOnlineQuery,
+        projectedPayloads,
+        playlistAdds,
+        createdChoruses
+      })
     };
   };
 
@@ -487,6 +527,34 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(modalCtrl.getStats().createdChoruses.length, 1, 'Segundo Enter debe guardar el canto web en la biblioteca');
     assert.equal(modalCtrl.getStats().playlistAdds.length, 1, 'Segundo Enter debe añadir el canto al repertorio');
+  });
+
+  await t.test('ChorusesController simplifica secciones a solo Coros y Repertorio y optimiza caché/renderizado', async () => {
+    const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
+    assert.equal(htmlSource.includes('editChorusCategorySelect'), false, 'Modal de coros no debe mostrar selector de categoría/secciones');
+    assert.match(htmlSource, /id="tabCatAll"[\s\S]*?>[\s\S]*?<span>Coros<\/span>/);
+    assert.match(htmlSource, /id="tabCatPlaylists"[\s\S]*?>[\s\S]*?<span>Repertorio<\/span>/);
+
+    const opt = createMockChorusesController();
+    opt.ctrl.loadCategories();
+    const tabs = opt.ctrl.categoryTabsContainer.querySelectorAll('.category-tab-btn');
+    assert.equal(tabs.length, 2, 'Solo deben existir 2 pestañas: Coros y Repertorio');
+    assert.equal(tabs[0].dataset.cat, '');
+    assert.equal(tabs[1].dataset.cat, 'playlist');
+    assert.equal(opt.getStats().getCategoriesCalls, 0, 'No debe consultar categorías por IPC al iniciar');
+
+    // Caché en memoria en loadChoruses() para no reconsultar SQLite entre cambios de vista
+    opt.ctrl.loadChoruses = opt.ChorusesController.prototype.loadChoruses.bind(opt.ctrl);
+    await opt.ctrl.loadChoruses(null);
+    await opt.ctrl.loadChoruses(null);
+    assert.equal(opt.getStats().getAllCalls, 1, 'Debe reutilizar la caché local tras cargar coros');
+    await opt.ctrl.loadChoruses(null, { forceRefresh: true });
+    assert.equal(opt.getStats().getAllCalls, 2, 'forceRefresh debe refrescar desde SQLite cuando hay cambios');
+
+    // Tarjetas ligeras sin etiqueta de sección redundante y carga correcta con DocumentFragment
+    const renderedCards = opt.ctrl.chorusesList.querySelectorAll('.chorus-item-card');
+    assert.equal(renderedCards.length, 2);
+    assert.equal(renderedCards[0].innerHTML.includes('chorus-card-tag'), false, 'No debe renderizar etiquetas de categoría en cada tarjeta');
   });
 });
 

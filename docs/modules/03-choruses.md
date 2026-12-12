@@ -4,10 +4,9 @@
 Adaptar el sistema **IMA** a la dinámica viva, rápida y espontánea de los cultos pentecostales.
 Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Coritos Pentecostales* y *Coros de Adoración*), crear repertorios para el culto y, sobre todo, **localizar y proyectar en segundos un corito espontáneo** cuando la congregación o un hermano comienza a cantar sin previo aviso, sin que la congregación vea búsquedas ni errores en pantalla.
 
-## 2. Categorías Principales
-- **Coritos Pentecostales:** Alabanzas dinámicas, jubilosas y de fuego.
-- **Coros de Adoración:** Alabanzas solemnes de ministración y comunión.
-- Admite creación de categorías adicionales según las necesidades de la congregación.
+## 2. Vista Simplificada: Coros y Repertorio
+- **Dos pestañas directas y sin secciones intermedias:** La barra superior (`#categoryFilterTabs`) se simplifica a únicamente **`Coros`** (biblioteca completa unificada) y **`Repertorio`** (listas/repositorios de culto), eliminando las pestañas por categoría y la consulta extra al iniciar.
+- **Optimización de carga y renderizado (`ChorusesController`):** Caché en memoria de `choruses.getAll()` entre cambios de pestaña o limpiezas de búsqueda (`forceRefresh` al crear/editar/eliminar), tarjetas ligeras sin etiquetas de sección y renderizado progresivo por lotes mediante `DocumentFragment` + `requestAnimationFrame`.
 
 ## 3. Modo Espontáneo (Búsqueda Instantánea, Fonética y Borrado Inteligente)
 - **Búsqueda reactiva sin trabas mientras se escribe:**
