@@ -494,24 +494,33 @@ class ChorusesRepository {
   }
 
   addChorusToPlaylist(playlistId, chorusId) {
+    const plId = parseInt(playlistId, 10);
+    const chId = parseInt(chorusId, 10);
+    if (!Number.isInteger(plId) || plId <= 0) {
+      throw new Error('Selecciona un repertorio válido antes de añadir cantos.');
+    }
+    if (!Number.isInteger(chId) || chId <= 0) {
+      throw new Error('El canto debe guardarse en la biblioteca antes de añadirse al repertorio.');
+    }
+
     // Si ya existe en la lista, no duplicar
     const existing = this.db.prepare(
       'SELECT id FROM chorus_playlist_items WHERE playlist_id = ? AND chorus_id = ?'
-    ).get(playlistId, chorusId);
+    ).get(plId, chId);
     if (existing) {
-      return this.getPlaylistItems(playlistId);
+      return this.getPlaylistItems(plId);
     }
 
     const maxPos = this.db.prepare(
       'SELECT COALESCE(MAX(position), 0) as max_pos FROM chorus_playlist_items WHERE playlist_id = ?'
-    ).get(playlistId).max_pos;
+    ).get(plId).max_pos;
 
     this.db.prepare(`
       INSERT INTO chorus_playlist_items (playlist_id, chorus_id, position)
       VALUES (?, ?, ?)
-    `).run(playlistId, chorusId, maxPos + 1);
+    `).run(plId, chId, maxPos + 1);
 
-    return this.getPlaylistItems(playlistId);
+    return this.getPlaylistItems(plId);
   }
 
   removeChorusFromPlaylist(playlistId, chorusId) {

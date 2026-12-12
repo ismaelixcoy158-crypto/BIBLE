@@ -87,6 +87,12 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(items[0].position, 1);
     assert.equal(items[1].position, 2);
 
+    // Debe rechazar ID nulo/inválido con mensaje claro sin fallo crudo de constraint NOT NULL
+    assert.throws(
+      () => repo.addChorusToPlaylist(playlist.id, null),
+      /guardarse en la biblioteca/i
+    );
+
     // No debe duplicar si ya existe
     const itemsRep = repo.addChorusToPlaylist(playlist.id, 1);
     assert.equal(itemsRep.length, 2);
@@ -206,13 +212,13 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
           this._children.push(child);
           return child;
         },
-        remove() {},
+        remove() { },
         addEventListener(type, fn) { this._listeners[type] = fn; },
-        click() { return this._listeners.click?.({ stopPropagation() {}, preventDefault() {} }); },
+        click() { return this._listeners.click?.({ stopPropagation() { }, preventDefault() { } }); },
         closest: () => null,
-        focus() {},
-        blur() {},
-        scrollIntoView() {}
+        focus() { },
+        blur() { },
+        scrollIntoView() { }
       };
       const collectByClass = (root, cls, acc = []) => {
         for (const ch of root._children || []) {
@@ -281,8 +287,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     const createdChoruses = [];
 
     const context = {
-      ProjectionToolbarController: class {},
-      BackgroundPickerController: class {},
+      ProjectionToolbarController: class { },
+      BackgroundPickerController: class { },
       document: {
         getElementById: () => makeEl(),
         createElement: (t) => makeEl(t),
@@ -292,7 +298,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         activeElement: null
       },
       window: {
-        addEventListener() {},
+        addEventListener() { },
         bibleAPI: {
           choruses: {
             searchSpontaneous: searchSpontaneous || (async (q) => (q === 'way maker' ? [] : mockResults)),
@@ -333,6 +339,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         }
       },
       console,
+      alert: () => {},
+      confirm: () => true,
       setTimeout,
       clearTimeout
     };
@@ -354,6 +362,10 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.btnClearPickChorusSearch = makeEl('button');
     ctrl.pickChorusListContainer = makeEl('div');
     ctrl.pickChorusSubtitle = makeEl('span');
+    ctrl.modalAddToPlaylist = makeEl('div');
+    ctrl.addToPlaylistChorusTitle = makeEl('div');
+    ctrl.selectTargetPlaylist = makeEl('select');
+    ctrl.selectCurrentPlaylist = makeEl('select');
     ctrl.currentCategoryFilter = '';
     ctrl.activePlaylistId = 10;
     ctrl.playlistItems = [];
@@ -555,6 +567,34 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     const renderedCards = opt.ctrl.chorusesList.querySelectorAll('.chorus-item-card');
     assert.equal(renderedCards.length, 2);
     assert.equal(renderedCards[0].innerHTML.includes('chorus-card-tag'), false, 'No debe renderizar etiquetas de categoría en cada tarjeta');
+  });
+
+  await t.test('ChorusesController guarda automáticamente un canto de Internet antes de añadirlo al repertorio', async () => {
+    // 1. Con repertorio activo seleccionado (1 clic en + Repertorio)
+    const directRep = createMockChorusesController();
+    await directRep.ctrl.executeChorusSearch('way maker', ++directRep.ctrl.searchRequestSeq, { immediateOnline: true });
+    assert.equal(directRep.ctrl.currentChorus.id, null);
+
+    await directRep.ctrl.openAddToPlaylistModal();
+    assert.equal(directRep.getStats().createdChoruses.length, 1, 'Debe guardar primero el canto web en la biblioteca');
+    assert.equal(directRep.getStats().playlistAdds.length, 1, 'Debe añadir el canto recién guardado al repertorio');
+    assert.equal(directRep.getStats().playlistAdds[0].plId, 10);
+    assert.equal(directRep.getStats().playlistAdds[0].chId, 900);
+    assert.equal(directRep.ctrl.currentChorus.id, 900, 'currentChorus debe actualizarse con el ID persistido');
+
+    // Al volver a pulsar + Repertorio no debe duplicar create()
+    await directRep.ctrl.openAddToPlaylistModal();
+    assert.equal(directRep.getStats().createdChoruses.length, 1, 'No debe duplicar el canto si ya quedó guardado');
+
+    // 2. Sin activePlaylistId (confirmando desde el modal selector de repertorio)
+    const modalRep = createMockChorusesController();
+    modalRep.ctrl.activePlaylistId = null;
+    await modalRep.ctrl.executeChorusSearch('way maker', ++modalRep.ctrl.searchRequestSeq, { immediateOnline: true });
+    modalRep.ctrl.selectTargetPlaylist.value = '10';
+    await modalRep.ctrl.confirmAddToPlaylist();
+    assert.equal(modalRep.getStats().createdChoruses.length, 1);
+    assert.equal(modalRep.getStats().playlistAdds.length, 1);
+    assert.equal(modalRep.getStats().playlistAdds[0].chId, 900);
   });
 });
 

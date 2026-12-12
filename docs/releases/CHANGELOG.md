@@ -4,6 +4,16 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.17] — 2026-12-11 (Guardado Automático de Alabanzas de Internet al Añadir al Repertorio)
+
+### Corrección en Coros y Repertorio (`choruses.js`, `choruses.repository.js`)
+- **Solución a `SqliteError: NOT NULL constraint failed: chorus_playlist_items.chorus_id`:**
+  - Agregado `ensureCurrentChorusPersisted()` en `ChorusesController`: al pulsar `+ Repertorio` (con repertorio activo o mediante el selector modal `confirmAddToPlaylist`) sobre un canto encontrado en Internet (`id = null`), lo guarda primero automáticamente en la tabla `choruses` (reutilizando si ya existía por título), actualiza la tarjeta visible a `Guardado` y luego ejecuta `addToPlaylist(playlistId, chorusId)` sin errores ni duplicados.
+  - Agregada validación explícita de enteros positivos en `ChorusesRepository.addChorusToPlaylist()` y protección al intentar eliminar un resultado web no guardado.
+- **Pruebas y Documentación:** añadidas pruebas unitarias para el flujo directo y modal en `tests/unit/choruses-repository.test.js` y actualizado [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.16] — 2026-12-11 (Simplificación de Coros a Solo **Coros** y **Repertorio** + Optimización de Carga)
 
 ### Simplificación de Interfaz y Optimización (`choruses.html`, `choruses.css`, `choruses.js`)

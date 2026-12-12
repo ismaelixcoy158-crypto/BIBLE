@@ -1264,6 +1264,85 @@ export class ChorusesController {
     }
   }
 
+  /**
+   * Garantiza que el coro actual exista guardado en SQLite (si proviene de Internet con id=null, lo guarda primero)
+   * para poder asociarlo a cualquier repertorio o edición sin errores de clave foránea.
+   */
+  async ensureCurrentChorusPersisted() {
+    if (!this.currentChorus) return null;
+    if (this.currentChorus.id) return this.currentChorus.id;
+
+    const targetKey = this.normalizeTitleKey(this.currentChorus.title);
+    let saved = null;
+
+    if (Array.isArray(this.choruses)) {
+      saved = this.choruses.find((c) => this.normalizeTitleKey(c.title) === targetKey) || null;
+    }
+
+    if (!saved && typeof window.bibleAPI?.choruses?.getAll === 'function' && !this.chorusesLoaded) {
+      try {
+        const allRows = await window.bibleAPI.choruses.getAll(null);
+        if (Array.isArray(allRows)) {
+          this.choruses = allRows;
+          this.chorusesLoaded = true;
+          saved = allRows.find((c) => this.normalizeTitleKey(c.title) === targetKey) || null;
+        }
+      } catch {}
+    }
+
+    if (!saved) {
+      saved = await window.bibleAPI.choruses.create({
+        title: this.currentChorus.title,
+        lyrics: this.currentChorus.lyrics,
+        category_id: 1
+      });
+      this.chorusesLoaded = false;
+    }
+
+    if (!saved?.id) {
+      throw new Error('No se pudo guardar el canto antes de añadirlo al repertorio.');
+    }
+
+    this.currentChorus = {
+      ...saved,
+      slides: this.currentChorus.slides?.length ? this.currentChorus.slides : (saved.slides || [])
+    };
+
+    if (this.detailCategory && this.currentCategoryFilter !== 'playlist') {
+      this.detailCategory.textContent = 'Coro';
+    }
+
+    // Sincronizar tarjeta web visible en la lista para evitar duplicados o estados desactualizados
+    const cards = Array.from(this.chorusesList?.querySelectorAll?.('.online-item-card') || []);
+    cards.forEach((card) => {
+      const cardItem = card._chorusItem;
+      const cardTitle = cardItem ? (cardItem.artist ? `${cardItem.title} (${cardItem.artist})` : cardItem.title) : '';
+      if (cardTitle && this.normalizeTitleKey(cardTitle) === targetKey) {
+        const btnSave = card.querySelector?.('.btn-save-online');
+        if (btnSave) {
+          btnSave.textContent = 'Guardado';
+          btnSave.disabled = true;
+          btnSave.classList?.remove?.('btn-primary');
+          btnSave.classList?.add?.('btn-secondary');
+        }
+        card.classList?.add?.('picked');
+      }
+    });
+
+    if (Array.isArray(this.searchResultsItems)) {
+      const idx = this.searchResultsItems.findIndex((item) => {
+        if (!item?.isOnline) return false;
+        const itemTitle = item.artist ? `${item.title} (${item.artist})` : item.title;
+        return this.normalizeTitleKey(itemTitle) === targetKey;
+      });
+      if (idx >= 0) {
+        this.searchResultsItems[idx] = { ...saved, isOnline: false };
+      }
+    }
+
+    return saved.id;
+  }
+
   async openAddToPlaylistModal() {
     if (!this.currentChorus) {
       // Si no hay corito seleccionado, abrir directamente el buscador para encontrar cantos por nombre o letra
@@ -1271,10 +1350,11 @@ export class ChorusesController {
       return;
     }
 
-    // Si ya hay un repertorio activo, agregarlo directamente con 1 clic sin bloquear al usuario
+    // Si ya hay un repertorio activo, guardar si viene de Internet y agregarlo directamente con 1 clic
     if (this.activePlaylistId) {
       try {
-        await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, this.currentChorus.id);
+        const chorusId = await this.ensureCurrentChorusPersisted();
+        await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, chorusId);
         this.playlists = await window.bibleAPI.choruses.getPlaylists();
         this.populatePlaylistSelect();
         if (this.selectCurrentPlaylist) {
@@ -1337,7 +1417,8 @@ export class ChorusesController {
     }
 
     try {
-      await window.bibleAPI.choruses.addToPlaylist(playlistId, this.currentChorus.id);
+      const chorusId = await this.ensureCurrentChorusPersisted();
+      await window.bibleAPI.choruses.addToPlaylist(playlistId, chorusId);
       this.closeAddToPlaylistModal();
 
       this.playlists = await window.bibleAPI.choruses.getPlaylists();
@@ -2277,6 +2358,10 @@ export class ChorusesController {
 
   async deleteCurrentChorus() {
     if (!this.currentChorus) return;
+    if (!this.currentChorus.id) {
+      alert('Este canto de Internet aún no está guardado en tu biblioteca.');
+      return;
+    }
     if (!confirm(`¿Eliminar definitivamente el coro "${this.currentChorus.title}"?`)) return;
 
     try {
