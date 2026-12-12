@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.19] — 2026-12-11 (Eliminación Reversible de Coro Individual y Borrado Directo de Repertorio Completo)
+
+### Mejoras en Gestión de Repertorios (`choruses.html`, `choruses.css`, `choruses.js`)
+- **Quitar un Coro del Repertorio en Todos los Flujos (sin Borrarlo de la Biblioteca):**
+  - En `#pickChorusModal` (*Añadir Cantos al Culto*) y en la búsqueda rápida dentro de Repertorio, los cantos añadidos ya no quedan deshabilitados: muestran **`En lista (#N) · Quitar`** mediante `attachPickItemToggle()` para añadir o quitar ese coro en 1 clic sin cerrar el diálogo.
+  - Agregado el botón contextual `#btnRemoveFromActivePlaylist` (**Quitar**) en el encabezado de detalle al ver un coro dentro de un repertorio y mejorada la visibilidad de `.btn-remove-repertoire` en las tarjetas.
+- **Borrar el Repertorio Completo Fácilmente:**
+  - Etiquetado explícitamente el botón `#btnDeleteCurrentPlaylist` (**Borrar**) en la barra del repertorio y agregado `#btnDeletePlaylistFromPick` (**Borrar repertorio**) dentro de `#pickChorusModal` para eliminar todo el repertorio manteniendo intactos todos los coros de la biblioteca.
+- **Pruebas y Documentación:** agregada verificación integral SQLite + UI en `tests/unit/choruses-repository.test.js` y actualizado [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.18] — 2026-12-11 (Blindaje SQLite por Título Único, Repertorio Automático y Prueba Real Integrada)
 
 ### Correcciones Adicionales (`choruses.repository.js`, `choruses.js`)

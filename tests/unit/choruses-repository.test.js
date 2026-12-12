@@ -231,10 +231,22 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         if (sel === '.chorus-item-card') return collectByClass(el, 'chorus-item-card');
         if (sel === '.slide-card') return collectByClass(el, 'slide-card');
         if (sel === '.category-tab-btn') return collectByClass(el, 'category-tab-btn');
+        if (sel === '.pick-chorus-item') return collectByClass(el, 'pick-chorus-item');
         return [];
       };
       el.querySelector = (sel) => {
         if (!sel) return null;
+        if (sel === '.btn-add-pick, .btn-remove-pick') {
+          const existing = collectByClass(el, 'btn-add-pick')[0] || collectByClass(el, 'btn-remove-pick')[0];
+          if (existing) return existing;
+          if (el.innerHTML.includes('btn-add-pick') || el.innerHTML.includes('btn-remove-pick')) {
+            const btn = makeEl('button');
+            btn.className = el.innerHTML.includes('btn-remove-pick') ? 'btn-remove-pick' : 'btn-add-pick';
+            el._children.push(btn);
+            return btn;
+          }
+          return null;
+        }
         if (sel.includes('.online-item-card') && sel.includes('.btn-add-pick')) {
           const onlineCards = collectByClass(el, 'online-item-card');
           for (const card of onlineCards) {
@@ -242,6 +254,9 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
             if (btn) return btn;
           }
           return null;
+        }
+        if (sel.includes('.btn-remove-pick')) {
+          return collectByClass(el, 'btn-remove-pick')[0] || null;
         }
         if (sel.includes('.btn-add-pick')) {
           const existing = collectByClass(el, 'btn-add-pick').find((b) => !sel.includes(':not(:disabled)') || !b.disabled);
@@ -363,6 +378,9 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.btnClearPickChorusSearch = makeEl('button');
     ctrl.pickChorusListContainer = makeEl('div');
     ctrl.pickChorusSubtitle = makeEl('span');
+    ctrl.modalPickChorus = makeEl('div');
+    ctrl.btnDeletePlaylistFromPick = makeEl('button');
+    ctrl.btnRemoveFromActivePlaylist = makeEl('button');
     ctrl.modalAddToPlaylist = makeEl('div');
     ctrl.addToPlaylistChorusTitle = makeEl('div');
     ctrl.selectTargetPlaylist = makeEl('select');
@@ -651,6 +669,77 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     repo.deletePlaylist(realPlaylists[0].id);
     repo.deletePlaylist(secondPl.id);
     repo.delete(itemsFirst[0].id);
+  });
+
+  await t.test('ChorusesController permite quitar un coro individual del repertorio y eliminar el repertorio completo', async () => {
+    const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
+    assert.match(htmlSource, /id="btnDeleteCurrentPlaylist"/);
+    assert.match(htmlSource, /id="btnRemoveFromActivePlaylist"/);
+    assert.match(htmlSource, /id="btnDeletePlaylistFromPick"/);
+
+    let removedCount = 0;
+    const realPick = createMockChorusesController({
+      chorusesApiOverrides: {
+        getAll: async (catId) => repo.getAll(catId || null),
+        getById: async (id) => repo.getById(id),
+        searchSpontaneous: async (q, lim) => repo.searchSpontaneous(q, lim),
+        create: async (data) => repo.create(data),
+        getPlaylists: async () => repo.getPlaylists(),
+        createPlaylist: async (p) => repo.createPlaylist(p.name || p, p.serviceDate || null),
+        getPlaylistItems: async (id) => repo.getPlaylistItems(id),
+        addToPlaylist: async (plId, chId) => repo.addChorusToPlaylist(plId, chId),
+        removeFromPlaylist: async (plId, chId) => {
+          removedCount += 1;
+          return repo.removeChorusFromPlaylist(plId, chId);
+        },
+        deletePlaylist: async (plId) => repo.deletePlaylist(plId)
+      }
+    });
+
+    const pl = repo.createPlaylist('Culto Prueba Quitar y Borrar', '2026-12-13');
+    realPick.ctrl.activePlaylistId = pl.id;
+    realPick.ctrl.playlists = repo.getPlaylists();
+    realPick.ctrl.currentCategoryFilter = 'playlist';
+    realPick.ctrl.modalPickChorus.style.display = 'flex';
+
+    // 1. Dentro de #pickChorusModal: agregar "Way Maker" y quitarlo con el mismo botón sin borrar el canto de la biblioteca
+    await realPick.ctrl.searchAndRenderPickChoruses('way maker', ++realPick.ctrl.pickSearchSeq, { immediateOnline: true });
+    const addBtn = realPick.ctrl.pickChorusListContainer.querySelector('.online-item-card .btn-add-pick');
+    assert.ok(addBtn, 'Debe renderizar botón + Añadir y Guardar en modal');
+    addBtn.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(repo.getPlaylistItems(pl.id).length, 1, 'Debe haber añadido 1 canto al repertorio');
+    const savedId = repo.getPlaylistItems(pl.id)[0].id;
+
+    const removeBtnInPick = realPick.ctrl.pickChorusListContainer.querySelector('.btn-remove-pick');
+    assert.ok(removeBtnInPick, 'Una vez añadido en el modal, debe cambiar a botón reversible Quitar');
+    removeBtnInPick.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(removedCount, 1);
+    assert.equal(repo.getPlaylistItems(pl.id).length, 0, 'Debe quitar ese coro específico del repertorio');
+    assert.ok(repo.getById(savedId), 'Quitar del repertorio debe conservar el coro guardado en la biblioteca general');
+
+    // 2. Quitar desde el botón de acción de detalle (removeChorusFromActivePlaylist)
+    repo.addChorusToPlaylist(pl.id, 1);
+    repo.addChorusToPlaylist(pl.id, savedId);
+    await realPick.ctrl.loadPlaylistItems(pl.id);
+    assert.equal(realPick.ctrl.currentChorus.id, 1);
+    await realPick.ctrl.removeChorusFromActivePlaylist(1, 'Alabaré a mi Señor');
+    const afterSingleRemove = repo.getPlaylistItems(pl.id);
+    assert.equal(afterSingleRemove.length, 1);
+    assert.equal(afterSingleRemove[0].id, savedId, 'Solo debe haberse quitado el coro seleccionado');
+
+    // 3. Eliminar el repertorio completo desde el modal (deleteCurrentPlaylist({ closePickModal: true }))
+    realPick.ctrl.playlists = repo.getPlaylists();
+    realPick.ctrl.activePlaylistId = pl.id;
+    await realPick.ctrl.deleteCurrentPlaylist({ closePickModal: true });
+    assert.equal(realPick.ctrl.modalPickChorus.style.display, 'none', 'Debe cerrar el modal al borrar el repertorio completo');
+    assert.ok(!repo.getPlaylists().some((p) => p.id === pl.id), 'El repertorio completo debe quedar eliminado');
+    assert.ok(repo.getById(savedId), 'Los coros deben seguir intactos en la biblioteca tras borrar el repertorio');
+
+    repo.delete(savedId);
   });
 });
 

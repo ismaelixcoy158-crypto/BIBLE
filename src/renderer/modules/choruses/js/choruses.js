@@ -78,6 +78,7 @@ export class ChorusesController {
 
     // Elementos de Repertorios / Listas de Culto del Día
     this.btnAddToRepertoire = document.getElementById('btnAddToRepertoire');
+    this.btnRemoveFromActivePlaylist = document.getElementById('btnRemoveFromActivePlaylist');
     this.repertoireControlBar = document.getElementById('repertoireControlBar');
     this.selectCurrentPlaylist = document.getElementById('selectCurrentPlaylist');
     this.btnOpenNewPlaylistModal = document.getElementById('btnOpenNewPlaylistModal');
@@ -111,6 +112,7 @@ export class ChorusesController {
     this.pickChorusListContainer = document.getElementById('pickChorusListContainer');
     this.pickChorusSubtitle = document.getElementById('pickChorusSubtitle');
     this.pickChorusStatusText = document.getElementById('pickChorusStatusText');
+    this.btnDeletePlaylistFromPick = document.getElementById('btnDeletePlaylistFromPick');
     this.btnClosePickChorusModal = document.getElementById('btnClosePickChorusModal');
     this.btnClosePickChorusDone = document.getElementById('btnClosePickChorusDone');
 
@@ -903,9 +905,21 @@ export class ChorusesController {
       if (this.choruses.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.choruses[0].id);
       }
+      this.syncRepertoireContextButtons();
     } catch (err) {
       console.error('[ChorusesController] Error al cargar coros:', err);
     }
+  }
+
+  syncRepertoireContextButtons() {
+    if (!this.btnRemoveFromActivePlaylist) return;
+    const isInActivePlaylist = Boolean(
+      this.currentCategoryFilter === 'playlist' &&
+      this.activePlaylistId &&
+      this.currentChorus?.id &&
+      (this.playlistItems || []).some((it) => it.id === this.currentChorus.id)
+    );
+    this.btnRemoveFromActivePlaylist.style.display = isInActivePlaylist ? 'inline-flex' : 'none';
   }
 
   // ==========================================================================
@@ -930,10 +944,12 @@ export class ChorusesController {
         await this.loadPlaylistItems(this.activePlaylistId);
       } else {
         this.activePlaylistId = null;
+        this.playlistItems = [];
         if (this.chorusCountHeader) {
           this.chorusCountHeader.textContent = 'Repertorio (0)';
         }
         this.renderPlaylistItems([]);
+        this.syncRepertoireContextButtons();
       }
     } catch (err) {
       console.error('[ChorusesController] Error al cargar repertorios:', err);
@@ -976,9 +992,28 @@ export class ChorusesController {
       if (this.playlistItems.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.playlistItems[0].id);
       }
+      this.syncRepertoireContextButtons();
     } catch (err) {
       console.error('[ChorusesController] Error al cargar cantos del repertorio:', err);
     }
+  }
+
+  async removeChorusFromActivePlaylist(chorusId, title = '', { confirmRemoval = true } = {}) {
+    if (!this.activePlaylistId || !chorusId) return false;
+    if (confirmRemoval && !confirm(`¿Quitar "${title || 'este coro'}" de este repertorio?`)) {
+      return false;
+    }
+
+    await window.bibleAPI.choruses.removeFromPlaylist(this.activePlaylistId, chorusId);
+    this.playlists = await window.bibleAPI.choruses.getPlaylists();
+    this.populatePlaylistSelect();
+    if (this.selectCurrentPlaylist) {
+      this.selectCurrentPlaylist.value = String(this.activePlaylistId);
+    }
+    const removedCurrent = this.currentChorus?.id === chorusId;
+    await this.loadPlaylistItems(this.activePlaylistId, { preserveSelection: !removedCurrent });
+    this.syncRepertoireContextButtons();
+    return true;
   }
 
   renderPlaylistItems(items) {
@@ -1049,13 +1084,7 @@ export class ChorusesController {
       const btnRemove = card.querySelector('.btn-remove-repertoire');
       btnRemove?.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (confirm(`¿Quitar "${item.title}" de este repertorio?`)) {
-          await window.bibleAPI.choruses.removeFromPlaylist(this.activePlaylistId, item.id);
-          this.playlists = await window.bibleAPI.choruses.getPlaylists();
-          this.populatePlaylistSelect();
-          if (this.selectCurrentPlaylist) this.selectCurrentPlaylist.value = String(this.activePlaylistId);
-          await this.loadPlaylistItems(this.activePlaylistId);
-        }
+        await this.removeChorusFromActivePlaylist(item.id, item.title);
       });
 
       card.addEventListener('click', () => this.selectChorus(item.id));
@@ -1247,19 +1276,33 @@ export class ChorusesController {
     }
   }
 
-  async deleteCurrentPlaylist() {
+  async deleteCurrentPlaylist({ closePickModal = false } = {}) {
     if (!this.activePlaylistId) {
       alert('No hay ningún repertorio seleccionado');
       return;
     }
     const currentPl = this.playlists.find(p => p.id === this.activePlaylistId);
     const plName = currentPl ? currentPl.name : 'este repertorio';
-    if (!confirm(`¿Eliminar la lista de culto "${plName}"? Los coritos seguirán estando en la biblioteca general.`)) return;
+    if (!confirm(`¿Eliminar el repertorio completo "${plName}"?\n\nLos coros seguirán guardados en tu biblioteca.`)) return;
 
     try {
       await window.bibleAPI.choruses.deletePlaylist(this.activePlaylistId);
       this.activePlaylistId = null;
+      this.playlistItems = [];
+
+      if (closePickModal) {
+        clearTimeout(this.pickSearchDebounceTimer);
+        clearTimeout(this.pickOnlineSearchTimer);
+        this.pickOnlineSearchTimer = null;
+        this.pendingPickOnlineSearch = null;
+        this.pickSearchSeq += 1;
+        if (this.modalPickChorus) {
+          this.modalPickChorus.style.display = 'none';
+        }
+      }
+
       await this.loadPlaylists();
+      this.syncRepertoireContextButtons();
     } catch (err) {
       alert('Error al eliminar repertorio: ' + err.message);
     }
@@ -1537,6 +1580,119 @@ export class ChorusesController {
     }
   }
 
+  refreshPickModalBadges() {
+    if (!this.pickChorusListContainer) return;
+    const items = Array.from(this.pickChorusListContainer.querySelectorAll?.('.pick-chorus-item') || []);
+    items.forEach((el) => {
+      const chId = parseInt(el.dataset?.chorusId, 10);
+      if (!chId) return;
+      const idx = (this.playlistItems || []).findIndex((it) => it.id === chId);
+      const btn = el.querySelector?.('.btn-add-pick, .btn-remove-pick') || el.querySelector?.('.btn-remove-pick');
+      if (idx >= 0) {
+        el.classList?.add?.('picked');
+        if (btn) {
+          btn.className = 'btn btn-sm btn-danger-soft btn-remove-pick';
+          btn.textContent = `En lista (#${idx + 1}) · Quitar`;
+          btn.disabled = false;
+        }
+      } else {
+        el.classList?.remove?.('picked');
+        if (btn) {
+          btn.className = 'btn btn-sm btn-primary btn-add-pick';
+          btn.textContent = '+ Añadir';
+          btn.disabled = false;
+        }
+      }
+    });
+  }
+
+  /**
+   * Conecta cualquier tarjeta de #pickChorusModal (local o web) con acción reversible de añadir y quitar del repertorio.
+   */
+  attachPickItemToggle({ itemEl, btn, initialChorusId = null, isOnline = false, resolveChorusId }) {
+    let resolvedChorusId = initialChorusId;
+    let isBusy = false;
+
+    const getPlaylistPos = () => (
+      resolvedChorusId
+        ? (this.playlistItems || []).findIndex((it) => it.id === resolvedChorusId)
+        : -1
+    );
+
+    const renderButtonState = () => {
+      const idx = getPlaylistPos();
+      const inList = idx >= 0;
+      if (resolvedChorusId) {
+        itemEl.dataset.chorusId = String(resolvedChorusId);
+      }
+      if (inList) {
+        itemEl.classList?.add?.('picked');
+        if (btn) {
+          btn.className = 'btn btn-sm btn-danger-soft btn-remove-pick';
+          btn.textContent = `En lista (#${idx + 1}) · Quitar`;
+          btn.disabled = false;
+        }
+      } else {
+        itemEl.classList?.remove?.('picked');
+        if (btn) {
+          btn.className = 'btn btn-sm btn-primary btn-add-pick';
+          btn.textContent = isOnline && !resolvedChorusId ? '+ Añadir y Guardar' : '+ Añadir';
+          btn.disabled = false;
+        }
+      }
+    };
+
+    const toggleItem = async () => {
+      if (isBusy) return;
+      isBusy = true;
+      try {
+        const currentlyInList = getPlaylistPos() >= 0;
+        if (currentlyInList && this.activePlaylistId && resolvedChorusId) {
+          if (btn) {
+            btn.textContent = 'Quitando...';
+            btn.disabled = true;
+          }
+          await window.bibleAPI.choruses.removeFromPlaylist(this.activePlaylistId, resolvedChorusId);
+          this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
+          renderButtonState();
+        } else {
+          if (btn) {
+            btn.textContent = isOnline && !resolvedChorusId ? 'Guardando...' : 'Añadiendo...';
+            btn.disabled = true;
+          }
+          if (!resolvedChorusId) {
+            resolvedChorusId = await resolveChorusId();
+          }
+          if (this.activePlaylistId && resolvedChorusId) {
+            await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, resolvedChorusId);
+            this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
+          }
+          renderButtonState();
+        }
+
+        this.updatePickModalSubtitle();
+        this.refreshPickModalBadges();
+        this.playlists = await window.bibleAPI.choruses.getPlaylists();
+        this.populatePlaylistSelect();
+        if (this.selectCurrentPlaylist && this.activePlaylistId) {
+          this.selectCurrentPlaylist.value = String(this.activePlaylistId);
+        }
+      } catch (err) {
+        renderButtonState();
+        alert('Error al actualizar repertorio: ' + err.message);
+      } finally {
+        isBusy = false;
+      }
+    };
+
+    renderButtonState();
+    btn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleItem();
+    });
+    itemEl.addEventListener('click', toggleItem);
+  }
+
   buildPickOnlineItemElement(c) {
     const itemEl = document.createElement('div');
     itemEl.className = 'pick-chorus-item online-item-card';
@@ -1555,12 +1711,11 @@ export class ChorusesController {
     `;
 
     const btnAdd = itemEl.querySelector('.btn-add-pick');
-    const doAddOnline = async () => {
-      if (btnAdd.disabled) return;
-      try {
-        btnAdd.textContent = 'Guardando...';
-        btnAdd.disabled = true;
-
+    this.attachPickItemToggle({
+      itemEl,
+      btn: btnAdd,
+      isOnline: true,
+      resolveChorusId: async () => {
         const saved = await window.bibleAPI.choruses.create({
           title: c.artist ? `${c.title} (${c.artist})` : c.title,
           lyrics: c.lyrics,
@@ -1568,34 +1723,9 @@ export class ChorusesController {
           returnExisting: true
         });
         this.chorusesLoaded = false;
-
-        if (this.activePlaylistId) {
-          await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, saved.id);
-          this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
-          btnAdd.textContent = `Guardado (#${this.playlistItems.length})`;
-        } else {
-          btnAdd.textContent = 'Guardado en Biblioteca';
-        }
-
-        btnAdd.classList.remove('btn-primary');
-        btnAdd.classList.add('btn-secondary');
-        itemEl.classList.add('picked');
-        this.updatePickModalSubtitle();
-
-        this.playlists = await window.bibleAPI.choruses.getPlaylists();
-        this.populatePlaylistSelect();
-      } catch (err) {
-        btnAdd.disabled = false;
-        btnAdd.textContent = '+ Añadir y Guardar';
-        alert('Error al guardar canto de internet: ' + err.message);
+        return saved.id;
       }
-    };
-
-    btnAdd?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      doAddOnline();
     });
-    itemEl.addEventListener('click', doAddOnline);
     return itemEl;
   }
 
@@ -1639,55 +1769,33 @@ export class ChorusesController {
           `;
         }
       } else {
-        const existingIds = new Set((this.playlistItems || []).map(item => item.id));
-
         localList.forEach(c => {
           const itemEl = document.createElement('div');
-          const isAlreadyAdded = existingIds.has(c.id);
+          const existingIndex = (this.playlistItems || []).findIndex(it => it.id === c.id);
+          const isAlreadyAdded = existingIndex >= 0;
           itemEl.className = `pick-chorus-item ${isAlreadyAdded ? 'picked' : ''}`;
+          itemEl.dataset.chorusId = String(c.id);
 
           const previewText = (c.lyrics || '').split('\n')[0] || '';
-          const existingIndex = isAlreadyAdded 
-            ? this.playlistItems.findIndex(it => it.id === c.id) + 1 
-            : null;
 
           itemEl.innerHTML = `
             <div class="pick-chorus-info" style="flex: 1; min-width: 0;">
               <span class="pick-chorus-title">${c.title}</span>
               <span class="pick-chorus-preview">${c.match_snippet || previewText}</span>
             </div>
-            <button class="btn btn-sm ${isAlreadyAdded ? 'btn-secondary' : 'btn-primary'} btn-add-pick" style="flex-shrink: 0;" ${isAlreadyAdded ? 'disabled' : ''}>
-              ${isAlreadyAdded ? `En lista (#${existingIndex})` : '+ Añadir'}
+            <button class="btn btn-sm ${isAlreadyAdded ? 'btn-danger-soft btn-remove-pick' : 'btn-primary btn-add-pick'}" style="flex-shrink: 0;">
+              ${isAlreadyAdded ? `En lista (#${existingIndex + 1}) · Quitar` : '+ Añadir'}
             </button>
           `;
 
-          const btnAdd = itemEl.querySelector('.btn-add-pick');
-
-          const doAddChorus = async () => {
-            if (existingIds.has(c.id)) return;
-            try {
-              await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, c.id);
-              existingIds.add(c.id);
-              this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
-              const pos = this.playlistItems.length;
-              btnAdd.textContent = `Añadido (#${pos})`;
-              btnAdd.classList.remove('btn-primary');
-              btnAdd.classList.add('btn-secondary');
-              btnAdd.disabled = true;
-              itemEl.classList.add('picked');
-              this.updatePickModalSubtitle();
-            } catch (err) {
-              console.error('[ChorusesController] Error al añadir canto:', err);
-            }
-          };
-
-          if (!isAlreadyAdded) {
-            btnAdd.addEventListener('click', (e) => {
-              e.stopPropagation();
-              doAddChorus();
-            });
-            itemEl.addEventListener('click', doAddChorus);
-          }
+          const btnAdd = itemEl.querySelector('.btn-add-pick, .btn-remove-pick') || itemEl.querySelector('.btn-add-pick');
+          this.attachPickItemToggle({
+            itemEl,
+            btn: btnAdd,
+            initialChorusId: c.id,
+            isOnline: false,
+            resolveChorusId: async () => c.id
+          });
 
           this.pickChorusListContainer.appendChild(itemEl);
         });
@@ -2048,6 +2156,7 @@ export class ChorusesController {
     this.detailCategory.textContent = item.artist ? item.artist : 'Internet';
 
     this.renderSlides(item.slides || []);
+    this.syncRepertoireContextButtons();
   }
 
   renderPlaylistSearchResults(results) {
@@ -2086,37 +2195,45 @@ export class ChorusesController {
           <div style="display: flex; align-items: center; min-width: 0; gap: 6px; flex: 1;">
             <span class="chorus-card-title">${c.title}</span>
           </div>
-          <button class="btn btn-sm ${isAlreadyAdded ? 'btn-secondary' : 'btn-primary'} btn-quick-add-rep" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;" ${isAlreadyAdded ? 'disabled' : ''}>
-            ${isAlreadyAdded ? 'En culto' : '+ Añadir'}
+          <button class="btn btn-sm ${isAlreadyAdded ? 'btn-danger-soft' : 'btn-primary'} btn-quick-add-rep" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;">
+            ${isAlreadyAdded ? 'Quitar' : '+ Añadir'}
           </button>
         </div>
         <div class="chorus-card-snippet">${c.match_snippet || previewText}</div>
       `;
 
       const btnAdd = card.querySelector('.btn-quick-add-rep');
-      if (!isAlreadyAdded) {
-        btnAdd?.addEventListener('click', async (e) => {
-          e.stopPropagation();
+      let addedNow = isAlreadyAdded;
+      btnAdd?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (addedNow) {
+          await window.bibleAPI.choruses.removeFromPlaylist(this.activePlaylistId, c.id);
+          existingIds.delete(c.id);
+          addedNow = false;
+          btnAdd.textContent = '+ Añadir';
+          btnAdd.classList.remove('btn-danger-soft');
+          btnAdd.classList.add('btn-primary');
+        } else {
           await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, c.id);
           existingIds.add(c.id);
-          this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
-          const pos = this.playlistItems.length;
-          btnAdd.textContent = `En culto (#${pos})`;
+          addedNow = true;
+          btnAdd.textContent = 'En culto · Quitar';
           btnAdd.classList.remove('btn-primary');
-          btnAdd.classList.add('btn-secondary');
-          btnAdd.disabled = true;
+          btnAdd.classList.add('btn-danger-soft');
+        }
 
-          this.playlists = await window.bibleAPI.choruses.getPlaylists();
-          this.populatePlaylistSelect();
-          if (this.selectCurrentPlaylist) {
-            this.selectCurrentPlaylist.value = String(this.activePlaylistId);
-          }
-          if (this.chorusCountHeader) {
-            const activePl = this.playlists.find(p => p.id === this.activePlaylistId);
-            this.chorusCountHeader.textContent = `${activePl ? activePl.name : 'Repertorio'} (${this.playlistItems.length})`;
-          }
-        });
-      }
+        this.playlistItems = await window.bibleAPI.choruses.getPlaylistItems(this.activePlaylistId);
+        this.playlists = await window.bibleAPI.choruses.getPlaylists();
+        this.populatePlaylistSelect();
+        if (this.selectCurrentPlaylist) {
+          this.selectCurrentPlaylist.value = String(this.activePlaylistId);
+        }
+        if (this.chorusCountHeader) {
+          const activePl = this.playlists.find(p => p.id === this.activePlaylistId);
+          this.chorusCountHeader.textContent = `${activePl ? activePl.name : 'Repertorio'} (${this.playlistItems.length})`;
+        }
+        this.syncRepertoireContextButtons();
+      });
 
       card.addEventListener('click', () => this.selectChorus(c.id));
       this.chorusesList.appendChild(card);
@@ -2206,6 +2323,7 @@ export class ChorusesController {
       this.detailCategory.textContent = this.currentCategoryFilter === 'playlist' ? 'Repertorio' : 'Coro';
 
       this.renderSlides(detailed.slides || []);
+      this.syncRepertoireContextButtons();
     } catch (err) {
       console.error('[ChorusesController] Error al seleccionar corito:', err);
     }
@@ -2530,11 +2648,17 @@ export class ChorusesController {
     this.inputNewPlaylistName?.addEventListener('keydown', onEnterSubmitPlaylist);
 
     this.btnAddToRepertoire?.addEventListener('click', () => this.openAddToPlaylistModal());
+    this.btnRemoveFromActivePlaylist?.addEventListener('click', () => {
+      if (this.currentChorus?.id) {
+        this.removeChorusFromActivePlaylist(this.currentChorus.id, this.currentChorus.title);
+      }
+    });
     this.btnCloseAddToPlaylistModal?.addEventListener('click', () => this.closeAddToPlaylistModal());
     this.btnCancelAddToPlaylist?.addEventListener('click', () => this.closeAddToPlaylistModal());
     this.btnConfirmAddToPlaylist?.addEventListener('click', () => this.confirmAddToPlaylist());
 
     this.btnOpenPickChorusModal?.addEventListener('click', () => this.openPickChorusModal());
+    this.btnDeletePlaylistFromPick?.addEventListener('click', () => this.deleteCurrentPlaylist({ closePickModal: true }));
     this.btnClosePickChorusModal?.addEventListener('click', () => this.closePickChorusModal());
     this.btnClosePickChorusDone?.addEventListener('click', () => this.closePickChorusModal());
 

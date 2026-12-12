@@ -79,8 +79,9 @@
           <button id="btnEditCurrentPlaylist" class="btn btn-sm btn-icon-square" title="Editar nombre o fecha de este repertorio">
             <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
           </button>
-          <button id="btnDeleteCurrentPlaylist" class="btn btn-sm btn-danger btn-icon-square" title="Eliminar este repertorio">
+          <button id="btnDeleteCurrentPlaylist" class="btn btn-sm btn-danger btn-delete-playlist" title="Eliminar este repertorio completo">
             <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            <span>Borrar</span>
           </button>
         </div>
       </div>
@@ -122,6 +123,10 @@
           <button id="btnAddToRepertoire" class="btn btn-sm" title="Agregar al repertorio del culto">
             <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             <span>Repertorio</span>
+          </button>
+          <button id="btnRemoveFromActivePlaylist" class="btn btn-sm btn-danger-soft" title="Quitar solo este coro del repertorio actual" style="display: none;">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            <span>Quitar</span>
           </button>
           <button id="btnEditCurrentChorus" class="btn btn-sm" title="Editar corito">
             <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
@@ -488,11 +493,15 @@
   <!-- Modal para Buscar y Añadir Cantos al Repertorio Activo -->
   <div id="pickChorusModal" class="modal-overlay" style="display: none;">
     <div class="modal-card" style="max-width: 600px; max-height: 84vh; display: flex; flex-direction: column;">
-      <div class="modal-header" style="padding-bottom: 8px;">
-        <div style="display: flex; flex-direction: column; gap: 2px;">
+      <div class="modal-header" style="padding-bottom: 8px; gap: 8px;">
+        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0;">
           <span class="modal-title" style="font-weight: 700; color: var(--text-primary);">Añadir Cantos al Culto</span>
           <span id="pickChorusSubtitle" style="font-size: 11px; color: var(--accent-primary); font-weight: 600;">0 cantos en lista</span>
         </div>
+        <button id="btnDeletePlaylistFromPick" class="btn btn-sm btn-danger" style="padding: 4px 10px; font-size: 11px;" title="Eliminar este repertorio completo">
+          <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          <span>Borrar repertorio</span>
+        </button>
         <button id="btnClosePickChorusModal" class="btn btn-sm btn-icon-square" style="padding: 4px 8px;" title="Cerrar (Esc)"><svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
 
@@ -519,11 +528,10 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
-        <span id="pickChorusStatusText" style="font-size: 11.5px; color: var(--text-muted);">Haz clic en cualquier corito para agregarlo al culto</span>
+        <span id="pickChorusStatusText" style="font-size: 11.5px; color: var(--text-muted);">Haz clic en cualquier coro para añadirlo o quitarlo del repertorio</span>
         <button id="btnClosePickChorusDone" class="btn btn-primary" style="padding: 6px 16px; display: inline-flex; align-items: center; gap: 4px;">
           <svg class="icon icon-xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
           <span>Listo, Ver Repertorio</span>
-        </button>
         </button>
       </div>
     </div>
