@@ -464,6 +464,10 @@ function registerIpcHandlers() {
     return rouletteRepo.addItemsBatch(listId, labels);
   });
 
+  ipcMain.handle('roulette:update-item', async (_event, { itemId, label, color }) => {
+    return rouletteRepo.updateItem(itemId, label, color);
+  });
+
   ipcMain.handle('roulette:remove-item', async (_event, itemId) => {
     return rouletteRepo.removeItem(itemId);
   });
@@ -480,20 +484,23 @@ function registerIpcHandlers() {
     return rouletteRepo.deleteList(id);
   });
 
-  ipcMain.handle('roulette:project-wheel', async (_event, { listName, items }) => {
+  ipcMain.handle('roulette:project-wheel', async (_event, { listName, items, wheelScale, sliceFontScale, winnerFontScale }) => {
     return projectionService.project({
       module: 'roulette',
       title: listName || 'Ruleta Dinámica',
       text: listName || 'Ruleta Dinámica',
       reference: 'Ruleta',
       items: items || [],
+      wheelScale: wheelScale || 100,
+      sliceFontScale: sliceFontScale || 100,
+      winnerFontScale: winnerFontScale || 100,
       isSpinning: false,
       winnerLabel: null
     });
   });
 
   ipcMain.handle('roulette:project-spin', async (_event, payload) => {
-    const { items, winningIndex, durationMs, winnerLabel, listName } = payload;
+    const { items, winningIndex, durationMs, winnerLabel, listName, wheelScale, sliceFontScale, winnerFontScale } = payload;
     return projectionService.project({
       module: 'roulette',
       title: listName || 'Ruleta en Vivo',
@@ -502,12 +509,15 @@ function registerIpcHandlers() {
       items,
       winningIndex,
       durationMs: durationMs || 5000,
+      wheelScale: wheelScale || 100,
+      sliceFontScale: sliceFontScale || 100,
+      winnerFontScale: winnerFontScale || 100,
       isSpinning: true,
       winnerLabel: winnerLabel || null
     });
   });
 
-  ipcMain.handle('roulette:project-winner', async (_event, { winnerLabel, color, items, winningIndex }) => {
+  ipcMain.handle('roulette:project-winner', async (_event, { winnerLabel, color, items, winningIndex, wheelScale, sliceFontScale, winnerFontScale }) => {
     return projectionService.project({
       module: 'roulette',
       title: '¡Ganador Seleccionado!',
@@ -515,6 +525,9 @@ function registerIpcHandlers() {
       reference: '¡Ganador!',
       items: items || [],
       winningIndex: winningIndex !== undefined ? winningIndex : null,
+      wheelScale: wheelScale || 100,
+      sliceFontScale: sliceFontScale || 100,
+      winnerFontScale: winnerFontScale || 100,
       customStyles: { color: color || '#FCD34D' },
       isSpinning: false,
       winnerLabel

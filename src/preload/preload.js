@@ -151,6 +151,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     renameList: (id, name) => ipcRenderer.invoke('roulette:rename-list', { id, name }),
     addItem: (listId, label, color) => ipcRenderer.invoke('roulette:add-item', { listId, label, color }),
     addItemsBatch: (listId, labels) => ipcRenderer.invoke('roulette:add-items-batch', { listId, labels }),
+    updateItem: (itemId, label, color) => ipcRenderer.invoke('roulette:update-item', { itemId, label, color }),
     clearItems: (listId) => ipcRenderer.invoke('roulette:clear-items', listId),
     removeItem: (itemId) => ipcRenderer.invoke('roulette:remove-item', itemId),
     deleteList: (id) => ipcRenderer.invoke('roulette:delete-list', id),

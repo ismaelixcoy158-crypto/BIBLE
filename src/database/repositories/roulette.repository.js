@@ -149,10 +149,31 @@ class RouletteRepository {
   }
 
   /**
+   * Actualiza el texto (y color opcional) de un elemento existente
+   */
+  updateItem(itemId, label, color = null) {
+    const cleanLabel = (label || '').trim();
+    if (!cleanLabel) throw new Error('El valor del elemento es obligatorio');
+
+    const existing = this.db.prepare('SELECT id, list_id, color FROM roulette_items WHERE id = ?').get(itemId);
+    if (!existing) throw new Error('Elemento de ruleta no encontrado');
+
+    const nextColor = typeof color === 'string' && color.trim() ? color.trim() : existing.color;
+    this.db.prepare('UPDATE roulette_items SET label = ?, color = ? WHERE id = ?').run(cleanLabel, nextColor, itemId);
+    this.db.prepare('UPDATE roulette_lists SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existing.list_id);
+
+    return this.getListById(existing.list_id);
+  }
+
+  /**
    * Elimina un elemento de la ruleta
    */
   removeItem(itemId) {
+    const existing = this.db.prepare('SELECT list_id FROM roulette_items WHERE id = ?').get(itemId);
     this.db.prepare('DELETE FROM roulette_items WHERE id = ?').run(itemId);
+    if (existing) {
+      this.db.prepare('UPDATE roulette_lists SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(existing.list_id);
+    }
     return true;
   }
 

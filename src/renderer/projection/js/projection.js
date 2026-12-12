@@ -1,3 +1,5 @@
+import { drawRouletteWheel } from '../../shared/js/wheel-renderer.js';
+
 /**
  * BIBLE — Projection Renderer Script
  * Gestiona el renderizado de la ventana pública recibido por eventos IPC.
@@ -45,6 +47,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Motor de Ruleta en Pantalla de Proyección
   let projWheelRotation = 0;
+  let projSliceFontScale = 100;
   let projSpinAnimId = null;
   let confettiAnimationId = null;
   let audioCtx = null;
@@ -156,77 +159,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function drawProjectionWheel(items, rotation) {
+  function drawProjectionWheel(items, rotation, sliceFontScale = projSliceFontScale) {
     if (!projectionRouletteCanvas) return;
     const ctx = projectionRouletteCanvas.getContext('2d');
-    const width = projectionRouletteCanvas.width;
-    const height = projectionRouletteCanvas.height;
-    const centerX = width / 2;
-    const centerY = height / 2;
-    const radius = width / 2 - 25;
-
-    ctx.clearRect(0, 0, width, height);
-
-    if (!items || !items.length) {
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-      ctx.fillStyle = '#1e293b';
-      ctx.fill();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      return;
-    }
-
-    const numSlices = items.length;
-    const sliceAngle = (Math.PI * 2) / numSlices;
-
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(rotation);
-
-    for (let i = 0; i < numSlices; i++) {
-      const angle = i * sliceAngle;
-      const item = items[i];
-
-      // Sector
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, radius, angle, angle + sliceAngle);
-      ctx.closePath();
-      ctx.fillStyle = item.color || '#3B82F6';
-      ctx.fill();
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      // Texto de la rebanada
-      ctx.save();
-      ctx.rotate(angle + sliceAngle / 2);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 6;
-
-      let displayLabel = item.label || '';
-      if (displayLabel.length > 18) displayLabel = displayLabel.slice(0, 16) + '...';
-
-      ctx.fillText(displayLabel, radius - 30, 10);
-      ctx.restore();
-    }
-
-    ctx.restore();
-
-    // Borde exterior metálico
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 8;
-    ctx.stroke();
+    drawRouletteWheel(ctx, projectionRouletteCanvas.width, projectionRouletteCanvas.height, {
+      items,
+      rotation,
+      sliceFontScale,
+      emptyMessage: 'Ruleta sin valores'
+    });
   }
 
-  function animateProjectionSpin(items, winningIndex, durationMs = 5000, winnerLabel = '') {
+  function animateProjectionSpin(items, winningIndex, durationMs = 5000, winnerLabel = '', sliceFontScale = projSliceFontScale, winnerColor = null) {
     if (projSpinAnimId) cancelAnimationFrame(projSpinAnimId);
     stopConfetti();
     if (projWinnerBanner) projWinnerBanner.style.display = 'none';
@@ -255,18 +199,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         playTickSound();
       }
 
-      drawProjectionWheel(items, projWheelRotation);
+      drawProjectionWheel(items, projWheelRotation, sliceFontScale);
 
       if (progress < 1) {
         projSpinAnimId = requestAnimationFrame(tick);
       } else {
         projWheelRotation = projWheelRotation % (Math.PI * 2);
-        drawProjectionWheel(items, projWheelRotation);
+        drawProjectionWheel(items, projWheelRotation, sliceFontScale);
         projSpinAnimId = null;
 
         // Celebrar ganador
         if (projWinnerBanner) {
           projWinnerBanner.style.display = 'flex';
+          projWinnerBanner.style.borderColor = winnerColor || items[winningIndex]?.color || '#F59E0B';
           if (projWinnerLabel) {
             projWinnerLabel.textContent = winnerLabel || items[winningIndex]?.label || '¡Ganador!';
           }
@@ -399,7 +344,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         contentLayer.style.display = 'none';
         if (slideLayer) slideLayer.style.display = 'none';
         if (bgScrim) bgScrim.style.opacity = '0.3';
-        if (rouletteLayer) rouletteLayer.style.display = 'flex';
+
+        const wheelScale = Math.max(70, Math.min(140, Number(state.activeContent.wheelScale) || 100));
+        const sliceFontScale = Math.max(70, Math.min(200, Number(state.activeContent.sliceFontScale) || 100));
+        const winnerFontScale = Math.max(70, Math.min(200, Number(state.activeContent.winnerFontScale) || 100));
+        projSliceFontScale = sliceFontScale;
+
+        if (rouletteLayer) {
+          rouletteLayer.style.display = 'flex';
+          rouletteLayer.style.setProperty('--proj-wheel-scale', String(wheelScale / 100));
+          rouletteLayer.style.setProperty('--proj-winner-font-scale', String(winnerFontScale / 100));
+        }
 
         if (projRouletteTitle) {
           projRouletteTitle.textContent = state.activeContent.title || 'Ruleta Dinámica';
@@ -409,24 +364,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isSpinning = Boolean(state.activeContent.isSpinning);
 
         if (isSpinning) {
+          const winIdx = state.activeContent.winningIndex !== undefined ? state.activeContent.winningIndex : 0;
           animateProjectionSpin(
             items,
-            state.activeContent.winningIndex !== undefined ? state.activeContent.winningIndex : 0,
+            winIdx,
             state.activeContent.durationMs || 5000,
-            state.activeContent.winnerLabel || ''
+            state.activeContent.winnerLabel || '',
+            sliceFontScale,
+            items[winIdx]?.color || null
           );
         } else {
           if (projSpinAnimId) cancelAnimationFrame(projSpinAnimId);
           projSpinAnimId = null;
 
           if (state.activeContent.winnerLabel) {
-            if (projWinnerBanner) projWinnerBanner.style.display = 'flex';
+            if (projWinnerBanner) {
+              projWinnerBanner.style.display = 'flex';
+              projWinnerBanner.style.borderColor = state.activeContent.customStyles?.color || '#F59E0B';
+            }
             if (projWinnerLabel) projWinnerLabel.textContent = state.activeContent.winnerLabel;
-            drawProjectionWheel(items, projWheelRotation);
+            drawProjectionWheel(items, projWheelRotation, sliceFontScale);
           } else {
             if (projWinnerBanner) projWinnerBanner.style.display = 'none';
             stopConfetti();
-            drawProjectionWheel(items, projWheelRotation);
+            drawProjectionWheel(items, projWheelRotation, sliceFontScale);
           }
         }
         return;

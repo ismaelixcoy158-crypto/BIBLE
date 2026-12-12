@@ -4,6 +4,24 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.20] — 2026-12-11 (Ruleta Más Grande, Letras Ampliadas, Ganador Destacado, Edición Real y Eliminación Completa)
+
+### Mejoras Visuales y de Escalado en Ruleta (`wheel-renderer.js`, `roulette.css`, `projection.css`, `projection.js`)
+- **Ruleta Más Grande y Nítida (Operador y TV):**
+  - Elevada la resolución del canvas de la ruleta a `1000×1000` en operador (con escalado responsivo `cqmin` libre de recortes) y `1200×1200` en proyección TV (ampliado de `66vh` a `76vh–86vh`).
+  - Extraído el motor compartido [wheel-renderer.js](../../src/renderer/shared/js/wheel-renderer.js) con cálculo dinámico de fuente (`computeWheelFontMetrics` / `fitWheelLabelText`) y contorno oscuro para lectura clara a gran distancia sin cortes prematuros.
+- **Anuncio de Ganador Más Grande:** Ampliado sustancialmente el banner ganador tanto en operador como en la pantalla pública (`clamp(3rem, 6.2vw, 6.4rem)`) y corregido el color adaptativo (`var(--text-primary)`) para temas claros.
+- **Controles de Escala en Vivo:** Agregados botones `− / +` para ajustar independientemente **Ruleta** (`70%–135%`), **Contenido** (`70%–180%`) y **Ganador** (`75%–180%`) con sincronización en vivo hacia la TV.
+
+### Edición Real y Eliminación Segura (`roulette.repository.js`, `roulette.js`, `register-ipc-handlers.js`, `preload.js`)
+- **Edición de Valores Individuales y Listas:**
+  - Implementado `RouletteRepository.updateItem(itemId, label, color)` con IPC `roulette:update-item`, modal `#modalEditItem` con editor de texto y paleta de colores, más edición directa al pulsar cualquier valor.
+  - Reemplazado `prompt()` (incompatible con Electron) por el modal en DOM `#modalRenameList` para renombrar listas sin fallos.
+- **Eliminación de Un Dato o Todo Completo:** Modales seguros en DOM (`#modalConfirmAction`) para eliminar un solo elemento, vaciar todos los valores (`Vaciar todo`) o borrar la lista completa (`Eliminar lista`), actualizando la TV al instante.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/roulette-repository.test.js` y actualizado [docs/modules/06-roulette.md](../modules/06-roulette.md).
+
+---
+
 ## [0.2.19] — 2026-12-11 (Eliminación Reversible de Coro Individual y Borrado Directo de Repertorio Completo)
 
 ### Mejoras en Gestión de Repertorios (`choruses.html`, `choruses.css`, `choruses.js`)

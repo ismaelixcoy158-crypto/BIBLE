@@ -39,14 +39,16 @@
     <!-- Columna Izquierda: Listas y Elementos -->
     <div class="roulette-sidebar-card">
       <div class="lists-selector-box">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
           <label class="form-label" for="selectRouletteList" style="margin: 0;">Lista Activa:</label>
           <div style="display: flex; gap: 4px;">
-            <button id="btnRenameCurrentList" class="btn btn-icon-sm" title="Renombrar esta lista">
+            <button id="btnRenameCurrentList" class="btn btn-xs" title="Editar el nombre de esta lista">
               <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <span>Editar</span>
             </button>
-            <button id="btnDeleteCurrentList" class="btn btn-icon-sm btn-danger-hover" title="Eliminar lista">
+            <button id="btnDeleteCurrentList" class="btn btn-xs btn-danger-hover" title="Eliminar esta lista completa y todos sus valores">
               <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              <span>Eliminar lista</span>
             </button>
           </div>
         </div>
@@ -82,9 +84,9 @@
               <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
               <span>Mezclar</span>
             </button>
-            <button id="btnClearAllItems" class="btn btn-xs btn-danger" style="display: inline-flex; align-items: center; gap: 4px;" title="Vaciar todos los elementos de esta lista">
+            <button id="btnClearAllItems" class="btn btn-xs btn-danger-hover" style="display: inline-flex; align-items: center; gap: 4px;" title="Eliminar todos los valores de esta lista">
               <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              <span>Vaciar</span>
+              <span>Vaciar todo</span>
             </button>
           </div>
         </div>
@@ -108,18 +110,48 @@
     </div>
 
     <!-- Columna Derecha: Canvas de la Ruleta y Monitor -->
-    <div class="roulette-stage-card">
-      <!-- Indicador Tally de Proyección -->
-      <div id="rouletteTallyChip" class="roulette-tally-chip not-projected">
-        <span class="tally-dot"></span>
-        <span id="txtTallyStatus">Ruleta en Espera (No proyectada)</span>
+    <div id="rouletteStageCard" class="roulette-stage-card">
+      <div class="roulette-stage-topbar">
+        <!-- Indicador Tally de Proyección -->
+        <div id="rouletteTallyChip" class="roulette-tally-chip not-projected">
+          <span class="tally-dot"></span>
+          <span id="txtTallyStatus">Ruleta en Espera (No proyectada)</span>
+        </div>
+
+        <!-- Controles de Escala en Tiempo Real -->
+        <div class="roulette-display-controls" title="Ajusta el tamaño en operador y pantalla TV">
+          <div class="scale-control-group">
+            <span class="scale-label">Ruleta</span>
+            <button id="btnWheelSizeDown" class="btn-scale-step" title="Reducir tamaño de ruleta">−</button>
+            <span id="valWheelSize" class="scale-value">100%</span>
+            <button id="btnWheelSizeUp" class="btn-scale-step" title="Aumentar tamaño de ruleta">+</button>
+          </div>
+          <div class="scale-control-group">
+            <span class="scale-label">Contenido</span>
+            <button id="btnSliceFontDown" class="btn-scale-step" title="Reducir letras dentro de la ruleta">−</button>
+            <span id="valSliceFont" class="scale-value">100%</span>
+            <button id="btnSliceFontUp" class="btn-scale-step" title="Aumentar letras dentro de la ruleta">+</button>
+          </div>
+          <div class="scale-control-group">
+            <span class="scale-label">Ganador</span>
+            <button id="btnWinnerFontDown" class="btn-scale-step" title="Reducir letras del ganador">−</button>
+            <span id="valWinnerFont" class="scale-value">100%</span>
+            <button id="btnWinnerFontUp" class="btn-scale-step" title="Aumentar letras del ganador">+</button>
+          </div>
+          <button id="btnResetDisplayScale" class="btn-scale-reset" title="Restablecer tamaños predeterminados">↺</button>
+        </div>
       </div>
 
-      <div class="wheel-canvas-container">
-        <div class="wheel-pointer"></div>
-        <canvas id="rouletteCanvas" width="800" height="800"></canvas>
-        <div id="btnCenterHub" class="wheel-center-hub" title="Haz clic para girar">GIRAR</div>
+      <div class="wheel-stage-viewport">
+        <div class="wheel-canvas-container">
+          <div class="wheel-pointer"></div>
+          <canvas id="rouletteCanvas" width="1000" height="1000"></canvas>
+          <div id="btnCenterHub" class="wheel-center-hub" title="Haz clic para girar">GIRAR</div>
+        </div>
       </div>
+
+      <!-- Notificación flotante no bloqueante -->
+      <div id="rouletteToast" class="roulette-toast" style="display: none;"></div>
 
       <!-- Anuncio de Ganador -->
       <div id="winnerBanner" class="winner-banner" style="display: none;">
@@ -171,6 +203,68 @@
       <div class="roulette-modal-footer">
         <button id="btnCancelModalBatch" class="btn">Cancelar</button>
         <button id="btnConfirmBatchAdd" class="btn btn-primary">Agregar Todos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal para Renombrar Lista Activa (Sin prompt nativo) -->
+  <div id="modalRenameList" class="roulette-modal" style="display: none;">
+    <div class="roulette-modal-content">
+      <div class="roulette-modal-header">
+        <h3>Editar Nombre de la Lista</h3>
+        <button id="btnCloseModalRenameList" class="modal-close-btn"><svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="roulette-modal-body">
+        <label class="form-label" for="inputRenameListName">Nuevo nombre:</label>
+        <input type="text" id="inputRenameListName" class="input-text" placeholder="Ej: Concurso Jóvenes">
+      </div>
+      <div class="roulette-modal-footer">
+        <button id="btnCancelModalRenameList" class="btn">Cancelar</button>
+        <button id="btnConfirmRenameList" class="btn btn-primary">Guardar Nombre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal para Editar Valor Individual -->
+  <div id="modalEditItem" class="roulette-modal" style="display: none;">
+    <div class="roulette-modal-content">
+      <div class="roulette-modal-header">
+        <h3>Editar Valor de la Ruleta</h3>
+        <button id="btnCloseModalEditItem" class="modal-close-btn"><svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="roulette-modal-body" style="gap: 10px;">
+        <div>
+          <label class="form-label" for="inputEditItemLabel">Texto o valor:</label>
+          <input type="text" id="inputEditItemLabel" class="input-text" placeholder="Escribe el nuevo texto...">
+        </div>
+        <div>
+          <label class="form-label" for="inputEditItemColor">Color del sector:</label>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <input type="color" id="inputEditItemColor" class="color-picker-input" value="#2563EB">
+            <div id="editItemColorSwatches" class="color-swatches-row"></div>
+          </div>
+        </div>
+      </div>
+      <div class="roulette-modal-footer">
+        <button id="btnCancelModalEditItem" class="btn">Cancelar</button>
+        <button id="btnConfirmEditItem" class="btn btn-primary">Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmación Seguro (Vaciar Todo / Eliminar Lista) -->
+  <div id="modalConfirmAction" class="roulette-modal" style="display: none;">
+    <div class="roulette-modal-content">
+      <div class="roulette-modal-header">
+        <h3 id="confirmActionTitle">Confirmar Eliminación</h3>
+        <button id="btnCloseModalConfirm" class="modal-close-btn"><svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="roulette-modal-body">
+        <p id="confirmActionMessage" style="font-size: 13px; color: var(--text-primary); line-height: 1.5; margin: 0;"></p>
+      </div>
+      <div class="roulette-modal-footer">
+        <button id="btnCancelModalConfirm" class="btn">Cancelar</button>
+        <button id="btnConfirmActionSubmit" class="btn btn-danger-solid">Sí, eliminar</button>
       </div>
     </div>
   </div>
