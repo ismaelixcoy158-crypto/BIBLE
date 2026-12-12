@@ -9,10 +9,10 @@ const VALID_SLOTS = ['cam1', 'cam2'];
  */
 export function tuneSdpVideo(sdp = '', opts = {}) {
   if (!sdp || typeof sdp !== 'string') return '';
-  const codec = (opts.codec || 'vp8').toLowerCase();
-  const minKbps = Number(opts.minBitrateKbps) || 1400;
-  const startKbps = Number(opts.startBitrateKbps) || 2600;
-  const maxKbps = Number(opts.maxBitrateKbps) || 4000;
+  const codec = (opts.codec || 'auto').toLowerCase();
+  const minKbps = Number(opts.minBitrateKbps) || 2000;
+  const startKbps = Number(opts.startBitrateKbps) || 3500;
+  const maxKbps = Number(opts.maxBitrateKbps) || 8000;
 
   const lines = sdp.split(/\r?\n/);
   const mVideoIdx = lines.findIndex((line) => line.startsWith('m=video '));
@@ -51,21 +51,32 @@ export function tuneSdpVideo(sdp = '', opts = {}) {
     lines[existingBIdx] = `b=AS:${maxKbps}`;
   } else {
     const cIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < endVideoIdx && l.startsWith('c='));
-    lines.splice((cIdx !== -1 ? cIdx : mVideoIdx) + 1, 0, `b=AS:${maxKbps}`);
+    lines.splice((cIdx !== -1 ? cIdx : mIdxFallback(mVideoIdx)) + 1, 0, `b=AS:${maxKbps}`);
   }
 
-  // Inyectar x-google-min/start/max-bitrate en los fmtp del códec principal (o todos si auto)
-  const ptsForFmtp = targetPts.length > 0
-    ? targetPts
-    : lines[mVideoIdx].split(' ').slice(3, 5);
-  const bwParams = `x-google-min-bitrate=${minKbps};x-google-start-bitrate=${startKbps};x-google-max-bitrate=${maxKbps}`;
-
-  const updatedEnd = (() => {
+  const realVideoPts = [];
+  const scanEnd = (() => {
     const n = lines.findIndex((l, idx) => idx > mVideoIdx && l.startsWith('m='));
     return n === -1 ? lines.length : n;
   })();
+  for (let i = mVideoIdx + 1; i < scanEnd; i++) {
+    const m = lines[i].match(/^a=rtpmap:(\d+)\s+([A-Za-z0-9-]+)\/90000/);
+    if (m && !/^rtx$/i.test(m[2])) {
+      realVideoPts.push(m[1]);
+    }
+  }
+
+  // Inyectar x-google-min/start/max-bitrate en los fmtp del códec principal (o todos los códecs reales si auto)
+  const ptsForFmtp = targetPts.length > 0
+    ? targetPts
+    : (realVideoPts.length > 0 ? realVideoPts.slice(0, 4) : lines[mVideoIdx].split(' ').slice(3, 5));
+  const bwParams = `x-google-min-bitrate=${minKbps};x-google-start-bitrate=${startKbps};x-google-max-bitrate=${maxKbps}`;
 
   for (const pt of ptsForFmtp) {
+    const updatedEnd = (() => {
+      const n = lines.findIndex((l, idx) => idx > mVideoIdx && l.startsWith('m='));
+      return n === -1 ? lines.length : n;
+    })();
     const fmtpPrefix = `a=fmtp:${pt} `;
     const fmtpIdx = lines.findIndex((l, idx) => idx > mVideoIdx && idx < updatedEnd && l.startsWith(fmtpPrefix));
     if (fmtpIdx !== -1) {
@@ -81,6 +92,10 @@ export function tuneSdpVideo(sdp = '', opts = {}) {
   }
 
   return lines.join('\r\n');
+}
+
+function mIdxFallback(mVideoIdx) {
+  return mVideoIdx;
 }
 
 /**
@@ -116,6 +131,10 @@ export class TransmissionEngine {
     this.phoneDataChannels = { cam1: null, cam2: null };
     this._slotPendingIce = { cam1: [], cam2: [] };
     this._slotSessionIds = { cam1: '', cam2: '' };
+    this._slotCredentials = {
+      cam1: { camCode: '', camPin: '', quality: '1080p' },
+      cam2: { camCode: '', camPin: '', quality: '1080p' }
+    };
     this._slotLastHelloAt = { cam1: 0, cam2: 0 };
     this._slotStatsTimers = {};
     this._slotReconnectTimers = {};
@@ -138,6 +157,28 @@ export class TransmissionEngine {
     return VALID_SLOTS.includes(slotId) ? slotId : 'cam1';
   }
 
+  _syncSlotCredentials(stateObj) {
+    if (!stateObj?.slots) return;
+    for (const slotId of VALID_SLOTS) {
+      const s = stateObj.slots[slotId];
+      if (!s) continue;
+      this._slotCredentials[slotId] = {
+        camCode: String(s.camCode || '').trim().toUpperCase(),
+        camPin: String(s.camPin || '').trim(),
+        quality: s.quality || stateObj.quality || '1080p'
+      };
+    }
+  }
+
+  _resolveSignalSlot(signal) {
+    const incomingCode = String(signal?.code || signal?._topicCode || '').trim().toUpperCase();
+    if (incomingCode) {
+      if (incomingCode === this._slotCredentials.cam1.camCode || incomingCode.startsWith('CAM1-')) return 'cam1';
+      if (incomingCode === this._slotCredentials.cam2.camCode || incomingCode.startsWith('CAM2-')) return 'cam2';
+    }
+    return this._normalizeSlot(signal?.slot);
+  }
+
   async init(relay) {
     this.relay = relay;
     this._ensureSnapshotCanvas();
@@ -145,6 +186,7 @@ export class TransmissionEngine {
     if (window.bibleAPI?.transmission?.getState) {
       try {
         this.state = await window.bibleAPI.transmission.getState();
+        this._syncSlotCredentials(this.state);
       } catch (_err) {}
     }
 
@@ -160,8 +202,19 @@ export class TransmissionEngine {
         const prevDualMode = this.state?.dualMode;
         const prevRotEnabled = this.state?.autoRotate?.enabled;
         const prevRotSec = this.state?.autoRotate?.intervalSec;
+        const prevCode1 = this._slotCredentials.cam1.camCode;
+        const prevCode2 = this._slotCredentials.cam2.camCode;
 
         this.state = nextState;
+        this._syncSlotCredentials(nextState);
+
+        // Si regeneraron el código de una sola cámara, desconectar únicamente esa cámara
+        if (prevCode1 && this._slotCredentials.cam1.camCode && prevCode1 !== this._slotCredentials.cam1.camCode) {
+          this.disconnectPhoneCamera('cam1');
+        }
+        if (prevCode2 && this._slotCredentials.cam2.camCode && prevCode2 !== this._slotCredentials.cam2.camCode) {
+          this.disconnectPhoneCamera('cam2');
+        }
 
         if (prevSourceMode !== nextState.sourceMode || prevActiveSlot !== nextState.activeSlot) {
           this.broadcastTally();
@@ -192,14 +245,24 @@ export class TransmissionEngine {
 
     window.addEventListener('cloud-relay:status', (e) => {
       if (e.detail?.connected) {
-        this.sendPhoneCommand({
-          type: 'cam-laptop-online',
-          quality: this.state?.quality || '720p',
-          dualMode: this.state?.dualMode || 'turbo-preview',
-          videoCodec: this.state?.videoCodec || 'vp8',
-          activeSlot: this.state?.activeSlot || 'cam1',
-          cameraToTv: Boolean(this.state?.cameraToTv)
-        });
+        for (const slotId of VALID_SLOTS) {
+          const slotState = this.state?.slots?.[slotId];
+          const preset = slotState?.qualityPreset || this.state?.qualityPreset || {
+            width: 1920, height: 1080, fps: 30, maxBitrateKbps: 8000, minBitrateKbps: 3500, startBitrateKbps: 5500
+          };
+          this.sendPhoneCommand({
+            targetSlot: slotId,
+            type: 'cam-laptop-online',
+            quality: slotState?.quality || this.state?.quality || '1080p',
+            dualMode: this.state?.dualMode || 'dual-video',
+            videoCodec: this.state?.videoCodec || 'auto',
+            maxBitrateKbps: preset.maxBitrateKbps,
+            minBitrateKbps: preset.minBitrateKbps,
+            startBitrateKbps: preset.startBitrateKbps,
+            activeSlot: this.state?.activeSlot || 'cam1',
+            cameraToTv: Boolean(this.state?.cameraToTv)
+          });
+        }
       }
     });
 
@@ -342,12 +405,19 @@ export class TransmissionEngine {
   async handlePhoneSignal(signal) {
     if (!signal || !signal.type) return;
 
-    const activePin = String(this.relay?.pin || '').trim();
-    if (signal.pin && activePin && String(signal.pin).trim() !== activePin) {
-      return;
-    }
+    const slotId = this._resolveSignalSlot(signal);
+    const incomingPin = String(signal.pin || '').trim();
+    const slotPin = String(this._slotCredentials[slotId]?.camPin || '').trim();
+    const roomPin = String(this.relay?.pin || '').trim();
+    const usesDedicatedCode = Boolean(signal.code || signal._topicCode);
 
-    const slotId = this._normalizeSlot(signal.slot);
+    if (incomingPin) {
+      if (usesDedicatedCode && slotPin) {
+        if (incomingPin !== slotPin && incomingPin !== roomPin) return;
+      } else if (roomPin && incomingPin !== roomPin && incomingPin !== slotPin) {
+        return;
+      }
+    }
 
     if (signal.type === 'cam-hello') {
       const incomingSid = String(signal.sessionId || '');
@@ -373,8 +443,9 @@ export class TransmissionEngine {
         orientation: signal.orientation || 'landscape'
       });
 
-      const preset = this.state?.qualityPreset || {
-        width: 1280, height: 720, fps: 30, maxBitrateKbps: 3500, minBitrateKbps: 1400, startBitrateKbps: 2600
+      const slotState = this.state?.slots?.[slotId];
+      const preset = slotState?.qualityPreset || this.state?.qualityPreset || {
+        width: 1920, height: 1080, fps: 30, maxBitrateKbps: 8000, minBitrateKbps: 3500, startBitrateKbps: 5500
       };
       const otherSlot = slotId === 'cam1' ? 'cam2' : 'cam1';
       const dualActive = Boolean(this.phoneStreams[otherSlot]);
@@ -382,10 +453,12 @@ export class TransmissionEngine {
         targetSlot: slotId,
         targetSessionId: incomingSid,
         type: 'cam-accept',
-        quality: this.state?.quality || '720p',
-        dualMode: this.state?.dualMode || 'turbo-preview',
-        videoCodec: this.state?.videoCodec || 'vp8',
+        quality: slotState?.quality || this.state?.quality || '1080p',
+        dualMode: this.state?.dualMode || 'dual-video',
+        videoCodec: this.state?.videoCodec || 'auto',
         maxBitrateKbps: preset.maxBitrateKbps,
+        minBitrateKbps: preset.minBitrateKbps,
+        startBitrateKbps: preset.startBitrateKbps,
         width: preset.width,
         height: preset.height,
         fps: preset.fps,
@@ -563,12 +636,13 @@ export class TransmissionEngine {
       }
     };
 
-    const preset = this.state?.qualityPreset || { minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrateKbps: 3500 };
+    const slotState = this.state?.slots?.[slotId];
+    const preset = slotState?.qualityPreset || this.state?.qualityPreset || { minBitrateKbps: 3500, startBitrateKbps: 5500, maxBitrateKbps: 8000 };
     const sdpOpts = {
-      codec: this.state?.videoCodec || 'vp8',
-      minBitrateKbps: preset.minBitrateKbps || 1400,
-      startBitrateKbps: preset.startBitrateKbps || 2600,
-      maxBitrateKbps: preset.maxBitrateKbps || 3500
+      codec: this.state?.videoCodec || 'auto',
+      minBitrateKbps: preset.minBitrateKbps || 2000,
+      startBitrateKbps: preset.startBitrateKbps || 3500,
+      maxBitrateKbps: preset.maxBitrateKbps || 8000
     };
 
     const tunedOffer = tuneSdpVideo(sdpDesc.sdp || '', sdpOpts);
@@ -600,13 +674,17 @@ export class TransmissionEngine {
     if (this._slotReconnectTimers[slotId]) return;
     this._slotReconnectTimers[slotId] = setTimeout(() => {
       this._slotReconnectTimers[slotId] = null;
+      const slotState = this.state?.slots?.[slotId];
+      const preset = slotState?.qualityPreset || this.state?.qualityPreset || {};
       this.sendPhoneCommand({
         targetSlot: slotId,
         type: 'cam-reconnect',
-        quality: this.state?.quality || '720p',
-        dualMode: this.state?.dualMode || 'turbo-preview',
-        videoCodec: this.state?.videoCodec || 'vp8',
-        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 3500
+        quality: slotState?.quality || this.state?.quality || '1080p',
+        dualMode: this.state?.dualMode || 'dual-video',
+        videoCodec: this.state?.videoCodec || 'auto',
+        maxBitrateKbps: preset.maxBitrateKbps || 8000,
+        minBitrateKbps: preset.minBitrateKbps || 3500,
+        startBitrateKbps: preset.startBitrateKbps || 5500
       });
     }, 2200);
   }
@@ -709,29 +787,37 @@ export class TransmissionEngine {
 
   broadcastTally() {
     const dualActive = Boolean(this.phoneStreams.cam1 && this.phoneStreams.cam2);
-    const payload = {
-      type: 'cam-tally',
-      activeSlot: this._normalizeSlot(this.state?.activeSlot),
-      cameraToTv: Boolean(this.state?.cameraToTv),
-      dualActive,
-      dualMode: this.state?.dualMode || 'turbo-preview'
-    };
-    // Enviar por DataChannel P2P directo (< 5ms) y por MQTT de respaldo
+    const activeSlot = this._normalizeSlot(this.state?.activeSlot);
+    const cameraToTv = Boolean(this.state?.cameraToTv);
+    const dualMode = this.state?.dualMode || 'dual-video';
+    // Enviar de manera independiente a cada cámara por su DataChannel P2P (< 5ms) y por su propio código MQTT
     for (const slotId of VALID_SLOTS) {
+      const slotPreset = this.state?.slots?.[slotId]?.qualityPreset || {};
+      const payload = {
+        targetSlot: slotId,
+        type: 'cam-tally',
+        activeSlot,
+        cameraToTv,
+        dualActive,
+        dualMode,
+        quality: this.state?.slots?.[slotId]?.quality || this.state?.quality || '1080p',
+        maxBitrateKbps: slotPreset.maxBitrateKbps || 8000
+      };
       const dc = this.phoneDataChannels[slotId];
       if (dc && dc.readyState === 'open') {
         try {
           dc.send(JSON.stringify(payload));
         } catch (_err) {}
       }
+      this.sendPhoneCommand(payload);
     }
-    this.sendPhoneCommand(payload);
   }
 
   sendPhoneCommand(payloadObj) {
-    // Si va dirigido a un teléfono y tiene DataChannel P2P abierto, enviarlo instantáneamente por red local también
-    if (payloadObj?.targetSlot) {
-      const dc = this.phoneDataChannels[payloadObj.targetSlot];
+    const slotId = VALID_SLOTS.includes(payloadObj?.targetSlot) ? payloadObj.targetSlot : null;
+    const creds = slotId ? this._slotCredentials[slotId] : null;
+    if (slotId) {
+      const dc = this.phoneDataChannels[slotId];
       if (dc && dc.readyState === 'open' && !['cam-answer', 'cam-ice'].includes(payloadObj.type)) {
         try {
           dc.send(JSON.stringify(payloadObj));
@@ -740,7 +826,8 @@ export class TransmissionEngine {
     }
     if (!this.relay?.sendCameraSignal) return false;
     return this.relay.sendCameraSignal({
-      pin: this.relay?.pin,
+      pin: creds?.camPin || this.relay?.pin,
+      targetCode: creds?.camCode || undefined,
       ...payloadObj
     });
   }

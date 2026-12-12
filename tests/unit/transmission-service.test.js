@@ -9,28 +9,44 @@ const { ProjectionService } = require('../../src/main/services/projection-servic
 describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y TV', () => {
   const rootDir = path.join(__dirname, '../..');
 
-  it('debe reutilizar Room/PIN y QRCode para generar enlace seguro HTTPS de cámara móvil', () => {
+  it('debe asignar código, PIN, canal y resolución independientes a Cámara 1 y Cámara 2', () => {
     const mockProjection = new ProjectionService();
     const mockRemote = {
       getStatus: () => ({ roomId: 'BIB-9090', pin: '4321', ip: '192.168.1.50' })
     };
     const svc = new TransmissionService({
       remoteService: mockRemote,
-      projection: mockProjection
+      projection: mockProjection,
+      db: null
     });
 
-    const qrInfo = svc.getPhoneQrInfo();
-    assert.equal(qrInfo.roomId, 'BIB-9090');
-    assert.equal(qrInfo.pin, '4321');
-    assert.equal(qrInfo.quality, '720p');
-    assert.ok(qrInfo.cameraUrl.startsWith('https://bible-remote-ixcoy.web.app/camara?'));
-    assert.ok(qrInfo.cameraUrl.includes('room=BIB-9090'));
-    assert.ok(qrInfo.cameraUrl.includes('pin=4321'));
-    assert.ok(qrInfo.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
-    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 6000);
-    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 5000);
-    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 3500);
-    assert.equal(QUALITY_PRESETS['480p'].maxBitrateKbps, 2000);
+    const qr1 = svc.getPhoneQrInfo('cam1');
+    const qr2 = svc.getPhoneQrInfo('cam2');
+    assert.equal(qr1.roomId, 'BIB-9090');
+    assert.equal(qr1.pin, '4321');
+    assert.equal(qr1.quality, '1080p');
+    assert.ok(qr1.camCode.startsWith('CAM1-') && qr2.camCode.startsWith('CAM2-'));
+    assert.notEqual(qr1.camCode, qr2.camCode);
+    assert.notEqual(qr1.camPin, qr2.camPin);
+    assert.ok(qr1.cameraUrl.startsWith('https://bible-remote-ixcoy.web.app/camara?'));
+    assert.ok(qr1.cameraUrl.includes(`code=${qr1.camCode}`));
+    assert.ok(qr1.cameraUrl.includes(`pin=${qr1.camPin}`));
+    assert.ok(qr2.cameraUrl.includes(`code=${qr2.camCode}`));
+    assert.ok(qr1.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
+    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 10000);
+    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 8000);
+    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 4500);
+    assert.equal(QUALITY_PRESETS['480p'].maxBitrateKbps, 2500);
+
+    // Resolución independiente por cámara
+    svc.setConfig({ slotId: 'cam2', quality: '720p' });
+    assert.equal(svc.getPhoneQrInfo('cam1').quality, '1080p');
+    assert.equal(svc.getPhoneQrInfo('cam2').quality, '720p');
+
+    // Regenerar solo el código de Cámara 2 sin tocar Cámara 1
+    const rotatedCam2 = svc.regenerateCameraCode('cam2');
+    assert.equal(svc.getPhoneQrInfo('cam1').camCode, qr1.camCode);
+    assert.notEqual(rotatedCam2.camCode, qr2.camCode);
   });
 
   it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {
@@ -39,6 +55,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const svc = new TransmissionService({
       remoteService: { getStatus: () => ({ roomId: 'BIB-1111', pin: '0000' }) },
       projection: mockProjection,
+      db: null,
       windowProvider: () => ({
         operatorWindow: {
           isDestroyed: () => false,
@@ -57,7 +74,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
 
     // Ignorar valores inválidos preservando los válidos
     const s2 = svc.setConfig({ quality: 'invalid', routeMode: 'invalid', tvVideoFit: 'cover' });
-    assert.equal(s2.quality, '720p');
+    assert.equal(s2.quality, '1080p');
     assert.equal(s2.routeMode, 'church-and-stream');
     assert.equal(s2.tvVideoFit, 'cover');
 
@@ -76,29 +93,29 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.equal(tel.phoneStatus.battery, 88);
   });
 
-  it('preferH264Codec debe priorizar códecs H.264 en SDP para máxima fluidez móvil', async () => {
-    const { preferH264Codec } = await import('../../src/renderer/shared/js/transmission-engine.js');
+  it('tuneSdpVideo y preferH264Codec deben preservar alta resolución sin contaminar rtx', async () => {
+    const { preferH264Codec, tuneSdpVideo } = await import('../../src/renderer/shared/js/transmission-engine.js');
     const sampleSdp = [
       'v=0',
       'm=audio 9 UDP/TLS/RTP/SAVPF 111',
-      'm=video 9 UDP/TLS/RTP/SAVPF 96 98 102 103',
+      'm=video 9 UDP/TLS/RTP/SAVPF 96 97 102 103',
       'a=rtpmap:96 VP8/90000',
-      'a=rtpmap:98 VP9/90000',
+      'a=rtpmap:97 rtx/90000',
       'a=rtpmap:102 H264/90000',
       'a=rtpmap:103 H264/90000'
     ].join('\r\n');
 
     const updated = preferH264Codec(sampleSdp);
-    assert.ok(updated.includes('m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 98'));
+    assert.ok(updated.includes('m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 97'));
     assert.ok(updated.includes('b=AS:5000') && updated.includes('x-google-start-bitrate=2800'));
 
-    const { tuneSdpVideo } = await import('../../src/renderer/shared/js/transmission-engine.js');
-    const tunedVp8 = tuneSdpVideo(sampleSdp, { codec: 'vp8', minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrateKbps: 3500 });
-    assert.ok(tunedVp8.includes('m=video 9 UDP/TLS/RTP/SAVPF 96 '));
-    assert.ok(tunedVp8.includes('b=AS:3500') && tunedVp8.includes('x-google-min-bitrate=1400'));
+    const tunedAuto = tuneSdpVideo(sampleSdp, { codec: 'auto', minBitrateKbps: 3500, startBitrateKbps: 5500, maxBitrateKbps: 8000 });
+    assert.ok(tunedAuto.includes('b=AS:8000') && tunedAuto.includes('x-google-min-bitrate=3500'));
+    assert.ok(tunedAuto.includes('a=fmtp:96 x-google-min-bitrate=3500'));
+    assert.ok(!tunedAuto.includes('a=fmtp:97 x-google-min-bitrate='), 'No debe inyectar bitrate en payloads RTX');
   });
 
-  it('debe integrar CloudRemoteRelay, IPC, Preload, Proyección anti-eco y web /camara', () => {
+  it('debe integrar CloudRemoteRelay por código aislado, IPC, Preload, Proyección anti-eco y web /camara', () => {
     const relay = fs.readFileSync(path.join(rootDir, 'src/renderer/shared/js/cloud-remote-relay.js'), 'utf8');
     const ipc = fs.readFileSync(path.join(rootDir, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
     const preload = fs.readFileSync(path.join(rootDir, 'src/preload/preload.js'), 'utf8');
@@ -108,29 +125,30 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const camHtml = fs.readFileSync(path.join(rootDir, 'docs/camara.html'), 'utf8');
     const firebaseCfg = fs.readFileSync(path.join(rootDir, 'firebase.json'), 'utf8');
 
-    assert.ok(relay.includes('cam-from-phone') && relay.includes('cam-to-phone'));
-    assert.ok(ipc.includes("'transmissions'") && ipc.includes("ipcMain.handle('transmission:tv-signal'"));
-    assert.ok(preload.includes('transmission:') && preload.includes('sendTvSignal'));
+    assert.ok(relay.includes('bible/cam/') && relay.includes('cam-from-phone') && relay.includes('cam-to-phone'));
+    assert.ok(ipc.includes("'transmissions'") && ipc.includes("transmission:regenerate-code") && ipc.includes("ipcMain.handle('transmission:tv-signal'"));
+    assert.ok(preload.includes('transmission:') && preload.includes('regenerateCode') && preload.includes('sendTvSignal'));
     assert.ok(projHtml.includes('id="cameraTvLayer"') && projHtml.includes('muted'));
     assert.ok(projJs.includes('cameraTvLayer.muted = true') && projJs.includes('cameraTvLayer.volume = 0'));
     assert.ok(shellHtml.includes('data-module="transmissions"') && shellHtml.includes('id="btnQuickCameraToTv"'));
-    assert.ok(camHtml.includes("degradationPreference = 'balanced'") && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
-    assert.ok(camHtml.includes('scaleResolutionDownBy = 1.0') && camHtml.includes('startStandbyPreviewLoop'));
+    assert.ok(camHtml.includes("degradationPreference = 'maintain-resolution'") && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
+    assert.ok(camHtml.includes('scaleResolutionDownBy = 1.0') && camHtml.includes('usesDedicatedCamChannel') && camHtml.includes('lastAppliedEncodingKey'));
     assert.ok(camHtml.includes('sessionId') && camHtml.includes('isCreatingOffer'), 'Debe prevenir bucles glare al negociar WebRTC');
     assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
   });
 
-  it('debe soportar 2 cámaras simultáneas (cam1 y cam2), Tally móvil, replaceTrack y rotación automática', () => {
+  it('debe soportar 2 cámaras simultáneas (cam1 y cam2) con códigos independientes, Tally, replaceTrack y rotación', () => {
     const mockProjection = new ProjectionService();
     const svc = new TransmissionService({
       remoteService: { getStatus: () => ({ roomId: 'BIB-5555', pin: '2026' }) },
-      projection: mockProjection
+      projection: mockProjection,
+      db: null
     });
 
     const qr1 = svc.getPhoneQrInfo('cam1');
     const qr2 = svc.getPhoneQrInfo('cam2');
-    assert.ok(qr1.cameraUrl.includes('slot=cam1'));
-    assert.ok(qr2.cameraUrl.includes('slot=cam2'));
+    assert.ok(qr1.cameraUrl.includes('slot=cam1') && qr1.cameraUrl.includes(`code=${qr1.camCode}`));
+    assert.ok(qr2.cameraUrl.includes('slot=cam2') && qr2.cameraUrl.includes(`code=${qr2.camCode}`));
 
     svc.updatePhoneTelemetry({ slot: 'cam1', connected: true, width: 1920, height: 1080, fps: 30 });
     svc.updatePhoneTelemetry({ slot: 'cam2', connected: true, width: 1920, height: 1080, fps: 60, battery: 74 });
@@ -154,9 +172,9 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     const camHtml = fs.readFileSync(path.join(rootDir, 'docs/camara.html'), 'utf8');
 
     assert.ok(engineSrc.includes('replaceTrack(') && engineSrc.includes('broadcastTally'));
-    assert.ok(engineSrc.includes('_slotSessionIds') && engineSrc.includes('targetSlot: slotId'), 'Debe aislar reconexiones por slot sin romper el otro teléfono');
-    assert.ok(engineSrc.includes('_slotPendingIce') && engineSrc.includes('phoneDataChannels'), 'Debe encolar ICE y usar DataChannel para vista previa Turbo');
-    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="previewImgCam2"') && transHtml.includes('id="selDualMode"'));
+    assert.ok(engineSrc.includes('_slotCredentials') && engineSrc.includes('_resolveSignalSlot'), 'Debe aislar credenciales y tópicos MQTT por cámara');
+    assert.ok(engineSrc.includes('_slotPendingIce') && engineSrc.includes('phoneDataChannels'), 'Debe encolar ICE y mantener compatibilidad DataChannel');
+    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="btnRegenCamCode"') && transHtml.includes('id="selDualMode"'));
     assert.ok(camHtml.includes('cam-tally') && camHtml.includes('pendingIce') && camHtml.includes('previewDc'));
   });
 });

@@ -70,7 +70,9 @@ export class TransmissionsController {
     this.roomCodeEl = document.getElementById('transRoomCode');
     this.roomPinEl = document.getElementById('transRoomPin');
     this.btnCopyCamUrl = document.getElementById('btnCopyCamUrl');
+    this.btnRegenCamCode = document.getElementById('btnRegenCamCode');
     this.btnDisconnectPhone = document.getElementById('btnDisconnectPhone');
+    this.lblCamQuality = document.getElementById('lblCamQuality');
     this.selCamQuality = document.getElementById('selCamQuality');
     this.btnRemoteFlip = document.getElementById('btnRemoteFlip');
     this.btnRemoteTorch = document.getElementById('btnRemoteTorch');
@@ -157,7 +159,7 @@ export class TransmissionsController {
 
     this.selCamQuality?.addEventListener('change', async () => {
       const quality = this.selCamQuality.value;
-      await window.bibleAPI?.transmission?.setConfig?.({ quality });
+      await window.bibleAPI?.transmission?.setConfig?.({ slotId: this._selectedQrSlot, quality });
       await this.loadQrInfo(this._selectedQrSlot);
       this.engine?.sendPhoneCommand?.({ targetSlot: this._selectedQrSlot, type: 'cam-set-quality', quality });
     });
@@ -167,8 +169,17 @@ export class TransmissionsController {
     });
 
     this.selVideoCodec?.addEventListener('change', async () => {
-      await window.bibleAPI?.transmission?.setConfig?.({ videoCodec: this.selVideoCodec.value });
-      this.engine?.sendPhoneCommand?.({ type: 'cam-reconnect', videoCodec: this.selVideoCodec.value });
+      const codec = this.selVideoCodec.value;
+      await window.bibleAPI?.transmission?.setConfig?.({ videoCodec: codec });
+      for (const sId of ['cam1', 'cam2']) {
+        this.engine?.sendPhoneCommand?.({ targetSlot: sId, type: 'cam-reconnect', videoCodec: codec });
+      }
+    });
+
+    this.btnRegenCamCode?.addEventListener('click', async () => {
+      if (!window.bibleAPI?.transmission?.regenerateCode) return;
+      await window.bibleAPI.transmission.regenerateCode(this._selectedQrSlot);
+      await this.loadQrInfo(this._selectedQrSlot);
     });
 
     this.btnCopyCamUrl?.addEventListener('click', async () => {
@@ -231,8 +242,9 @@ export class TransmissionsController {
     if (this.panelUsbCamera) this.panelUsbCamera.style.display = isUsb ? 'flex' : 'none';
 
     const labelNum = this._selectedQrSlot === 'cam2' ? '2' : '1';
-    if (this.qrSlotLabel) this.qrSlotLabel.textContent = `CONEXIÓN HD · CÁMARA ${labelNum}`;
+    if (this.qrSlotLabel) this.qrSlotLabel.textContent = `CÓDIGO ÚNICO · CÁMARA ${labelNum}`;
     if (this.qrPhoneTarget) this.qrPhoneTarget.textContent = `Teléfono ${labelNum}`;
+    if (this.lblCamQuality) this.lblCamQuality.textContent = `Resolución y Bitrate · Cámara ${labelNum}:`;
     if (this.remoteTargetLabel) this.remoteTargetLabel.textContent = `Control remoto de Cámara ${labelNum}:`;
 
     if (isUsb) {
@@ -247,8 +259,9 @@ export class TransmissionsController {
     try {
       const info = await window.bibleAPI.transmission.getQrInfo(slotId);
       this._currentQrUrl = info.cameraUrl || '';
-      if (this.roomCodeEl) this.roomCodeEl.textContent = info.roomId || '—';
-      if (this.roomPinEl) this.roomPinEl.textContent = info.pin || '—';
+      if (this.roomCodeEl) this.roomCodeEl.textContent = info.camCode || info.roomId || '—';
+      if (this.roomPinEl) this.roomPinEl.textContent = info.camPin || info.pin || '—';
+      if (this.selCamQuality && info.quality) this.selCamQuality.value = info.quality;
       if (this.qrBox && info.qrSvg) {
         this.qrBox.innerHTML = info.qrSvg;
       }
@@ -329,7 +342,7 @@ export class TransmissionsController {
       } else if (stream) {
         els.meta.textContent = 'En vivo';
       } else {
-        els.meta.textContent = 'Sin señal';
+        els.meta.textContent = status.camCode ? `${status.camCode} · Libre` : 'Sin señal';
       }
     }
     if (els.btn) {
@@ -430,7 +443,11 @@ export class TransmissionsController {
     if (this.selTvLayout && state?.cameraTvLayout) this.selTvLayout.value = state.cameraTvLayout;
     if (this.selTvFit && state?.tvVideoFit) this.selTvFit.value = state.tvVideoFit;
     if (this.chkMirrorCam) this.chkMirrorCam.checked = Boolean(state?.mirrorCamera);
-    if (this.selCamQuality && state?.quality) this.selCamQuality.value = state.quality;
+    if (this.selCamQuality && state?.slots?.[this._selectedQrSlot]?.quality) {
+      this.selCamQuality.value = state.slots[this._selectedQrSlot].quality;
+    } else if (this.selCamQuality && state?.quality) {
+      this.selCamQuality.value = state.quality;
+    }
     if (this.selDualMode && state?.dualMode) this.selDualMode.value = state.dualMode;
     if (this.selVideoCodec && state?.videoCodec) this.selVideoCodec.value = state.videoCodec;
   }

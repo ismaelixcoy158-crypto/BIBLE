@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.32] — 2026-12-12 (Código Único por Cámara, Canales MQTT Aislados y Más Resolución 1080p)
+
+### Aislamiento Dual y Máxima Nitidez (`transmission-service.js`, `cloud-remote-relay.js`, `transmission-engine.js`, `camara.html`, `transmissions/`)
+- **Código y PIN Independientes por Cámara (`CAM1-XXXX` y `CAM2-YYYY`):**
+  - Cámara 1 y Cámara 2 generan, persisten y muestran su propio código, PIN y botón **`Nuevo código`** (`transmission:regenerate-code`) para conectar o regenerar una cámara sin interrumpir la otra ni tocar la sala del Control del Predicador (`BIB-XXXX`).
+  - `camara.html` auto-detecta el rol de cámara al ingresar o escanear el código (`code=CAM1-...` / `CAM2-...`).
+- **Canales de Señalización MQTT Completamente Aislados:**
+  - `CloudRemoteRelay` suscribe y enruta `bible/cam/<camCode>/from-phone` y `bible/cam/<camCode>/to-phone` por separado para evitar colisiones WebRTC cuando dos teléfonos negocian a la vez.
+- **Más Resolución Real Sin Pixelado (`1080p · 8.0 Mbps` + `maintain-resolution`):**
+  - Cada cámara controla independientemente su propia resolución (`slotId + quality`), subiendo los techos de bitrate reales en SDP (`480p 2.5 Mbps`, `720p 4.5 Mbps`, `1080p 8.0 Mbps`, `1080p60 10.0 Mbps`) e inyectando parámetros únicamente en códecs de video reales (sin `rtx`).
+  - Predeterminado **Doble HD Independiente (`dual-video`)** con `degradationPreference: 'maintain-resolution'`, `scaleResolutionDownBy = 1.0`, códec **Automático Óptimo (H.264/VP8 Hardware)** y guardia `lastAppliedEncodingKey` para no reiniciar el codificador Android en cada latido de estado.
+
+---
+
 ## [0.2.31] — 2026-12-12 (Modo Turbo P2P para Cámara 2, Colas ICE Estrictas y SDP Anti-Pixelado)
 
 ### Diagnóstico y Corrección Definitiva (`transmission-service.js`, `transmission-engine.js`, `camara.html`, `projection.js`, `transmissions/`)

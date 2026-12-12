@@ -139,28 +139,29 @@
             <span>Generando QR...</span>
           </div>
           <div class="trans-qr-meta">
-            <span id="transQrSlotLabel" class="trans-meta-kicker">CONEXIÓN HD · CÁMARA 1</span>
+            <span id="transQrSlotLabel" class="trans-meta-kicker">CÓDIGO ÚNICO · CÁMARA 1</span>
             <div class="trans-room-row">
-              <span>Sala: <strong id="transRoomCode">—</strong></span>
-              <span>PIN: <strong id="transRoomPin">—</strong></span>
+              <span class="trans-code-pill">Código: <strong id="transRoomCode">—</strong></span>
+              <span class="trans-pin-pill">PIN: <strong id="transRoomPin">—</strong></span>
             </div>
             <p class="trans-meta-desc">
-              Escanea este QR con el <strong id="transQrPhoneTarget">Teléfono 1</strong> para abrir <strong>IMA Cámara Pro</strong> en HTTPS seguro (sin instalar aplicaciones).
+              Escanea este QR con el <strong id="transQrPhoneTarget">Teléfono 1</strong> para abrir <strong>IMA Cámara Pro</strong> en HTTPS seguro (código y resolución independientes por cámara).
             </p>
             <div class="trans-mini-actions">
               <button id="btnCopyCamUrl" class="btn btn-secondary btn-sm" type="button">Copiar enlace</button>
+              <button id="btnRegenCamCode" class="btn btn-secondary btn-sm" type="button" title="Generar un código nuevo solo para esta cámara">Nuevo código</button>
               <button id="btnDisconnectPhone" class="btn btn-secondary btn-sm" type="button">Desconectar</button>
             </div>
           </div>
         </div>
 
         <div class="trans-form-block">
-          <label class="trans-label" for="selCamQuality">Calidad y Bitrate Inalámbrico:</label>
+          <label class="trans-label" id="lblCamQuality" for="selCamQuality">Resolución y Bitrate · Cámara 1:</label>
           <select id="selCamQuality" class="trans-select">
-            <option value="480p">Largo Alcance (480p · 2.0 Mbps · Cero Cortes)</option>
-            <option value="720p" selected>HD Fluida (720p · 3.5 Mbps · Recomendada)</option>
-            <option value="1080p">Full HD Nitidez (1080p · 5.0 Mbps · 5GHz)</option>
-            <option value="1080p60">Estudio 5GHz (1080p60 · 6.0 Mbps)</option>
+            <option value="480p">Largo Alcance (480p · 2.5 Mbps · Cero Cortes)</option>
+            <option value="720p">HD Fluida (720p · 4.5 Mbps)</option>
+            <option value="1080p" selected>Full HD Alta Nitidez (1080p · 8.0 Mbps · Recomendada)</option>
+            <option value="1080p60">Estudio Pro 5GHz (1080p60 · 10.0 Mbps)</option>
           </select>
         </div>
 
@@ -168,16 +169,16 @@
           <div class="trans-form-block">
             <label class="trans-label" for="selDualMode">Rendimiento con 2 Cámaras:</label>
             <select id="selDualMode" class="trans-select">
-              <option value="turbo-preview" selected>Ahorro Turbo Wi-Fi (Recomendado)</option>
-              <option value="dual-video">Video 30fps en Ambas (5GHz)</option>
+              <option value="dual-video" selected>Doble HD Independiente (Máxima Resolución)</option>
+              <option value="turbo-preview">Ahorro Turbo Wi-Fi Lento (2.4 GHz)</option>
             </select>
           </div>
           <div class="trans-form-block">
             <label class="trans-label" for="selVideoCodec">Códec de Video:</label>
             <select id="selVideoCodec" class="trans-select">
-              <option value="vp8" selected>VP8 Fluido (Recomendado)</option>
-              <option value="h264">H.264 Hardware</option>
-              <option value="auto">Automático</option>
+              <option value="auto" selected>Automático Óptimo (H.264/VP8 Hardware)</option>
+              <option value="vp8">VP8 Ultra Estable</option>
+              <option value="h264">Forzar H.264 Hardware</option>
             </select>
           </div>
         </div>
@@ -192,7 +193,7 @@
         </div>
 
         <div class="trans-tip-banner">
-          <strong>Modo Turbo sin Tirones ni Pixelado:</strong> La cámara <strong>Al Aire</strong> usa el 95 % del Wi-Fi en HD nítido (piso de bitrate mínimo garantizado) mientras la cámara <strong>En Espera</strong> envía vista previa ligera P2P para buscar el mejor ángulo sin saturar la red ni la laptop.
+          <strong>Código y Canal Propios por Cámara:</strong> Cámara 1 y Cámara 2 usan códigos, pines y canales aislados con prioridad <strong>mantener resolución HD</strong> para evitar pixelado y permitir calidad Full HD independiente en ambas pantallas.
         </div>
       </div>
 

@@ -177,6 +177,10 @@ function registerIpcHandlers() {
     return transmissionService.getPhoneQrInfo(slotId);
   });
 
+  ipcMain.handle('transmission:regenerate-code', async (_event, slotId = 'cam1') => {
+    return transmissionService.regenerateCameraCode(slotId);
+  });
+
   ipcMain.handle('transmission:set-config', async (_event, config) => {
     return transmissionService.setConfig(config || {});
   });

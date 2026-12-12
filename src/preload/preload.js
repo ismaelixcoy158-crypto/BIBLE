@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
   transmission: {
     getState: () => ipcRenderer.invoke('transmission:get-state'),
     getQrInfo: (slotId = 'cam1') => ipcRenderer.invoke('transmission:get-qr-info', slotId),
+    regenerateCode: (slotId = 'cam1') => ipcRenderer.invoke('transmission:regenerate-code', slotId),
     setConfig: (config) => ipcRenderer.invoke('transmission:set-config', config),
     setActiveSlot: (slotId) => ipcRenderer.invoke('transmission:set-active-slot', slotId),
     setCameraToTv: (payload) => ipcRenderer.invoke('transmission:set-camera-to-tv', payload),

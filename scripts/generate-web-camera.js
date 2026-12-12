@@ -126,7 +126,7 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
       <span id="tallyText">EN ESPERA · Busca tu ángulo</span>
     </div>
     <div class="hud-pill">
-      <span id="metricsBadge">720p · 3.5M</span>
+      <span id="metricsBadge">1080p · 8M</span>
     </div>
   </div>
 
@@ -138,10 +138,10 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
     <div class="controls-bar">
       <select id="lensSelect" class="cam-select" title="Elegir lente/cámara"></select>
       <select id="qualitySelect" class="cam-select" title="Calidad de video">
-        <option value="480p">480p · 2M</option>
-        <option value="720p" selected>720p · 3.5M</option>
-        <option value="1080p">1080p · 5M</option>
-        <option value="1080p60">1080p60 · 6M</option>
+        <option value="480p">480p · 2.5M</option>
+        <option value="720p">720p · 4.5M</option>
+        <option value="1080p" selected>1080p Full HD · 8M</option>
+        <option value="1080p60">1080p60 · 10M</option>
       </select>
       <button id="btnFlip" class="cam-btn" type="button">Voltear</button>
       <button id="btnTorch" class="cam-btn" type="button" style="display: none;">Luz</button>
@@ -154,13 +154,13 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
     <div class="setup-card">
       <h1>IMA · Cámara Inalámbrica Pro</h1>
       <div id="slotBannerPreview" class="slot-badge-preview">Conectando como: CÁMARA 1</div>
-      <p>Conecta este teléfono directo por Wi-Fi local a tu laptop con prioridad automática para que nunca se pixele ni se trabe.</p>
+      <p>Cada cámara usa su propio código independiente para transmitir en alta resolución sin interferencias.</p>
       <select id="slotSelect" class="field" title="Número de cámara">
         <option value="cam1">Cámara 1 (Principal / Altar)</option>
         <option value="cam2">Cámara 2 (Móvil / Segundo Ángulo)</option>
       </select>
-      <input id="roomInput" class="field" placeholder="Sala (ej. BIB-7842)" autocomplete="off">
-      <input id="pinInput" class="field" placeholder="PIN (ej. 1234)" inputmode="numeric" autocomplete="off">
+      <input id="codeInput" class="field" placeholder="Código de Cámara (ej. CAM1-4821 o CAM2-9173)" autocomplete="off">
+      <input id="pinInput" class="field" placeholder="PIN (ej. 4821)" inputmode="numeric" autocomplete="off">
       <button id="btnConnectCam" class="primary-cta" type="button">Activar Cámara en Vivo</button>
       <p id="setupErr" style="color: #fca5a5; display: none;"></p>
     </div>
@@ -177,10 +177,10 @@ __PAHO_CODE__
   <script>
     (function () {
       const PRESETS = {
-        '480p': { width: 854, height: 480, fps: 30, minBitrateKbps: 900, startBitrateKbps: 1600, maxBitrate: 2000000 },
-        '720p': { width: 1280, height: 720, fps: 30, minBitrateKbps: 1400, startBitrateKbps: 2600, maxBitrate: 3500000 },
-        '1080p': { width: 1920, height: 1080, fps: 30, minBitrateKbps: 1800, startBitrateKbps: 3500, maxBitrate: 5000000 },
-        '1080p60': { width: 1920, height: 1080, fps: 60, minBitrateKbps: 2200, startBitrateKbps: 4200, maxBitrate: 6000000 }
+        '480p': { width: 854, height: 480, fps: 30, minBitrateKbps: 1000, startBitrateKbps: 1800, maxBitrate: 2500000 },
+        '720p': { width: 1280, height: 720, fps: 30, minBitrateKbps: 2000, startBitrateKbps: 3400, maxBitrate: 4500000 },
+        '1080p': { width: 1920, height: 1080, fps: 30, minBitrateKbps: 3500, startBitrateKbps: 5500, maxBitrate: 8000000 },
+        '1080p60': { width: 1920, height: 1080, fps: 60, minBitrateKbps: 4500, startBitrateKbps: 7000, maxBitrate: 10000000 }
       };
       const BROKERS = [
         { name: 'EMQX', host: 'broker.emqx.io', port: 8084, path: '/mqtt' },
@@ -190,7 +190,7 @@ __PAHO_CODE__
       const params = new URLSearchParams(window.location.search);
       const slotSelect = document.getElementById('slotSelect');
       const slotBannerPreview = document.getElementById('slotBannerPreview');
-      const roomInput = document.getElementById('roomInput');
+      const codeInput = document.getElementById('codeInput');
       const pinInput = document.getElementById('pinInput');
       const setupModal = document.getElementById('setupModal');
       const setupErr = document.getElementById('setupErr');
@@ -213,25 +213,35 @@ __PAHO_CODE__
       const zoomRange = document.getElementById('zoomRange');
       const zoomValLabel = document.getElementById('zoomValLabel');
 
-      roomInput.value = (params.get('room') || localStorage.getItem('ima_cam_room') || '').toUpperCase();
+      const paramCode = (params.get('code') || params.get('room') || localStorage.getItem('ima_cam_code') || localStorage.getItem('ima_cam_room') || '').toUpperCase();
+      codeInput.value = paramCode;
       pinInput.value = params.get('pin') || localStorage.getItem('ima_cam_pin') || '';
-      const initialSlot = (params.get('slot') === 'cam2') ? 'cam2' : 'cam1';
+      const initialSlot = (params.get('slot') === 'cam2' || /^CAM2-|^C2-/i.test(paramCode)) ? 'cam2' : 'cam1';
       slotSelect.value = initialSlot;
       if (params.get('q') && PRESETS[params.get('q')]) {
         qualitySelect.value = params.get('q');
       }
 
       function refreshSlotBanner() {
+        const curCode = codeInput.value.trim().toUpperCase();
+        const codeTag = curCode ? (' · ' + curCode) : '';
         slotBannerPreview.textContent = slotSelect.value === 'cam2'
-          ? 'Conectando como: CÁMARA 2 (Segundo Ángulo)'
-          : 'Conectando como: CÁMARA 1 (Principal)';
+          ? ('Conectando como: CÁMARA 2 (Segundo Ángulo)' + codeTag)
+          : ('Conectando como: CÁMARA 1 (Principal)' + codeTag);
       }
       refreshSlotBanner();
       slotSelect.addEventListener('change', refreshSlotBanner);
+      codeInput.addEventListener('input', () => {
+        const v = codeInput.value.trim().toUpperCase();
+        if (/^CAM2-|^C2-/i.test(v)) slotSelect.value = 'cam2';
+        else if (/^CAM1-|^C1-/i.test(v)) slotSelect.value = 'cam1';
+        refreshSlotBanner();
+      });
 
       const sessionId = Math.random().toString(36).slice(2, 10);
       let currentSlot = initialSlot;
-      let roomId = '';
+      let channelCode = '';
+      let roomId = (params.get('room') || '').toUpperCase();
       let pin = '';
       let localStream = null;
       let pc = null;
@@ -255,8 +265,9 @@ __PAHO_CODE__
       let currentActiveSlot = 'cam1';
       let currentCameraToTv = false;
       let isDualActive = false;
-      let activeDualMode = 'turbo-preview';
-      let activeVideoCodec = 'vp8';
+      let activeDualMode = 'dual-video';
+      let activeVideoCodec = 'auto';
+      let lastAppliedEncodingKey = '';
 
       function tuneSdp(sdp, codec, preset) {
         if (!sdp) return '';
@@ -283,7 +294,7 @@ __PAHO_CODE__
           lines[mIdx] = [...hdr, ...targetPts.filter((p) => fmts.includes(p)), ...fmts.filter((p) => !targetPts.includes(p))].join(' ');
         }
 
-        const maxKbps = Math.round((preset.maxBitrate || 3500000) / 1000);
+        const maxKbps = Math.round((preset.maxBitrate || 8000000) / 1000);
         const nextM = lines.findIndex((l, idx) => idx > mIdx && l.startsWith('m='));
         const endIdx = nextM === -1 ? lines.length : nextM;
         const bIdx = lines.findIndex((l, idx) => idx > mIdx && idx < endIdx && l.startsWith('b=AS:'));
@@ -294,7 +305,17 @@ __PAHO_CODE__
           lines.splice((cIdx !== -1 ? cIdx : mIdx) + 1, 0, 'b=AS:' + maxKbps);
         }
 
-        const ptsForFmtp = targetPts.length ? targetPts : lines[mIdx].split(' ').slice(3, 5);
+        const realVideoPts = [];
+        const endScan = lines.findIndex((l, idx) => idx > mIdx && l.startsWith('m='));
+        const limitScan = endScan === -1 ? lines.length : endScan;
+        for (let i = mIdx + 1; i < limitScan; i++) {
+          const m = lines[i].match(/^a=rtpmap:(\d+)\s+([A-Za-z0-9-]+)\/90000/);
+          if (m && !/^rtx$/i.test(m[2])) realVideoPts.push(m[1]);
+        }
+
+        const ptsForFmtp = targetPts.length
+          ? targetPts
+          : (realVideoPts.length ? realVideoPts.slice(0, 4) : lines[mIdx].split(' ').slice(3, 5));
         const bw = 'x-google-min-bitrate=' + preset.minBitrateKbps + ';x-google-start-bitrate=' + preset.startBitrateKbps + ';x-google-max-bitrate=' + maxKbps;
         for (const pt of ptsForFmtp) {
           const endUpdated = lines.findIndex((l, idx) => idx > mIdx && l.startsWith('m='));
@@ -321,13 +342,12 @@ __PAHO_CODE__
         if (previewTimer) return;
         if (!previewCanvas) {
           previewCanvas = document.createElement('canvas');
-          previewCanvas.width = 426;
-          previewCanvas.height = 240;
+          previewCanvas.width = 512;
+          previewCanvas.height = 288;
         }
         previewTimer = setInterval(() => {
           if (!previewDc || previewDc.readyState !== 'open') return;
           if (!localPreview || localPreview.readyState < 2) return;
-          // Protección contra congestión: nunca acumular frames pendientes
           if (previewDc.bufferedAmount > 65536) return;
           try {
             const ctx = previewCanvas.getContext('2d');
@@ -339,20 +359,21 @@ __PAHO_CODE__
                   previewDc.send(buf);
                 }
               }).catch(() => {});
-            }, 'image/jpeg', 0.62);
+            }, 'image/jpeg', 0.72);
           } catch (_err) {}
-        }, 240);
+        }, 220);
       }
 
-      async function applyRoleEncoding() {
-        const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
+      async function applyRoleEncoding(force = false) {
+        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
         const isStandbyDual = isDualActive && currentActiveSlot !== currentSlot;
-        const isTurboStandby = isStandbyDual && activeDualMode !== 'dual-video';
+        const isTurboStandby = isStandbyDual && activeDualMode === 'turbo-preview';
         const vTrack = localStream?.getVideoTracks?.()[0];
         const actualHeight = vTrack?.getSettings?.().height || preset.height;
 
         if (vTrack) {
           vTrack.enabled = !isTurboStandby;
+          try { vTrack.contentHint = 'motion'; } catch (_err) {}
         }
 
         if (isTurboStandby) {
@@ -360,12 +381,24 @@ __PAHO_CODE__
           metricsBadge.textContent = 'Previa Turbo';
         } else if (isStandbyDual) {
           stopStandbyPreviewLoop();
-          metricsBadge.textContent = 'Previa · 1.2M';
+          metricsBadge.textContent = actualHeight + 'p · 3M';
         } else {
           stopStandbyPreviewLoop();
           const mb = (preset.maxBitrate / 1e6).toFixed(1).replace('.0', '');
           metricsBadge.textContent = actualHeight + 'p · ' + mb + 'M';
         }
+
+        const encodingKey = [
+          currentSlot,
+          currentActiveSlot,
+          isDualActive ? '1' : '0',
+          activeDualMode,
+          qualitySelect.value,
+          videoSender ? '1' : '0'
+        ].join('|');
+
+        if (!force && encodingKey === lastAppliedEncodingKey) return;
+        lastAppliedEncodingKey = encodingKey;
 
         if (!videoSender || !videoSender.getParameters) return;
         try {
@@ -376,13 +409,15 @@ __PAHO_CODE__
             params.encodings[0].maxBitrate = 150000;
             params.encodings[0].maxFramerate = 5;
           } else if (isStandbyDual) {
-            params.encodings[0].maxBitrate = 1200000;
-            params.encodings[0].maxFramerate = 15;
+            params.encodings[0].maxBitrate = Math.min(preset.maxBitrate, 3000000);
+            params.encodings[0].maxFramerate = Math.min(preset.fps, 30);
           } else {
             params.encodings[0].maxBitrate = preset.maxBitrate;
             params.encodings[0].maxFramerate = preset.fps;
+            try { params.encodings[0].networkPriority = 'high'; } catch (_err) {}
           }
-          params.degradationPreference = 'balanced';
+          // Siempre mantener resolución real HD en lugar de degradarla a píxeles borrosos
+          params.degradationPreference = 'maintain-resolution';
           await videoSender.setParameters(params);
         } catch (_err) {}
       }
@@ -448,18 +483,32 @@ __PAHO_CODE__
       }
 
       async function startCameraCapture() {
-        const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
+        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
         if (localStream) {
           localStream.getTracks().forEach((t) => t.stop());
         }
-        const videoConstraint = currentDeviceId
-          ? { deviceId: { exact: currentDeviceId }, width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.fps } }
-          : { facingMode: { ideal: facingMode }, width: { ideal: preset.width }, height: { ideal: preset.height }, frameRate: { ideal: preset.fps } };
+        const baseTarget = currentDeviceId
+          ? { deviceId: { exact: currentDeviceId } }
+          : { facingMode: { ideal: facingMode } };
+        const strictHD = {
+          ...baseTarget,
+          width: { min: Math.min(640, preset.width), ideal: preset.width },
+          height: { min: Math.min(360, preset.height), ideal: preset.height },
+          frameRate: { ideal: preset.fps }
+        };
+        const fallbackIdeal = {
+          ...baseTarget,
+          width: { ideal: preset.width },
+          height: { ideal: preset.height },
+          frameRate: { ideal: preset.fps }
+        };
+        const audioOpt = micEnabled ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false } : false;
 
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraint,
-          audio: micEnabled ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false } : false
-        });
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ video: strictHD, audio: audioOpt });
+        } catch (_err) {
+          localStream = await navigator.mediaDevices.getUserMedia({ video: fallbackIdeal, audio: audioOpt });
+        }
 
         localPreview.srcObject = localStream;
         localPreview.muted = true;
@@ -469,6 +518,7 @@ __PAHO_CODE__
         const vTrack = localStream.getVideoTracks()[0];
         if (vTrack) {
           currentDeviceId = vTrack.getSettings().deviceId || currentDeviceId;
+          try { vTrack.contentHint = 'motion'; } catch (_err) {}
           try {
             const caps = vTrack.getCapabilities ? vTrack.getCapabilities() : {};
             const adv = {};
@@ -491,15 +541,28 @@ __PAHO_CODE__
             btnTorch.style.display = caps.torch ? 'inline-block' : 'none';
           } catch (_err) {}
         }
-        applyRoleEncoding();
+        applyRoleEncoding(true);
         await populateLenses();
       }
 
+      function usesDedicatedCamChannel() {
+        return /^CAM[12]-[A-Z0-9]{4,8}$/i.test(channelCode);
+      }
+
       function publishCamSignal(payload) {
-        if (!mqttConnected || !mqtt || !roomId) return;
+        if (!mqttConnected || !mqtt || !channelCode) return;
         try {
-          const msg = new Paho.MQTT.Message(JSON.stringify({ roomId, pin, slot: currentSlot, sessionId, ...payload }));
-          msg.destinationName = 'bible/room/' + roomId + '/cam-from-phone';
+          const msg = new Paho.MQTT.Message(JSON.stringify({
+            code: channelCode,
+            roomId: roomId || channelCode,
+            pin,
+            slot: currentSlot,
+            sessionId,
+            ...payload
+          }));
+          msg.destinationName = usesDedicatedCamChannel()
+            ? ('bible/cam/' + channelCode + '/from-phone')
+            : ('bible/room/' + channelCode + '/cam-from-phone');
           msg.qos = 0;
           mqtt.send(msg);
         } catch (_err) {}
@@ -512,6 +575,7 @@ __PAHO_CODE__
           if (previewDc) { try { previewDc.close(); } catch (_err) {} previewDc = null; }
           if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
           pendingIce = [];
+          lastAppliedEncodingKey = '';
           pcCreatedAt = Date.now();
 
           pc = new RTCPeerConnection({
@@ -523,7 +587,7 @@ __PAHO_CODE__
 
           // Canal de datos rápido tipo UDP para vista previa ligera y tally instantáneo (< 5ms)
           previewDc = pc.createDataChannel('cam-preview', { ordered: false, maxRetransmits: 0 });
-          previewDc.onopen = () => applyRoleEncoding();
+          previewDc.onopen = () => applyRoleEncoding(true);
           previewDc.onmessage = (ev) => {
             if (typeof ev.data === 'string') handleLaptopMessage(ev.data);
           };
@@ -532,7 +596,7 @@ __PAHO_CODE__
             const sender = pc.addTrack(track, localStream);
             if (track.kind === 'video') {
               videoSender = sender;
-              setTimeout(() => { applyRoleEncoding(); }, 120);
+              setTimeout(() => { applyRoleEncoding(true); }, 120);
             } else if (track.kind === 'audio' && sender.getParameters) {
               setTimeout(() => {
                 try {
@@ -554,14 +618,14 @@ __PAHO_CODE__
           pc.oniceconnectionstatechange = () => {
             if (!pc) return;
             if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-              setStatus('EN VIVO (' + currentSlot.toUpperCase() + ')', 'live');
-              applyRoleEncoding();
+              setStatus('EN VIVO (' + channelCode + ')', 'live');
+              applyRoleEncoding(true);
             } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
               setStatus('Reconectando Wi-Fi...', 'warn');
             }
           };
 
-          const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
+          const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
           const offer = await pc.createOffer();
           offer.sdp = tuneSdp(offer.sdp, activeVideoCodec, preset);
           await pc.setLocalDescription(offer);
@@ -586,6 +650,9 @@ __PAHO_CODE__
           if (data.type === 'cam-tally') return;
         }
 
+        if (data.targetCode && channelCode && data.targetCode !== channelCode) {
+          return;
+        }
         if (data.targetSlot && data.targetSlot !== currentSlot) {
           return;
         }
@@ -612,7 +679,7 @@ __PAHO_CODE__
           return;
         }
         if (data.type === 'cam-answer' && data.sdp && pc) {
-          const preset = PRESETS[qualitySelect.value] || PRESETS['720p'];
+          const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
           await pc.setRemoteDescription({ type: data.sdp.type || 'answer', sdp: tuneSdp(data.sdp.sdp || '', activeVideoCodec, preset) });
           const queued = pendingIce.splice(0);
           for (const cand of queued) {
@@ -645,11 +712,11 @@ __PAHO_CODE__
 
       function connectMqtt() {
         const broker = BROKERS[brokerIdx];
-        const cid = 'ima-cam-' + roomId + '-' + Math.random().toString(36).slice(2, 6);
+        const cid = 'ima-cam-' + channelCode + '-' + Math.random().toString(36).slice(2, 6);
         mqtt = new Paho.MQTT.Client(broker.host, broker.port, broker.path, cid);
         mqtt.onConnectionLost = () => {
           mqttConnected = false;
-          setStatus('Reconectando sala...', 'warn');
+          setStatus('Reconectando ' + channelCode + '...', 'warn');
           setTimeout(connectMqtt, 2500);
         };
         mqtt.onMessageArrived = (msg) => handleLaptopMessage(msg.payloadString);
@@ -659,8 +726,11 @@ __PAHO_CODE__
           cleanSession: true,
           onSuccess: () => {
             mqttConnected = true;
-            setStatus('Buscando IMA (' + currentSlot.toUpperCase() + ')', 'ok');
-            mqtt.subscribe('bible/room/' + roomId + '/cam-to-phone', { qos: 0 });
+            setStatus('Buscando IMA (' + channelCode + ')', 'ok');
+            const rxTopic = usesDedicatedCamChannel()
+              ? ('bible/cam/' + channelCode + '/to-phone')
+              : ('bible/room/' + channelCode + '/cam-to-phone');
+            mqtt.subscribe(rxTopic, { qos: 0 });
             sendHello();
             if (helloTimer) clearInterval(helloTimer);
             helloTimer = setInterval(() => {
@@ -702,16 +772,16 @@ __PAHO_CODE__
       }
 
       btnConnectCam.addEventListener('click', async () => {
-        roomId = roomInput.value.trim().toUpperCase();
+        channelCode = codeInput.value.trim().toUpperCase();
         pin = pinInput.value.trim();
-        currentSlot = slotSelect.value === 'cam2' ? 'cam2' : 'cam1';
-        if (!roomId || !pin) {
-          setupErr.textContent = 'Ingresa Sala y PIN de IMA.';
+        currentSlot = /^CAM2-|^C2-/i.test(channelCode) ? 'cam2' : (slotSelect.value === 'cam2' ? 'cam2' : 'cam1');
+        if (!channelCode || !pin) {
+          setupErr.textContent = 'Ingresa el Código de Cámara y PIN de IMA.';
           setupErr.style.display = 'block';
           return;
         }
         setupErr.style.display = 'none';
-        localStorage.setItem('ima_cam_room', roomId);
+        localStorage.setItem('ima_cam_code', channelCode);
         localStorage.setItem('ima_cam_pin', pin);
         try {
           await keepAwake();
