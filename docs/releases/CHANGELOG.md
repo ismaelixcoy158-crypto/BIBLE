@@ -4,6 +4,18 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.14] — 2026-12-11 (Búsqueda Directa Automática en Internet sin Botones que Obstaculicen en Coros)
+
+### Búsqueda Web Integrada y Limpia (`choruses.html`, `choruses.js`)
+- **Eliminación de Tarjetas y Botones que Obstaculizaban:**
+  - Retirados los banners `#cardSearchInternetPrompt`, `#pickModalInternetPrompt` y el botón `#btnSearchInternetSidebar` para que la lista de cantos permanezca limpia y sin saltos visuales al escribir.
+- **Búsqueda Automática Directa (`fetchAndAppendOnlineResults`, `appendPickModalOnlineResults`):**
+  - Al escribir 3 o más caracteres en el buscador principal o en el selector de repertorio (`#inputPickChorusSearch`), el sistema consulta automáticamente `searchOnline` sin necesidad de presionar botones extra (ni al escribir ni al presionar `Enter` inmediato cuando no hay coincidencias locales).
+  - Deduplica los cantos locales y muestra los resultados web directamente dentro de la misma lista, permitiendo vista previa, guardado y proyección directa con `Enter` mediante `activateChorusSearchItem`.
+- **Pruebas y Documentación:** actualizada la verificación automática en `tests/unit/choruses-repository.test.js` y documentado en [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.13] — 2026-12-11 (Búsqueda Fluida, Borrado Inteligente con `Delete`/`Supr` e Intuición Ortográfica en Coros)
 
 ### Módulo de Coros (`choruses.repository.js`, `choruses.js`, `choruses.html`, `choruses.css`)

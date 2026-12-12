@@ -13,6 +13,7 @@ Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Cori
 - **Búsqueda reactiva sin trabas mientras se escribe:**
   - Actualización visual inmediata (`0 ms`) con debounce (`65-75 ms`) y control de concurrencia (`searchRequestSeq`) en escritura libre o desde `#inputChorusFilter`.
   - Búsqueda por título y por cualquier fragmento de la letra mediante FTS5, `LIKE` e índice fonético en RAM (`spanish-text-helper.js`) que tolera falta de tildes (`cantico` → `Cántico`), variantes ortográficas (`b/v`, `c/s/z`, `h` muda, `ll/y`) y errores de dedo por distancia Levenshtein.
+  - **Búsqueda automática y directa en Internet (sin botones que obstaculicen):** Al escribir 3 o más caracteres, tras resolver las coincidencias locales, consulta Internet automáticamente (`searchOnline`) tanto en el buscador principal como al añadir cantos al repertorio, mostrando los resultados en línea debajo sin tarjetas emergentes ni clics adicionales, listos para proyectar con `Enter` o guardar en 1 clic.
   - Resaltado seguro del fragmento coincidente en los resultados.
 - **Borrado inteligente y navegación directa por teclado:**
   - `Backspace`: borra la última letra tanto en el HUD libre como al editar.

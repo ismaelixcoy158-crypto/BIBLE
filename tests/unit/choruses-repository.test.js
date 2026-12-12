@@ -149,12 +149,16 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     }
   });
 
-  await t.test('ChorusesController soporta borrado inteligente (char/word/Delete), debounce fluido y flechas de navegación', async () => {
+  await t.test('ChorusesController soporta borrado inteligente (char/word/Delete), flechas y búsqueda automática en Internet sin botones', async () => {
     const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
     const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
     assert.match(htmlSource, /hud-pill-del/);
+    assert.equal(htmlSource.includes('cardSearchInternetPrompt'), false, 'No debe existir tarjeta emergente obstruyendo la lista');
+    assert.equal(htmlSource.includes('pickModalInternetPrompt'), false, 'No debe existir tarjeta emergente en selector de repertorio');
+    assert.equal(htmlSource.includes('btnSearchInternetSidebar'), false, 'No debe existir botón manual de Internet obstruyendo el buscador');
     assert.match(rawSource, /smartDeleteChorusSearch\(/);
     assert.match(rawSource, /scheduleChorusSearch\(/);
+    assert.match(rawSource, /fetchAndAppendOnlineResults\(/);
 
     const scriptSource = rawSource
       .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
@@ -167,6 +171,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       value: '',
       textContent: '',
       innerHTML: '',
+      _children: [],
       classList: {
         _set: new Set(),
         add(c) { this._set.add(c); },
@@ -174,8 +179,10 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         toggle(c, f) { if (f === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); } else if (f) this._set.add(c); else this._set.delete(c); },
         contains(c) { return this._set.has(c); }
       },
+      appendChild(child) { this._children.push(child); return child; },
+      remove() {},
       querySelectorAll: () => [],
-      querySelector: () => null,
+      querySelector: (sel) => (sel && sel.includes('btn') ? makeEl('button') : null),
       addEventListener() {},
       focus() {},
       blur() {},
@@ -186,8 +193,20 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       { id: 1, title: 'Alabaré a mi Señor', lyrics: 'Alabaré' },
       { id: 2, title: 'Como el ciervo brama', lyrics: 'Como el ciervo' }
     ];
+    const mockOnlineResults = [
+      {
+        title: 'Way Maker',
+        artist: 'Sinach',
+        lyrics: 'Aquí estás te vemos mover',
+        slides: ['Aquí estás te vemos mover'],
+        match_snippet: 'Aquí estás te vemos mover',
+        isOnline: true
+      }
+    ];
 
     let reloadCalls = 0;
+    let onlineCalls = 0;
+    let lastOnlineQuery = '';
     const context = {
       ProjectionToolbarController: class {},
       BackgroundPickerController: class {},
@@ -202,7 +221,12 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         addEventListener() {},
         bibleAPI: {
           choruses: {
-            searchSpontaneous: async () => mockResults,
+            searchSpontaneous: async (q) => (q === 'way maker' ? [] : mockResults),
+            searchOnline: async (q) => {
+              onlineCalls += 1;
+              lastOnlineQuery = q;
+              return q === 'way maker' ? mockOnlineResults : [];
+            },
             getAll: async () => mockResults
           }
         }
@@ -219,13 +243,14 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.hudMatchTitle = makeEl('span');
     ctrl.searchInput = makeEl('input');
     ctrl.btnClearSearch = makeEl('button');
-    ctrl.btnSearchInternetSidebar = makeEl('button');
     ctrl.hudEnterPill = makeEl('span');
-    ctrl.cardSearchInternetPrompt = makeEl('div');
-    ctrl.promptInternetQueryText = makeEl('span');
     ctrl.chorusesList = makeEl('div');
     ctrl.chorusCountHeader = makeEl('span');
+    ctrl.detailTitle = makeEl('h3');
+    ctrl.detailCategory = makeEl('span');
+    ctrl.slidesContainer = makeEl('div');
     ctrl.currentCategoryFilter = '';
+    ctrl.isOnlineSearching = false;
     ctrl.searchRequestSeq = 0;
     ctrl.searchResultsItems = [];
     ctrl.activeSearchIndex = 0;
@@ -262,6 +287,18 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(ctrl.lastMatchChorus.id, 2);
     assert.equal(fakeCards[1].classList.contains('keyboard-selected'), true);
     assert.equal(fakeCards[0].classList.contains('keyboard-selected'), false);
+
+    // Búsqueda automática y directa en Internet sin pulsar botón manual
+    ctrl.renderSlides = () => {};
+    ctrl.chorusesList.querySelectorAll = () => [];
+    const reqId = ++ctrl.searchRequestSeq;
+    await ctrl.executeChorusSearch('way maker', reqId, { immediateOnline: true });
+    assert.equal(onlineCalls, 1, 'Debe consultar Internet automáticamente');
+    assert.equal(lastOnlineQuery, 'way maker');
+    assert.equal(ctrl.searchResultsItems.length, 1);
+    assert.equal(ctrl.searchResultsItems[0].isOnline, true);
+    assert.equal(ctrl.currentChorus.isOnline, true);
+    assert.equal(ctrl.currentChorus.title, 'Way Maker (Sinach)');
   });
 });
 

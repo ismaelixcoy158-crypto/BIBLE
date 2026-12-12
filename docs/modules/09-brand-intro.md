@@ -4,7 +4,7 @@
 La bienvenida al abrir **IMA** (en **Windows 10/11** y **Linux**) prioriza el minimalismo puro de alto impacto visual sin textos ni bloques innecesarios, mostrando exclusivamente:
 1. **Logotipo oficial de IMA** (`ima-logo.png`, acabado porcelana redondeado de alta visibilidad desde `LOGO.jpeg`) en escaparate flotante (`140×140 px`, `object-fit: contain`) y aura sutil.
 2. **Frase oficial:** **`STARTUP IXCOY` · `Tecnología que avanza`**.
-3. **Versión activa de la aplicación** (`v0.2.13`) en píldora discreta.
+3. **Versión activa de la aplicación** (`v0.2.14`) en píldora discreta.
 4. **Línea fina de carga paralela** (`~750 ms`) que habilita el botón **`Iniciar`**.
 
 ---

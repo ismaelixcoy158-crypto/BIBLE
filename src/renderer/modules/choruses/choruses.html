@@ -78,7 +78,7 @@
         </div>
       </div>
 
-      <!-- Buscador Rápido de Coritos (Idéntico a books-filter-input-row de la Biblia) -->
+      <!-- Buscador Rápido de Coritos (Sin banners que obstaculicen la lista) -->
       <div class="books-filter-input-row chorus-filter-input-row">
         <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input 
@@ -92,29 +92,10 @@
         <button id="btnClearChorusFilter" class="btn-clear-mini" title="Limpiar búsqueda" style="display: none;">
           <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
-        <button id="btnSearchInternetSidebar" class="btn btn-sm btn-secondary" style="display: none; padding: 2px 7px; font-size: 11px; margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;" title="Buscar este canto en Internet">
-          <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>Internet</span>
-        </button>
         <span class="hud-key-pill hud-pill-enter" id="hudEnterPill" style="font-size: 10px; padding: 2px 6px; margin-left: auto; flex-shrink: 0;"><kbd>Enter</kbd> Proyectar</span>
       </div>
 
-      <!-- Tarjeta para sugerir búsqueda en Internet si no está en la biblioteca local -->
-      <div id="cardSearchInternetPrompt" class="search-internet-prompt-card" style="display: none;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-          <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-            <svg class="icon icon-sm" viewBox="0 0 24 24" style="color: var(--accent-primary); flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span id="promptInternetQueryText" style="font-size: 11.5px; color: #E2E8F0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-              Buscar en Internet
-            </span>
-          </div>
-          <button id="btnTriggerInternetSearch" class="btn btn-sm btn-primary" style="font-size: 11px; padding: 3px 8px; flex-shrink: 0;">
-            Buscar
-          </button>
-        </div>
-      </div>
-
-      <!-- Lista de Coritos Filtrados -->
+      <!-- Lista de Coritos Filtrados (Local + Internet automático) -->
       <div id="chorusesListContainer" class="chorus-results-list books-list">
         <!-- Renderizado dinámico de tarjetas de coritos -->
       </div>
@@ -534,24 +515,8 @@
         </div>
       </div>
 
-      <!-- Tarjeta opcional para buscar en internet desde el modal del día -->
-      <div id="pickModalInternetPrompt" class="search-internet-prompt-card" style="display: none; margin-bottom: 8px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-          <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-            <svg class="icon icon-sm" viewBox="0 0 24 24" style="color: var(--accent-primary); flex-shrink: 0;"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span id="pickPromptInternetText" style="font-size: 11.5px; color: #E2E8F0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-              ¿No está en la lista? Buscar en Internet
-            </span>
-          </div>
-          <button id="btnPickSearchInternet" class="btn btn-sm btn-primary" style="font-size: 11px; padding: 3px 8px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;">
-            <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span>Buscar en Internet</span>
-          </button>
-        </div>
-      </div>
-
       <div id="pickChorusListContainer" style="flex: 1; overflow-y: auto; max-height: 48vh; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
-        <!-- Lista de coritos para añadir con 1 clic -->
+        <!-- Lista de coritos (Local + Internet automático) para añadir con 1 clic -->
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
