@@ -451,15 +451,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isFinished = Boolean(state.activeContent.countdown?.isFinished);
         if (isFinished) {
           contentLayer.classList.add('finished');
-          mainText.style.fontSize = `calc(clamp(2rem, 4.5vw, 8rem) * ${activeFontSize / 100})`;
+          const activeEndFontSize = state.activeContent.endFontSize !== undefined
+            ? state.activeContent.endFontSize
+            : activeFontSize;
+          mainText.style.fontSize = `calc(clamp(2.8rem, 6.2vw, 11.5rem) * ${activeEndFontSize / 100})`;
           mainText.style.whiteSpace = 'normal';
           mainText.style.letterSpacing = 'normal';
-          mainText.style.lineHeight = '1.25';
+          mainText.style.lineHeight = '1.2';
           mainText.style.fontFamily = chosenFont;
         } else {
           contentLayer.classList.remove('finished');
-          // Reloj digital de alta precisión: white-space nowrap y límite seguro para que nunca se desborde ni se corte
-          mainText.style.fontSize = `min(calc(clamp(3.2rem, 8vw, 14rem) * ${activeFontSize / 100}), 18vw, 36vh)`;
+          // Si omitimos ceros de la hora (MM:SS, 5 caracteres), podemos mostrar dígitos aún más grandes
+          const isShortClock = (text || '').trim().length <= 5;
+          mainText.style.fontSize = isShortClock
+            ? `min(calc(clamp(4rem, 11.5vw, 18rem) * ${activeFontSize / 100}), 22vw, 44vh)`
+            : `min(calc(clamp(3.2rem, 8.2vw, 14rem) * ${activeFontSize / 100}), 17vw, 38vh)`;
           mainText.style.whiteSpace = 'nowrap';
           mainText.style.letterSpacing = 'clamp(2px, 0.4vw, 8px)';
           mainText.style.lineHeight = '1';
@@ -479,7 +485,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const activeRefFontSize = state.activeContent.refFontSize !== undefined
         ? state.activeContent.refFontSize
         : (state.currentRefFontSize || 100);
-      const refFontSizeExpr = `calc(clamp(1.4rem, 2.6vw, 5rem) * ${activeRefFontSize / 100})`;
+      const refFontSizeExpr = `calc(clamp(1.5rem, 2.9vw, 5.6rem) * ${activeRefFontSize / 100})`;
 
       if (refTop) {
         refTop.style.fontFamily = chosenFont;

@@ -293,7 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         previewBg.style.backgroundColor = '#000000';
       } else if (state.activeContent.module === 'countdown') {
         previewTitle.textContent = 'CUENTA REGRESIVA';
-        previewText.textContent = state.activeContent.text || '00:05:00';
+        previewText.textContent = state.activeContent.text || '05:00';
         activeModuleInfo.textContent = 'TEMPORIZADOR';
         activeItemInfo.textContent = state.activeContent.title || 'Inicio de Culto';
       } else {

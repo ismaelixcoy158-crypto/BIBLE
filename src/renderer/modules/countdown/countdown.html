@@ -27,27 +27,30 @@
       <span id="txtCountdownTally">Temporizador en Espera</span>
     </div>
 
+    <!-- Vista Previa del Título Superior en Pantalla -->
+    <div id="previewSubtitleDisplay" class="preview-subtitle-display">El culto comenzará en breve</div>
+
     <!-- Pantalla Digital Monospace de Estudio -->
     <div id="digitalClockDisplay" class="digital-clock-display">
-      00:05:00
+      05:00
     </div>
 
     <!-- Configuración de Tiempo Personalizado -->
     <div class="custom-time-config-box">
-      <span class="custom-time-label">Configurar Tiempo Personalizado:</span>
+      <span class="custom-time-label">Configurar Tiempo (Horas · Minutos · Segundos):</span>
       <div class="time-inputs-row">
         <div class="time-unit-box">
-          <input type="number" id="inputCustomHours" min="0" max="23" value="0" class="input-text time-num-input" title="Horas">
+          <input type="text" inputmode="numeric" maxlength="2" id="inputCustomHours" value="00" class="input-text time-num-input" title="Horas (0 a 23)" autocomplete="off">
           <span class="time-unit-label">h</span>
         </div>
         <span class="time-colon">:</span>
         <div class="time-unit-box">
-          <input type="number" id="inputCustomMinutes" min="0" max="59" value="5" class="input-text time-num-input" title="Minutos">
+          <input type="text" inputmode="numeric" maxlength="2" id="inputCustomMinutes" value="05" class="input-text time-num-input" title="Minutos (0 a 59)" autocomplete="off">
           <span class="time-unit-label">min</span>
         </div>
         <span class="time-colon">:</span>
         <div class="time-unit-box">
-          <input type="number" id="inputCustomSeconds" min="0" max="59" value="0" class="input-text time-num-input" title="Segundos">
+          <input type="text" inputmode="numeric" maxlength="2" id="inputCustomSeconds" value="00" class="input-text time-num-input" title="Segundos (0 a 59)" autocomplete="off">
           <span class="time-unit-label">seg</span>
         </div>
         <button id="btnSetCustomTime" class="btn btn-secondary" style="margin-left: 6px;">
@@ -55,7 +58,11 @@
         </button>
       </div>
 
+      <div id="countdownFeedback" class="countdown-inline-feedback" style="display: none;"></div>
+
       <div class="quick-adjust-row">
+        <button id="btnQuickSub15s" class="btn btn-xs" title="Restar 15 segundos">-15 seg</button>
+        <button id="btnQuickAdd15s" class="btn btn-xs" title="Sumar 15 segundos">+15 seg</button>
         <button id="btnQuickSub1" class="btn btn-xs" title="Restar 1 minuto">-1 min</button>
         <button id="btnQuickAdd1" class="btn btn-xs" title="Sumar 1 minuto">+1 min</button>
         <button id="btnQuickAdd5" class="btn btn-xs" title="Sumar 5 minutos">+5 min</button>
@@ -108,11 +115,18 @@
   <section class="timer-settings-card">
     <div class="settings-grid-row">
       <div class="settings-field-group">
-        <div class="card-title">
-          <svg class="icon icon-xs" viewBox="0 0 24 24" style="color: var(--accent-primary);">
-            <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-          </svg>
-          <span>Título / Subtítulo Superior en Pantalla:</span>
+        <div class="field-header-row">
+          <div class="card-title">
+            <svg class="icon icon-xs" viewBox="0 0 24 24" style="color: var(--accent-primary);">
+              <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+            <span>Título Superior en Pantalla:</span>
+          </div>
+          <div class="inline-font-stepper" title="Ajustar tamaño de las letras del título">
+            <button id="btnTitleFontDec" type="button" class="btn-mini-step" title="Reducir tamaño del título">A-</button>
+            <span id="titleFontSizeBadge" class="mini-scale-badge">100%</span>
+            <button id="btnTitleFontInc" type="button" class="btn-mini-step" title="Aumentar tamaño del título">A+</button>
+          </div>
         </div>
         <input 
           type="text" 
@@ -124,18 +138,28 @@
       </div>
 
       <div class="settings-field-group">
-        <div class="card-title">
-          <svg class="icon icon-xs" viewBox="0 0 24 24" style="color: var(--status-live);">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
-          <span>Mensaje al llegar a cero (00:00:00):</span>
+        <div class="field-header-row">
+          <div class="card-title">
+            <svg class="icon icon-xs" viewBox="0 0 24 24" style="color: var(--status-live);">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>Mensaje al Finalizar (00:00):</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button id="btnPreviewEndMessage" type="button" class="btn btn-xs" title="Previsualizar el tamaño del mensaje final">Vista Final</button>
+            <div class="inline-font-stepper" title="Ajustar tamaño del mensaje cuando finaliza el reloj">
+              <button id="btnEndFontDec" type="button" class="btn-mini-step" title="Reducir tamaño al finalizar">A-</button>
+              <span id="endFontSizeBadge" class="mini-scale-badge">100%</span>
+              <button id="btnEndFontInc" type="button" class="btn-mini-step" title="Aumentar tamaño al finalizar">A+</button>
+            </div>
+          </div>
         </div>
         <input 
           type="text" 
           id="inputEndMessage" 
           class="input-text" 
           value="¡Bienvenidos a la Casa de Dios! El culto ha comenzado"
-          placeholder="Texto que aparecerá en pantalla cuando el reloj llegue a 00:00:00"
+          placeholder="Texto que aparecerá en pantalla cuando el reloj llegue a 00:00"
         >
       </div>
     </div>
@@ -143,7 +167,7 @@
     <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px;">
       <label class="checkbox-label" style="font-size: 11px; display: flex; align-items: center; gap: 6px; cursor: pointer;">
         <input type="checkbox" id="chkEndChime" checked>
-        <span>Aviso sonoro (campana triunfal) al llegar a 00:00:00</span>
+        <span>Aviso sonoro (campana triunfal) al llegar a 00:00</span>
       </label>
     </div>
   </section>

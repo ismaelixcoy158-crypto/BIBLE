@@ -166,6 +166,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getState: () => ipcRenderer.invoke('countdown:get-state'),
     start: (payload) => ipcRenderer.invoke('countdown:start', payload),
     setTime: (payload) => ipcRenderer.invoke('countdown:set-time', payload),
+    updateSettings: (payload) => ipcRenderer.invoke('countdown:update-settings', payload),
     addSeconds: (delta) => ipcRenderer.invoke('countdown:add-seconds', delta),
     pause: () => ipcRenderer.invoke('countdown:pause'),
     resume: () => ipcRenderer.invoke('countdown:resume'),

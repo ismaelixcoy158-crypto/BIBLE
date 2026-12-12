@@ -4,6 +4,20 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.21] — 2026-12-11 (Reloj Limpio sin Ceros de Hora, Segundos Editables y Tamaños de Título/Finalización)
+
+### Mejoras en Cuenta Regresiva (`countdown-service.js`, `countdown.html`, `countdown.css`, `countdown.js`, `projection.js`)
+- **Formato Inteligente de Reloj (`MM:SS` vs `H:MM:SS`):**
+  - `CountdownService.formatTime()` omite los ceros de hora (`05:00`, `00:45`, `00:00`) cuando el tiempo restante es menor a 1 hora para una estética más limpia y permite que la pantalla pública (`projection.js`) muestre esos dígitos aún más grandes; muestra las horas automáticamente cuando se configuran valores `>= 1 hora` (`1:05:00`).
+- **Edición Limpia de Horas, Minutos y Segundos sin Bugs:**
+  - Reemplazados los `<input type="number">` con flechas encimadas por campos limpios `inputmode="numeric"` de 2 dígitos (`00–23` h, `00–59` min, `00–59` seg), soporte de `Enter` y `↑/↓`, botones rápidos `-15 seg` / `+15 seg` y protección `timeInputsDirty` para que el sondeo cada `500ms` nunca sobrescriba lo que el operador escribe.
+- **Tamaños Independientes para Título y Mensaje Final + Edición en Vivo sin Cortes:**
+  - Agregados controles `A- / A+` para **Título Superior** (`60%–260%`) y **Mensaje al Finalizar** (`60%–280%` con base ampliada en TV y botón **Vista Final** en operador).
+  - Nuevo método IPC `countdown:update-settings` (`updateSettings`) para editar títulos, mensaje final y tamaños sin detener ni reiniciar un reloj en marcha.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/countdown-service.test.js` y actualizado [docs/modules/07-countdown.md](../modules/07-countdown.md).
+
+---
+
 ## [0.2.20] — 2026-12-11 (Ruleta Más Grande, Letras Ampliadas, Ganador Destacado, Edición Real y Eliminación Completa)
 
 ### Mejoras Visuales y de Escalado en Ruleta (`wheel-renderer.js`, `roulette.css`, `projection.css`, `projection.js`)

@@ -16,6 +16,18 @@
  */
 import { ProjectionToolbarController } from '../../../shared/js/projection-toolbar.js';
 
+const COUNTDOWN_PREFS_KEY = 'ima_countdown_font_prefs';
+
+function clampFontSize(val, min, max, fallback = 100) {
+  const num = parseInt(val, 10);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, num));
+}
+
+function pad2(val) {
+  return String(Math.max(0, Math.floor(Number(val) || 0))).padStart(2, '0');
+}
+
 export class CountdownController {
   constructor() {
     this.presets = [];
@@ -23,9 +35,35 @@ export class CountdownController {
     this.pollInterval = null;
     this.wasFinished = false;
     this.audioCtx = null;
+    this.isEditingTime = false;
+    this.timeInputsDirty = false;
+    this.previewEndMode = false;
+    this.feedbackTimer = null;
+
+    this.fontPrefs = this.loadFontPrefs();
 
     this.cacheElements();
     this.init();
+  }
+
+  loadFontPrefs() {
+    const defaults = { titleFontSize: 100, endFontSize: 100 };
+    try {
+      const saved = JSON.parse(localStorage.getItem(COUNTDOWN_PREFS_KEY) || 'null');
+      if (!saved || typeof saved !== 'object') return defaults;
+      return {
+        titleFontSize: clampFontSize(saved.titleFontSize, 60, 260, 100),
+        endFontSize: clampFontSize(saved.endFontSize, 60, 280, 100)
+      };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  saveFontPrefs() {
+    try {
+      localStorage.setItem(COUNTDOWN_PREFS_KEY, JSON.stringify(this.fontPrefs));
+    } catch (_) {}
   }
 
   cacheElements() {
@@ -35,7 +73,9 @@ export class CountdownController {
     this.countdownTallyChip = document.getElementById('countdownTallyChip');
     this.txtCountdownTally = document.getElementById('txtCountdownTally');
 
-    // Reloj Digital
+    // Escenario y Reloj Digital
+    this.stageCard = document.querySelector('.timer-stage-card');
+    this.previewSubtitleDisplay = document.getElementById('previewSubtitleDisplay');
     this.clockDisplay = document.getElementById('digitalClockDisplay');
 
     // Configuración de Tiempo Personalizado
@@ -43,8 +83,11 @@ export class CountdownController {
     this.inputCustomMinutes = document.getElementById('inputCustomMinutes');
     this.inputCustomSeconds = document.getElementById('inputCustomSeconds');
     this.btnSetCustomTime = document.getElementById('btnSetCustomTime');
+    this.countdownFeedback = document.getElementById('countdownFeedback');
 
     // Ajustes Rápidos
+    this.btnQuickSub15s = document.getElementById('btnQuickSub15s');
+    this.btnQuickAdd15s = document.getElementById('btnQuickAdd15s');
     this.btnQuickSub1 = document.getElementById('btnQuickSub1');
     this.btnQuickAdd1 = document.getElementById('btnQuickAdd1');
     this.btnQuickAdd5 = document.getElementById('btnQuickAdd5');
@@ -58,19 +101,82 @@ export class CountdownController {
     this.btnResume = document.getElementById('btnResumeCountdown');
     this.btnReset = document.getElementById('btnResetCountdown');
 
-    // Ajustes de Texto
+    // Ajustes de Texto y Tamaños
     this.inputSubtitle = document.getElementById('inputSubtitle');
     this.inputEndMessage = document.getElementById('inputEndMessage');
     this.chkEndChime = document.getElementById('chkEndChime');
+    this.btnTitleFontDec = document.getElementById('btnTitleFontDec');
+    this.btnTitleFontInc = document.getElementById('btnTitleFontInc');
+    this.titleFontSizeBadge = document.getElementById('titleFontSizeBadge');
+    this.btnEndFontDec = document.getElementById('btnEndFontDec');
+    this.btnEndFontInc = document.getElementById('btnEndFontInc');
+    this.endFontSizeBadge = document.getElementById('endFontSizeBadge');
+    this.btnPreviewEndMessage = document.getElementById('btnPreviewEndMessage');
 
     // Barra Inferior
     this.countdownLiveStatus = document.getElementById('countdownLiveStatus');
     this.bottomBarContainer = document.querySelector('.countdown-bottom-bar');
   }
 
+  applyFontPrefsUI() {
+    if (this.stageCard) {
+      this.stageCard.style.setProperty('--countdown-title-scale', String(this.fontPrefs.titleFontSize / 100));
+      this.stageCard.style.setProperty('--countdown-end-scale', String(this.fontPrefs.endFontSize / 100));
+    }
+    if (this.titleFontSizeBadge) {
+      this.titleFontSizeBadge.textContent = `${this.fontPrefs.titleFontSize}%`;
+    }
+    if (this.endFontSizeBadge) {
+      this.endFontSizeBadge.textContent = `${this.fontPrefs.endFontSize}%`;
+    }
+    if (this.previewSubtitleDisplay && this.inputSubtitle) {
+      this.previewSubtitleDisplay.textContent = this.inputSubtitle.value.trim() || 'Cuenta Regresiva';
+    }
+    this.saveFontPrefs();
+  }
+
+  async adjustFontPref(type, delta) {
+    if (type === 'title') {
+      this.fontPrefs.titleFontSize = clampFontSize(this.fontPrefs.titleFontSize + delta, 60, 260, 100);
+    } else if (type === 'end') {
+      this.fontPrefs.endFontSize = clampFontSize(this.fontPrefs.endFontSize + delta, 60, 280, 100);
+    }
+    this.applyFontPrefsUI();
+
+    await window.bibleAPI.countdown.updateSettings({
+      subtitle: this.inputSubtitle?.value.trim(),
+      endMessage: this.inputEndMessage?.value.trim(),
+      titleFontSize: this.fontPrefs.titleFontSize,
+      endFontSize: this.fontPrefs.endFontSize
+    });
+    await this.syncState();
+  }
+
+  showFeedback(msg) {
+    if (!this.countdownFeedback) return;
+    this.countdownFeedback.textContent = msg;
+    this.countdownFeedback.style.display = 'block';
+    if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
+    this.feedbackTimer = setTimeout(() => {
+      if (this.countdownFeedback) this.countdownFeedback.style.display = 'none';
+    }, 3000);
+  }
+
+  markTimeInputsDirty(dirty) {
+    this.timeInputsDirty = Boolean(dirty);
+    if (this.btnSetCustomTime) {
+      this.btnSetCustomTime.classList.toggle('needs-apply', this.timeInputsDirty);
+    }
+  }
+
   async init() {
     this.initToolbar();
     this.bindEvents();
+    this.applyFontPrefsUI();
+    await window.bibleAPI.countdown.updateSettings({
+      titleFontSize: this.fontPrefs.titleFontSize,
+      endFontSize: this.fontPrefs.endFontSize
+    });
     await this.loadPresets();
     await this.syncState();
 
@@ -125,7 +231,10 @@ export class CountdownController {
 
       btn.addEventListener('click', async () => {
         this.selectedSeconds = preset.duration_seconds;
-        this.updateCustomInputsFromSeconds(this.selectedSeconds);
+        this.previewEndMode = false;
+        if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
+        this.markTimeInputsDirty(false);
+        this.updateCustomInputsFromSeconds(this.selectedSeconds, true);
         this.renderPresets();
 
         if (preset.end_message && this.inputEndMessage) {
@@ -135,7 +244,9 @@ export class CountdownController {
         await window.bibleAPI.countdown.setTime({
           seconds: this.selectedSeconds,
           endMessage: this.inputEndMessage?.value.trim(),
-          subtitle: this.inputSubtitle?.value.trim()
+          subtitle: this.inputSubtitle?.value.trim(),
+          titleFontSize: this.fontPrefs.titleFontSize,
+          endFontSize: this.fontPrefs.endFontSize
         });
 
         await this.syncState();
@@ -145,32 +256,66 @@ export class CountdownController {
     });
   }
 
-  updateCustomInputsFromSeconds(totalSecs) {
+  isEditingTimeInputs() {
+    const active = document.activeElement;
+    return active === this.inputCustomHours ||
+      active === this.inputCustomMinutes ||
+      active === this.inputCustomSeconds;
+  }
+
+  updateCustomInputsFromSeconds(totalSecs, force = false) {
+    if (!force && (this.isEditingTime || this.timeInputsDirty || this.isEditingTimeInputs())) {
+      return;
+    }
     const s = Math.max(0, Math.floor(totalSecs));
     const hours = Math.floor(s / 3600);
     const minutes = Math.floor((s % 3600) / 60);
     const seconds = s % 60;
 
-    if (this.inputCustomHours && document.activeElement !== this.inputCustomHours) {
-      this.inputCustomHours.value = hours;
-    }
-    if (this.inputCustomMinutes && document.activeElement !== this.inputCustomMinutes) {
-      this.inputCustomMinutes.value = minutes;
-    }
-    if (this.inputCustomSeconds && document.activeElement !== this.inputCustomSeconds) {
-      this.inputCustomSeconds.value = seconds;
-    }
+    if (this.inputCustomHours) this.inputCustomHours.value = pad2(hours);
+    if (this.inputCustomMinutes) this.inputCustomMinutes.value = pad2(minutes);
+    if (this.inputCustomSeconds) this.inputCustomSeconds.value = pad2(seconds);
   }
 
   getCustomSecondsFromInputs() {
-    const h = parseInt(this.inputCustomHours?.value, 10) || 0;
-    const m = parseInt(this.inputCustomMinutes?.value, 10) || 0;
-    const s = parseInt(this.inputCustomSeconds?.value, 10) || 0;
-    const total = Math.max(0, h * 3600 + m * 60 + s);
-    return total > 0 ? total : 300;
+    const h = Math.max(0, Math.min(23, parseInt(this.inputCustomHours?.value, 10) || 0));
+    const m = Math.max(0, Math.min(59, parseInt(this.inputCustomMinutes?.value, 10) || 0));
+    const s = Math.max(0, Math.min(59, parseInt(this.inputCustomSeconds?.value, 10) || 0));
+    return Math.max(0, h * 3600 + m * 60 + s);
+  }
+
+  async applyCustomTime() {
+    const secs = this.getCustomSecondsFromInputs();
+    if (secs <= 0) {
+      this.showFeedback('Ingresa al menos 1 segundo (ej. 00h : 00m : 30s).');
+      this.inputCustomSeconds?.focus();
+      return false;
+    }
+
+    this.previewEndMode = false;
+    if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
+    this.markTimeInputsDirty(false);
+    this.selectedSeconds = secs;
+    this.updateCustomInputsFromSeconds(secs, true);
+
+    await window.bibleAPI.countdown.setTime({
+      seconds: secs,
+      endMessage: this.inputEndMessage?.value.trim(),
+      subtitle: this.inputSubtitle?.value.trim(),
+      titleFontSize: this.fontPrefs.titleFontSize,
+      endFontSize: this.fontPrefs.endFontSize
+    });
+    await this.syncState();
+    return true;
   }
 
   async syncState() {
+    // Limpiar temporizador de sondeo si el operador cambió a otro módulo
+    if (!this.clockDisplay || !document.body.contains(this.clockDisplay)) {
+      this.destroy();
+      return;
+    }
+
     try {
       const state = await window.bibleAPI.countdown.getState();
       if (!state) return;
@@ -211,8 +356,15 @@ export class CountdownController {
         }
       }
 
-      // 2. Pantalla Digital
+      if (this.previewSubtitleDisplay) {
+        const subText = (this.inputSubtitle?.value ?? state.subtitle ?? '').trim();
+        this.previewSubtitleDisplay.textContent = state.isFinished ? '¡Bienvenidos!' : (subText || 'Cuenta Regresiva');
+      }
+
+      // 2. Pantalla Digital (o Vista Previa de Mensaje Final)
       if (state.isFinished) {
+        this.previewEndMode = false;
+        if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
         this.clockDisplay?.classList.add('finished');
         if (this.clockDisplay) {
           this.clockDisplay.textContent = state.endMessage || '¡Bienvenidos!';
@@ -229,12 +381,19 @@ export class CountdownController {
         this.wasFinished = true;
       } else {
         this.wasFinished = false;
-        this.clockDisplay?.classList.remove('finished');
-        if (this.clockDisplay) {
-          this.clockDisplay.textContent = state.formattedTime || '00:05:00';
+        if (this.previewEndMode) {
+          this.clockDisplay?.classList.add('finished');
+          if (this.clockDisplay) {
+            this.clockDisplay.textContent = this.inputEndMessage?.value.trim() || state.endMessage || '¡Bienvenidos!';
+          }
+        } else {
+          this.clockDisplay?.classList.remove('finished');
+          if (this.clockDisplay) {
+            this.clockDisplay.textContent = state.formattedTime || '05:00';
+          }
         }
 
-        // Si no está corriendo ni el usuario está editando los inputs, reflejar el tiempo
+        // Reflejar el tiempo solo si no está corriendo ni el usuario editando
         if (!state.isRunning && !state.isPaused) {
           this.updateCustomInputsFromSeconds(state.totalSeconds || state.remainingSeconds);
         }
@@ -304,58 +463,127 @@ export class CountdownController {
     }
   }
 
+  bindTimeUnitInput(inputEl, maxVal) {
+    if (!inputEl) return;
+
+    inputEl.addEventListener('focus', () => {
+      this.isEditingTime = true;
+      inputEl.select();
+    });
+
+    inputEl.addEventListener('input', () => {
+      const cleaned = inputEl.value.replace(/\D/g, '').slice(0, 2);
+      if (inputEl.value !== cleaned) inputEl.value = cleaned;
+      this.markTimeInputsDirty(true);
+    });
+
+    inputEl.addEventListener('keydown', async (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const clamped = Math.max(0, Math.min(maxVal, parseInt(inputEl.value, 10) || 0));
+        inputEl.value = pad2(clamped);
+        this.isEditingTime = false;
+        await this.applyCustomTime();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const current = Math.max(0, Math.min(maxVal, parseInt(inputEl.value, 10) || 0));
+        const next = e.key === 'ArrowUp'
+          ? (current >= maxVal ? 0 : current + 1)
+          : (current <= 0 ? maxVal : current - 1);
+        inputEl.value = pad2(next);
+        this.markTimeInputsDirty(true);
+      }
+    });
+
+    inputEl.addEventListener('blur', () => {
+      const clamped = Math.max(0, Math.min(maxVal, parseInt(inputEl.value, 10) || 0));
+      inputEl.value = pad2(clamped);
+      setTimeout(() => {
+        if (!this.isEditingTimeInputs()) {
+          this.isEditingTime = false;
+        }
+      }, 40);
+    });
+  }
+
+  async adjustQuickSeconds(delta) {
+    this.previewEndMode = false;
+    if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
+    this.markTimeInputsDirty(false);
+    await window.bibleAPI.countdown.addSeconds(delta);
+    const state = await window.bibleAPI.countdown.getState();
+    this.updateCustomInputsFromSeconds(state.remainingSeconds, true);
+    await this.syncState();
+  }
+
   bindEvents() {
+    // Inputs editables de Horas (0-23), Minutos (0-59) y Segundos (0-59) sin interferencias
+    this.bindTimeUnitInput(this.inputCustomHours, 23);
+    this.bindTimeUnitInput(this.inputCustomMinutes, 59);
+    this.bindTimeUnitInput(this.inputCustomSeconds, 59);
+
+    // Controles de Tamaño de Letra del Título y del Mensaje Final
+    this.btnTitleFontDec?.addEventListener('click', () => this.adjustFontPref('title', -15));
+    this.btnTitleFontInc?.addEventListener('click', () => this.adjustFontPref('title', 15));
+    this.btnEndFontDec?.addEventListener('click', () => this.adjustFontPref('end', -15));
+    this.btnEndFontInc?.addEventListener('click', () => this.adjustFontPref('end', 15));
+
+    this.btnPreviewEndMessage?.addEventListener('click', async () => {
+      this.previewEndMode = !this.previewEndMode;
+      this.btnPreviewEndMessage.classList.toggle('btn-preview-active', this.previewEndMode);
+      await this.syncState();
+    });
+
     // 1. Proyectar en Pantalla Pública
     this.btnProjectCountdown?.addEventListener('click', async () => {
-      await window.bibleAPI.countdown.project();
+      if (this.timeInputsDirty) {
+        const applied = await this.applyCustomTime();
+        if (!applied) return;
+      }
+      await window.bibleAPI.countdown.project({
+        subtitle: this.inputSubtitle?.value.trim(),
+        endMessage: this.inputEndMessage?.value.trim(),
+        titleFontSize: this.fontPrefs.titleFontSize,
+        endFontSize: this.fontPrefs.endFontSize
+      });
       await this.syncState();
     });
 
     // 2. Aplicar Tiempo Personalizado
     this.btnSetCustomTime?.addEventListener('click', async () => {
-      const secs = this.getCustomSecondsFromInputs();
-      this.selectedSeconds = secs;
-      await window.bibleAPI.countdown.setTime({
-        seconds: secs,
-        endMessage: this.inputEndMessage?.value.trim(),
-        subtitle: this.inputSubtitle?.value.trim()
-      });
-      await this.syncState();
+      this.isEditingTime = false;
+      await this.applyCustomTime();
     });
 
-    // 3. Ajustes Rápidos (-1 min, +1 min, +5 min)
-    this.btnQuickSub1?.addEventListener('click', async () => {
-      await window.bibleAPI.countdown.addSeconds(-60);
-      const state = await window.bibleAPI.countdown.getState();
-      this.updateCustomInputsFromSeconds(state.remainingSeconds);
-      await this.syncState();
-    });
-
-    this.btnQuickAdd1?.addEventListener('click', async () => {
-      await window.bibleAPI.countdown.addSeconds(60);
-      const state = await window.bibleAPI.countdown.getState();
-      this.updateCustomInputsFromSeconds(state.remainingSeconds);
-      await this.syncState();
-    });
-
-    this.btnQuickAdd5?.addEventListener('click', async () => {
-      await window.bibleAPI.countdown.addSeconds(300);
-      const state = await window.bibleAPI.countdown.getState();
-      this.updateCustomInputsFromSeconds(state.remainingSeconds);
-      await this.syncState();
-    });
+    // 3. Ajustes Rápidos (-15s, +15s, -1 min, +1 min, +5 min)
+    this.btnQuickSub15s?.addEventListener('click', () => this.adjustQuickSeconds(-15));
+    this.btnQuickAdd15s?.addEventListener('click', () => this.adjustQuickSeconds(15));
+    this.btnQuickSub1?.addEventListener('click', () => this.adjustQuickSeconds(-60));
+    this.btnQuickAdd1?.addEventListener('click', () => this.adjustQuickSeconds(60));
+    this.btnQuickAdd5?.addEventListener('click', () => this.adjustQuickSeconds(300));
 
     // 4. Iniciar Temporizador
     this.btnStart?.addEventListener('click', async () => {
+      this.isEditingTime = false;
       const secs = this.getCustomSecondsFromInputs();
+      if (secs <= 0) {
+        this.showFeedback('Configura al menos 1 segundo para iniciar.');
+        this.inputCustomSeconds?.focus();
+        return;
+      }
+
+      this.previewEndMode = false;
+      if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
+      this.markTimeInputsDirty(false);
       this.selectedSeconds = secs;
-      const endMsg = this.inputEndMessage?.value.trim();
-      const subtitle = this.inputSubtitle?.value.trim();
+      this.updateCustomInputsFromSeconds(secs, true);
 
       await window.bibleAPI.countdown.start({
         seconds: secs,
-        endMessage: endMsg,
-        subtitle: subtitle
+        endMessage: this.inputEndMessage?.value.trim(),
+        subtitle: this.inputSubtitle?.value.trim(),
+        titleFontSize: this.fontPrefs.titleFontSize,
+        endFontSize: this.fontPrefs.endFontSize
       });
       await this.syncState();
     });
@@ -374,26 +602,41 @@ export class CountdownController {
 
     // 7. Reiniciar
     this.btnReset?.addEventListener('click', async () => {
+      this.previewEndMode = false;
+      if (this.btnPreviewEndMessage) this.btnPreviewEndMessage.classList.remove('btn-preview-active');
+      this.markTimeInputsDirty(false);
       await window.bibleAPI.countdown.reset();
       await this.syncState();
     });
 
-    // 8. Actualizar títulos al perder foco
+    // 8. Actualizar títulos y mensajes en tiempo real SIN detener ni reiniciar el conteo
+    this.inputSubtitle?.addEventListener('input', () => {
+      if (this.previewSubtitleDisplay) {
+        this.previewSubtitleDisplay.textContent = this.inputSubtitle.value.trim() || 'Cuenta Regresiva';
+      }
+    });
+
     this.inputSubtitle?.addEventListener('change', async () => {
-      const state = await window.bibleAPI.countdown.getState();
-      await window.bibleAPI.countdown.setTime({
-        seconds: state.remainingSeconds,
+      await window.bibleAPI.countdown.updateSettings({
+        subtitle: this.inputSubtitle.value.trim(),
         endMessage: this.inputEndMessage?.value.trim(),
-        subtitle: this.inputSubtitle?.value.trim()
+        titleFontSize: this.fontPrefs.titleFontSize,
+        endFontSize: this.fontPrefs.endFontSize
       });
     });
 
+    this.inputEndMessage?.addEventListener('input', () => {
+      if (this.previewEndMode && this.clockDisplay) {
+        this.clockDisplay.textContent = this.inputEndMessage.value.trim() || '¡Bienvenidos!';
+      }
+    });
+
     this.inputEndMessage?.addEventListener('change', async () => {
-      const state = await window.bibleAPI.countdown.getState();
-      await window.bibleAPI.countdown.setTime({
-        seconds: state.remainingSeconds,
-        endMessage: this.inputEndMessage?.value.trim(),
-        subtitle: this.inputSubtitle?.value.trim()
+      await window.bibleAPI.countdown.updateSettings({
+        subtitle: this.inputSubtitle?.value.trim(),
+        endMessage: this.inputEndMessage.value.trim(),
+        titleFontSize: this.fontPrefs.titleFontSize,
+        endFontSize: this.fontPrefs.endFontSize
       });
     });
   }

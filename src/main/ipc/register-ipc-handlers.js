@@ -543,12 +543,16 @@ function registerIpcHandlers() {
     return countdownService.getState();
   });
 
-  ipcMain.handle('countdown:start', async (_event, { seconds, endMessage, background, subtitle } = {}) => {
-    return countdownService.start(seconds, endMessage, background, subtitle);
+  ipcMain.handle('countdown:start', async (_event, { seconds, endMessage, background, subtitle, titleFontSize, endFontSize } = {}) => {
+    return countdownService.start(seconds, endMessage, background, subtitle, { titleFontSize, endFontSize });
   });
 
-  ipcMain.handle('countdown:set-time', async (_event, { seconds, endMessage, background, subtitle } = {}) => {
-    return countdownService.setTime(seconds, endMessage, background, subtitle);
+  ipcMain.handle('countdown:set-time', async (_event, { seconds, endMessage, background, subtitle, titleFontSize, endFontSize } = {}) => {
+    return countdownService.setTime(seconds, endMessage, background, subtitle, { titleFontSize, endFontSize });
+  });
+
+  ipcMain.handle('countdown:update-settings', async (_event, payload = {}) => {
+    return countdownService.updateSettings(payload);
   });
 
   ipcMain.handle('countdown:add-seconds', async (_event, delta) => {
