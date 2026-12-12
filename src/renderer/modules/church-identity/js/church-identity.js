@@ -46,6 +46,21 @@ export class ChurchIdentityController {
 
     // Términos y Proyecto Ixcoydev
     this.btnOpenTermsModal = document.getElementById('btnOpenTermsModal');
+
+    // Actualizaciones del sistema en un clic
+    this.updaterVersionBadge = document.getElementById('updaterVersionBadge');
+    this.updaterStatusBox = document.getElementById('updaterStatusBox');
+    this.updaterStatusText = document.getElementById('updaterStatusText');
+    this.updaterProgressWrap = document.getElementById('updaterProgressWrap');
+    this.updaterProgressFill = document.getElementById('updaterProgressFill');
+    this.updaterProgressLabel = document.getElementById('updaterProgressLabel');
+    this.updaterProgressPercent = document.getElementById('updaterProgressPercent');
+    this.btnApplyUpdate = document.getElementById('btnApplyUpdate');
+    this.txtBtnApplyUpdate = document.getElementById('txtBtnApplyUpdate');
+    this.btnCheckUpdates = document.getElementById('btnCheckUpdates');
+    this.txtBtnCheckUpdates = document.getElementById('txtBtnCheckUpdates');
+    this.btnRelaunchUpdatedApp = document.getElementById('btnRelaunchUpdatedApp');
+    this._updaterBusy = false;
   }
 
   async init() {
@@ -63,6 +78,20 @@ export class ChurchIdentityController {
         this.updateProjectButtonState(state);
       });
     }
+
+    // Progreso de descarga/instalación en vivo
+    if (window.bibleAPI?.system?.onUpdateProgress) {
+      this._unsubUpdateProgress = window.bibleAPI.system.onUpdateProgress((progress) => {
+        if (!document.body.contains(this.updaterStatusBox)) {
+          this._unsubUpdateProgress?.();
+          return;
+        }
+        this.renderUpdateProgress(progress);
+      });
+    }
+
+    await this.loadUpdaterMetadata();
+    this.checkUpdates({ silent: true });
   }
 
   showAlert(message, type = 'success') {
@@ -408,6 +437,143 @@ export class ChurchIdentityController {
         window.openTermsModal(true);
       }
     });
+
+    // 13. Sistema de actualización en un clic
+    this.btnCheckUpdates?.addEventListener('click', () => this.checkUpdates({ silent: false }));
+    this.btnApplyUpdate?.addEventListener('click', () => this.applyUpdate());
+    this.btnRelaunchUpdatedApp?.addEventListener('click', () => {
+      window.bibleAPI?.system?.relaunchApp?.();
+    });
+  }
+
+  async loadUpdaterMetadata() {
+    if (!this.updaterVersionBadge || !window.bibleAPI?.system?.getAppInfo) return;
+    try {
+      const info = await window.bibleAPI.system.getAppInfo();
+      if (info?.version) {
+        this.updaterVersionBadge.textContent = `Versión actual: v${info.version} (${info.platformLabel || info.platform})`;
+      }
+    } catch (_err) {
+      // No interrumpir si no está disponible
+    }
+  }
+
+  setUpdaterStatus(message, state = 'idle') {
+    if (!this.updaterStatusBox || !this.updaterStatusText) return;
+    this.updaterStatusBox.className = `updater-status-box is-${state}`;
+    this.updaterStatusText.textContent = message;
+  }
+
+  setUpdaterBusy(busy) {
+    this._updaterBusy = Boolean(busy);
+    if (this.btnApplyUpdate) this.btnApplyUpdate.disabled = this._updaterBusy;
+    if (this.btnCheckUpdates) this.btnCheckUpdates.disabled = this._updaterBusy;
+  }
+
+  renderUpdateProgress(progress) {
+    if (!progress || !this.updaterProgressWrap) return;
+    const pct = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+    this.updaterProgressWrap.style.display = 'flex';
+    if (this.updaterProgressFill) this.updaterProgressFill.style.width = `${pct}%`;
+    if (this.updaterProgressLabel) this.updaterProgressLabel.textContent = progress.message || 'Procesando...';
+    if (this.updaterProgressPercent) this.updaterProgressPercent.textContent = `${pct}%`;
+    if (progress.message) {
+      const state = progress.stage === 'completed' || progress.stage === 'up-to-date'
+        ? 'success'
+        : progress.stage === 'error'
+          ? 'error'
+          : 'idle';
+      this.setUpdaterStatus(progress.message, state);
+    }
+  }
+
+  async checkUpdates({ silent = false } = {}) {
+    if (this._updaterBusy || !window.bibleAPI?.system?.checkUpdates) return null;
+    if (!silent) {
+      this.setUpdaterBusy(true);
+      this.setUpdaterStatus('Consultando la versión más reciente en línea...', 'idle');
+    }
+
+    try {
+      const result = await window.bibleAPI.system.checkUpdates();
+      if (!document.body.contains(this.updaterStatusBox)) return result;
+
+      if (result.hasUpdate) {
+        this.setUpdaterStatus(
+          `¡Nueva versión disponible: v${result.latestVersion}! (Instalada: v${result.currentVersion}). Haz clic en Actualizar para instalarla sin perder tus datos.`,
+          'available'
+        );
+        if (this.txtBtnApplyUpdate) {
+          this.txtBtnApplyUpdate.textContent = `Actualizar a v${result.latestVersion}`;
+        }
+      } else {
+        this.setUpdaterStatus(
+          `IMA ya está actualizado en su última versión (v${result.currentVersion}).`,
+          'success'
+        );
+        if (this.txtBtnApplyUpdate) {
+          this.txtBtnApplyUpdate.textContent = 'Actualizar IMA';
+        }
+        if (!silent) {
+          this.showAlert(`IMA está actualizado (v${result.currentVersion}).`);
+        }
+      }
+      return result;
+    } catch (err) {
+      if (!silent) {
+        this.setUpdaterStatus(err.message || 'No se pudo comprobar si hay actualizaciones.', 'error');
+        this.showAlert(err.message || 'No se pudo comprobar si hay actualizaciones.', 'error');
+      }
+      return null;
+    } finally {
+      if (!silent) {
+        this.setUpdaterBusy(false);
+      }
+    }
+  }
+
+  async applyUpdate() {
+    if (this._updaterBusy || !window.bibleAPI?.system?.applyUpdate) return;
+    this.setUpdaterBusy(true);
+    if (this.btnRelaunchUpdatedApp) this.btnRelaunchUpdatedApp.style.display = 'none';
+    this.renderUpdateProgress({
+      stage: 'checking',
+      percent: 5,
+      message: 'Comprobando e iniciando actualización de IMA...'
+    });
+
+    try {
+      const result = await window.bibleAPI.system.applyUpdate();
+      if (!document.body.contains(this.updaterStatusBox)) return;
+
+      if (result.alreadyUpToDate) {
+        this.setUpdaterStatus(
+          `IMA ya está actualizado en la versión v${result.previousVersion}.`,
+          'success'
+        );
+        this.showAlert(`IMA ya está en la versión más reciente (v${result.previousVersion}).`);
+        return;
+      }
+
+      if (result.updated) {
+        this.setUpdaterStatus(
+          `¡IMA se actualizó de v${result.previousVersion} a v${result.newVersion} conservando todos tus datos! Reinicia ahora para aplicar los cambios.`,
+          'success'
+        );
+        if (this.updaterVersionBadge) {
+          this.updaterVersionBadge.textContent = `Instalada: v${result.newVersion} (Pendiente de reinicio)`;
+        }
+        if (this.btnRelaunchUpdatedApp) {
+          this.btnRelaunchUpdatedApp.style.display = 'inline-flex';
+        }
+        this.showAlert(`Actualización a v${result.newVersion} lista. Haz clic en «Reiniciar IMA Ahora».`);
+      }
+    } catch (err) {
+      this.setUpdaterStatus(err.message || 'Error al aplicar la actualización.', 'error');
+      this.showAlert(err.message || 'No se pudo completar la actualización.', 'error');
+    } finally {
+      this.setUpdaterBusy(false);
+    }
   }
 
   updateActiveThemeCard(themeId) {

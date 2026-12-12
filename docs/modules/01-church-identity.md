@@ -25,6 +25,9 @@ Los datos y archivos se almacenan 100% de forma local en el equipo.
    - Botón para restablecer la identidad completa a los valores por defecto.
 6. **Integración con Proyección:**
    - El botón de pánico maestro **[LOGO]** de la cabina del operador proyecta el logotipo y el nombre configurados en la pantalla congregacional.
+7. **Actualizaciones del Sistema en Un Clic (`#appUpdaterSection`):**
+   - Muestra la versión instalada y la plataforma activa (Windows / Linux).
+   - Incluye los botones **Actualizar IMA** y **Buscar Actualizaciones** más barra de progreso en vivo y botón **Reiniciar IMA Ahora**, permitiendo actualizar IMA sin abrir la terminal ni descargar instaladores manualmente y conservando íntegros `userData`, la base de datos SQLite, logos y repertorios.
 
 ## 3. Reglas de Negocio
 - La tabla `church_identity` en SQLite mantiene un registro único (`id = 1`).

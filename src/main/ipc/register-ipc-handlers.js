@@ -14,6 +14,7 @@ const ChorusesRepository = require('../../database/repositories/choruses.reposit
 const RouletteRepository = require('../../database/repositories/roulette.repository.js');
 const windowManager = require('../windows/window-manager.js');
 const { getAppInfo } = require('../services/app-info-service.js');
+const { defaultUpdater } = require('../services/app-updater-service.js');
 
 /**
  * Registra todos los manejadores IPC con validación estricta de parámetros
@@ -141,6 +142,28 @@ function registerIpcHandlers() {
       return true;
     }
     return false;
+  });
+
+  ipcMain.handle('system:check-updates', async () => {
+    return defaultUpdater.checkForUpdates();
+  });
+
+  ipcMain.handle('system:apply-update', async (event) => {
+    return defaultUpdater.downloadAndApplyUpdate({
+      onProgress: (progress) => {
+        try {
+          if (event?.sender && !event.sender.isDestroyed()) {
+            event.sender.send('system:update-progress', progress);
+          }
+        } catch (_err) {
+          // Ventana cerrada durante descarga
+        }
+      }
+    });
+  });
+
+  ipcMain.handle('system:relaunch-app', async () => {
+    return defaultUpdater.relaunchApp();
   });
 
   ipcMain.handle('system:get-module-html', async (_event, moduleName) => {

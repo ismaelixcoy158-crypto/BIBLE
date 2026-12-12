@@ -22,9 +22,15 @@ Gestionada por `WindowManager` (`src/main/windows/window-manager.js`) y acelerac
 
 ---
 
-## 3. Sistema de Actualizaciones y Comandos CLI
+## 3. Sistema de Actualizaciones (Un Clic en App y CLI)
 
-### Windows 10/11 (`scripts/bible.cmd`, `scripts/bible.ps1`, `scripts/bible-update.ps1`)
+### Actualización Directa Dentro de IMA (`src/main/services/app-updater-service.js`)
+Desde **Identidad de la Iglesia -> Actualizaciones del Sistema IMA** (`#appUpdaterSection`), cualquier operador en **Windows 10/11** o **Linux** puede actualizar con un clic sin usar terminal, sin `npm` y sin descargar instaladores manualmente:
+- Consulta la versión viva en la rama `main` del repositorio oficial (`package.json`) comparando SemVer.
+- Descarga el paquete oficial (`.tar.gz`), lo extrae en Node puro (compatible con rutas UTF-8 PAX sin depender de herramientas externas), respalda temporalmente los archivos actuales (`_createBackup`) con rollback automático si ocurre cualquier fallo, e instala únicamente código/scripts (`src/`, `package.json`, `scripts/` y `cli/` si existe) manteniendo **100% intactos** `userData`, `bible.db`, logotipos y `node_modules`.
+- Ofrece barra de progreso en tiempo real vía `system:update-progress` y botón **Reiniciar IMA Ahora** (`app.relaunch()`).
+
+### Windows 10/11 CLI (`scripts/bible.cmd`, `scripts/bible.ps1`, `scripts/bible-update.ps1`)
 Los instaladores y paquetes portables registran comandos globales en `%LOCALAPPDATA%\Microsoft\WindowsApps` y en el `PATH` del usuario:
 - `bible`: Inicia BIBLE (y refuerza `MMTaskbarEnabled = 0`).
 - `bible check`: Consulta si hay nueva versión en servidor local o GitHub Releases (usando TLS 1.2).

@@ -52,7 +52,15 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getAppInfo: () => ipcRenderer.invoke('system:get-app-info'),
     getDisplays: () => ipcRenderer.invoke('system:get-displays'),
     getModuleHtml: (moduleName) => ipcRenderer.invoke('system:get-module-html', moduleName),
-    openExternal: (url) => ipcRenderer.invoke('system:open-external', url)
+    openExternal: (url) => ipcRenderer.invoke('system:open-external', url),
+    checkUpdates: () => ipcRenderer.invoke('system:check-updates'),
+    applyUpdate: () => ipcRenderer.invoke('system:apply-update'),
+    relaunchApp: () => ipcRenderer.invoke('system:relaunch-app'),
+    onUpdateProgress: (callback) => {
+      const subscription = (_event, state) => callback(state);
+      ipcRenderer.on('system:update-progress', subscription);
+      return () => ipcRenderer.removeListener('system:update-progress', subscription);
+    }
   },
 
   // Identidad de la iglesia

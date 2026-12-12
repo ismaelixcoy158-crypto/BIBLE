@@ -4,6 +4,21 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.24] — 2026-12-12 (Actualizador de IMA en Un Clic desde Identidad de la Iglesia para Windows y Linux)
+
+### Actualizador Nativo Dentro de la App (`app-updater-service.js`, `register-ipc-handlers.js`, `preload.js`)
+- **Sin Terminal ni Descargas Manuales:**
+  - Nuevo servicio `AppUpdaterService` (`src/main/services/app-updater-service.js`) que consulta en línea la versión más reciente en la rama `main` del repositorio oficial, descarga el paquete `.tar.gz`, lo extrae en Node puro (soporte completo USTAR y encabezados PAX UTF-8), verifica integridad estructural y actualiza `src/`, `package.json`, `scripts/` (y wrappers `cli/` en Windows cuando aplican).
+  - Respaldo temporal automático con **rollback inmediato** si ocurre algún fallo al copiar archivos, protegiendo al 100% la base de datos (`userData/database/bible.db`), logotipos, coros, predicaciones, fondos y `node_modules`.
+  - Nuevos canales IPC `system:check-updates`, `system:apply-update`, `system:relaunch-app` y evento en vivo `system:update-progress`.
+
+### Interfaz en Identidad de la Iglesia (`church-identity.html`, `church-identity.css`, `church-identity.js`)
+- **Sección «Actualizaciones del Sistema IMA» (`#appUpdaterSection`):**
+  - Muestra la versión instalada y la plataforma activa, realiza verificación silenciosa al abrir el módulo y ofrece botones claros para **Actualizar IMA**, **Buscar Actualizaciones**, barra de progreso en tiempo real y botón **Reiniciar IMA Ahora** al completar.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/update-system.test.js` y actualizados [docs/modules/01-church-identity.md](../modules/01-church-identity.md), [docs/modules/08-control-and-updater.md](../modules/08-control-and-updater.md) y [docs/modules/09-brand-intro.md](../modules/09-brand-intro.md).
+
+---
+
 ## [0.2.23] — 2026-12-11 (Sitio Web Reestructurado como "IMA" — Módulo Único Predicador con Pantalla Monitor en Vivo)
 
 ### Reestructuración Completa Web y Relé (`scripts/generate-web-remote.js`, `docs/`, `remote-control-service.js`, `cloud-remote-relay.js`)

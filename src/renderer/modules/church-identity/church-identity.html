@@ -423,7 +423,68 @@
     </div>
   </section>
 
-  <!-- Sección 4: Misión, Términos y Proyecto Ixcoydev -->
+  <!-- Sección 4: Actualizaciones del Sistema en Un Clic -->
+  <section class="identity-card updater-card" id="appUpdaterSection">
+    <div class="card-title updater-header-row">
+      <div class="updater-title-group">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" style="color: var(--accent-primary);">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Actualizaciones del Sistema IMA</span>
+      </div>
+      <span id="updaterVersionBadge" class="ixcoydev-chip">Versión actual: —</span>
+    </div>
+
+    <div class="updater-body">
+      <p class="updater-subtitle">
+        Actualiza IMA en un solo clic en Windows y Linux sin abrir la terminal ni descargar instaladores. Tu base de datos, logos, coros y predicaciones permanecen intactos.
+      </p>
+
+      <div id="updaterStatusBox" class="updater-status-box is-idle">
+        <span id="updaterStatusText">Haz clic en «Actualizar» o «Buscar Actualizaciones» para comprobar si hay una nueva versión.</span>
+      </div>
+
+      <div id="updaterProgressWrap" class="updater-progress-wrap" style="display: none;">
+        <div class="updater-progress-track">
+          <div id="updaterProgressFill" class="updater-progress-fill" style="width: 0%;"></div>
+        </div>
+        <div id="updaterProgressMeta" class="updater-progress-meta">
+          <span id="updaterProgressLabel">Preparando...</span>
+          <span id="updaterProgressPercent">0%</span>
+        </div>
+      </div>
+
+      <div class="updater-actions">
+        <button id="btnApplyUpdate" class="btn btn-primary btn-sm" type="button">
+          <svg class="icon icon-sm" viewBox="0 0 24 24">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+          <span id="txtBtnApplyUpdate">Actualizar IMA</span>
+        </button>
+
+        <button id="btnCheckUpdates" class="btn btn-secondary btn-sm" type="button">
+          <svg class="icon icon-sm" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span id="txtBtnCheckUpdates">Buscar Actualizaciones</span>
+        </button>
+
+        <button id="btnRelaunchUpdatedApp" class="btn btn-primary btn-sm updater-relaunch-btn" type="button" style="display: none;">
+          <svg class="icon icon-sm" viewBox="0 0 24 24">
+            <polyline points="23 4 23 10 17 10"/>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+          <span>Reiniciar IMA Ahora</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sección 5: Misión, Términos y Proyecto Ixcoydev -->
   <section class="identity-card" id="ixcoydevAboutSection">
     <div class="card-title">
       <svg class="icon icon-sm" viewBox="0 0 24 24" style="color: var(--accent-primary);">
