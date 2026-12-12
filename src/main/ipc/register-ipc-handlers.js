@@ -575,9 +575,9 @@ function registerIpcHandlers() {
     return countdownService.project(options);
   });
 
-  // --- 11. CONTROL REMOTO (PÚLPITO Y MULTIMEDIA) ---
+  // --- 11. CONTROL REMOTO / MONITOR IMA ---
   ipcMain.handle('control:get-status', async () => {
-    return remoteControlService.getStatus();
+    return remoteControlService.getLiveStatus();
   });
 
   ipcMain.handle('control:get-room-id', async () => {

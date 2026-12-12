@@ -114,7 +114,7 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
     remoteControlService.setPin('1234');
   });
 
-  test('debe responder GET / con la aplicación web móvil (remote-client.html)', async () => {
+  test('debe responder GET / con la interfaz web IMA (Predicador + Monitor en Vivo, sin Multimedia)', async () => {
     const status = remoteControlService.getStatus();
     const port = status.port;
 
@@ -128,9 +128,55 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
 
     assert.equal(res.statusCode, 200);
     assert.ok(res.headers['content-type'].includes('text/html'));
-    assert.ok(res.body.includes('IMA Control'));
-    assert.ok(res.body.includes('Modo Predicador'));
-    assert.ok(res.body.includes('Modo Multimedia'));
+    assert.ok(res.body.includes('<title>IMA</title>'));
+    assert.ok(res.body.includes('monitorViewport'));
+    assert.ok(res.body.includes('monitorLiveImg'));
+    assert.equal(res.body.includes('tabMultimedia'), false);
+    assert.equal(res.body.includes('Modo Multimedia'), false);
+    assert.equal(res.body.includes('BIBLE Control'), false);
+  });
+
+  test('debe construir snapshot de monitor unificado para versículos, coros, diapositivas y pánico', async () => {
+    projectionService.project({
+      module: 'bible',
+      title: 'Salmos 23:1',
+      reference: 'Salmos 23:1',
+      text: 'Jehová es mi pastor; nada me faltará.',
+      textColor: 'white',
+      background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)'
+    });
+
+    const liveStatus = await remoteControlService.getLiveStatus({ includeFrame: true });
+    assert.equal(liveStatus.projection.module, 'bible');
+    assert.equal(liveStatus.projection.reference, 'Salmos 23:1');
+    assert.ok(liveStatus.projection.text.includes('Jehová es mi pastor'));
+    assert.equal(liveStatus.projection.bgPreview?.type, 'gradient');
+
+    projectionService.project({
+      module: 'choruses',
+      title: 'Santo, Santo, Santo',
+      text: 'Santo, Santo, Santo\nSeñor Omnipotente',
+      reference: 'Santo, Santo, Santo'
+    });
+    const chorusStatus = remoteControlService.getStatus();
+    assert.equal(chorusStatus.projection.module, 'choruses');
+    assert.ok(chorusStatus.projection.text.includes('Santo, Santo, Santo'));
+  });
+
+  test('docs/index.html, docs/remote/ y remote-client.html deben estar sincronizados con IMA y manifest/icon estáticos', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const rootDir = path.join(__dirname, '../..');
+    const clientHtml = fs.readFileSync(path.join(rootDir, 'src/main/services/remote-client.html'), 'utf8');
+    const docsIndex = fs.readFileSync(path.join(rootDir, 'docs/index.html'), 'utf8');
+    const docsRemote = fs.readFileSync(path.join(rootDir, 'docs/remote/index.html'), 'utf8');
+    const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'docs/manifest.json'), 'utf8'));
+
+    assert.equal(docsIndex, clientHtml);
+    assert.equal(docsRemote, clientHtml);
+    assert.equal(manifest.name, 'IMA');
+    assert.ok(fs.existsSync(path.join(rootDir, 'docs/icon.png')));
+    assert.ok(fs.existsSync(path.join(rootDir, 'docs/remote/icon.png')));
   });
 
   test('debe responder GET /api/status con datos del servidor y de proyección', async () => {
@@ -164,7 +210,7 @@ describe('RemoteControlService — Control Remoto Móvil (Wi-Fi Local)', () => {
     });
 
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.name, 'IMA Control Remoto');
+    assert.equal(res.body.name, 'IMA');
     assert.equal(res.body.display, 'standalone');
   });
 

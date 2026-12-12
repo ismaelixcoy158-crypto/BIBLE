@@ -4,6 +4,22 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.23] — 2026-12-11 (Sitio Web Reestructurado como "IMA" — Módulo Único Predicador con Pantalla Monitor en Vivo)
+
+### Reestructuración Completa Web y Relé (`scripts/generate-web-remote.js`, `docs/`, `remote-control-service.js`, `cloud-remote-relay.js`)
+- **Identidad Única `IMA` y Eliminación de Multimedia:**
+  - Renombrada la web, el manifiesto PWA (`manifest.json`), títulos, pantallas de acceso y estado en vivo a **IMA**.
+  - Eliminada por completo la pestaña **Multimedia**, dejando una experiencia enfocada en un solo módulo: **Predicador**.
+- **Pantalla Monitor 16:9 en Vivo (Lo que está en pantalla en tiempo real):**
+  - Implementada captura visual de `publicWindow` (`captureLiveScreenFrame` en `RemoteControlService.getLiveStatus()`) más resumen estructurado (`buildProjectionSummary` y miniaturas locales de respaldo) para reflejar en el celular del predicador **literalmente todo lo que se proyecta en pantalla**: diapositivas de PowerPoint/PDF, versículos bíblicos, coros, cuentas regresivas, ruleta, logo, pantalla negra o multimedia en TV.
+  - Vista ampliada tocando el monitor (`#monitorZoomModal`) ideal para lectura horizontal en el púlpito y sugerencia de la siguiente diapositiva (`nextSlideHint`).
+- **Corrección de Relé Cloud MQTT y Recursos Firebase Hosting:**
+  - Corregido `CloudRemoteRelay.broadcastCurrentState()` para leer `activeContent` y enviar `monitorFrame`, `bgPreview`, `textColor`, `reference` y estado real de emisión por EMQX/HiveMQ.
+  - Sincronizados [docs/index.html](../../docs/index.html), [docs/remote/index.html](../../docs/remote/index.html), `docs/manifest.json`, `docs/icon.png` y [remote-client.html](../../src/main/services/remote-client.html) mediante `generate-web-remote.js`.
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/remote-control-service.test.js` y actualizado [docs/modules/08-control-and-updater.md](../modules/08-control-and-updater.md).
+
+---
+
 ## [0.2.22] — 2026-12-11 (Identidad de la Iglesia Enfocada en Logotipo Propio sin Emblemas Predeterminados)
 
 ### Cambios en Identidad de la Iglesia (`church-identity.html`, `church-identity.css`, `church-identity.js`)

@@ -23,6 +23,213 @@ class RemoteControlService {
     this.operatorWindow = null;
     this.publicWindow = null;
     this.clientHtml = null;
+    this.thumbCache = new Map();
+    this.lastCaptureAt = 0;
+    this.lastCapturedStateVersion = 0;
+    this.lastCapturedFrame = null;
+  }
+
+  getMediaDirectory() {
+    try {
+      const { app } = require('electron');
+      if (app && typeof app.getPath === 'function') {
+        return path.join(app.getPath('userData'), 'media');
+      }
+    } catch (_) {}
+    return path.join('/tmp', 'bible-church-media-system', 'media');
+  }
+
+  resolveMediaFilePath(mediaUrl) {
+    if (!mediaUrl || typeof mediaUrl !== 'string') return null;
+    if (mediaUrl.startsWith('../shared/assets/')) {
+      return path.resolve(__dirname, '../../renderer/shared/assets', path.basename(mediaUrl));
+    }
+    if (!mediaUrl.startsWith('bible-media://')) return null;
+
+    try {
+      const mediaDir = this.getMediaDirectory();
+      const urlObj = new URL(mediaUrl);
+      const host = urlObj.hostname || '';
+      const rel = decodeURIComponent(urlObj.pathname || '').replace(/^\/+/, '');
+      let candidate = host && host !== 'local'
+        ? path.resolve(mediaDir, host, rel)
+        : path.resolve(mediaDir, rel);
+
+      if (!fs.existsSync(candidate)) {
+        const direct = path.resolve(mediaDir, rel);
+        if (fs.existsSync(direct)) candidate = direct;
+      }
+
+      const normRoot = path.resolve(mediaDir).toLowerCase();
+      if (!path.resolve(candidate).toLowerCase().startsWith(normRoot)) {
+        return null;
+      }
+      return fs.existsSync(candidate) ? candidate : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  encodeThumbnailDataUrl(filePath, maxWidth = 560) {
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    try {
+      const stat = fs.statSync(filePath);
+      const cacheKey = `${filePath}:${stat.mtimeMs}:${maxWidth}`;
+      if (this.thumbCache.has(cacheKey)) {
+        const cached = this.thumbCache.get(cacheKey);
+        this.thumbCache.delete(cacheKey);
+        this.thumbCache.set(cacheKey, cached);
+        return cached;
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      let dataUrl = null;
+      if (ext === '.svg' && stat.size <= 140 * 1024) {
+        const svgContent = fs.readFileSync(filePath);
+        dataUrl = `data:image/svg+xml;base64,${svgContent.toString('base64')}`;
+      } else {
+        try {
+          const { nativeImage } = require('electron');
+          if (nativeImage && typeof nativeImage.createFromPath === 'function') {
+            const img = nativeImage.createFromPath(filePath);
+            if (img && !img.isEmpty()) {
+              const size = img.getSize();
+              const resized = size.width > maxWidth ? img.resize({ width: maxWidth, quality: 'good' }) : img;
+              dataUrl = `data:image/jpeg;base64,${resized.toJPEG(62).toString('base64')}`;
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (dataUrl) {
+        if (this.thumbCache.size >= 16) {
+          const oldestKey = this.thumbCache.keys().next().value;
+          if (oldestKey) this.thumbCache.delete(oldestKey);
+        }
+        this.thumbCache.set(cacheKey, dataUrl);
+      }
+      return dataUrl;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  extractBackgroundPreview(background) {
+    if (!background) return { type: 'color', css: '#000000' };
+    if (typeof background === 'string') {
+      if (background.startsWith('linear-gradient') || background.startsWith('radial-gradient') || background.startsWith('#') || background.startsWith('rgb')) {
+        return { type: 'gradient', css: background };
+      }
+      return { type: 'image', css: 'radial-gradient(circle at center, #1e293b 0%, #020617 100%)' };
+    }
+    if (typeof background === 'object') {
+      const val = background.value || background.gradient;
+      if (val && !background.url) {
+        return { type: background.type || 'gradient', css: val };
+      }
+      if (background.type === 'video') {
+        return { type: 'video', css: 'radial-gradient(circle at center, #172554 0%, #020617 100%)' };
+      }
+      return { type: background.type || 'image', css: 'radial-gradient(circle at center, #1e293b 0%, #020617 100%)' };
+    }
+    return { type: 'color', css: '#000000' };
+  }
+
+  getNextSlideHint(moduleName) {
+    if (moduleName !== 'preaching') return null;
+    try {
+      const presId = preachingService.activePresentationState?.preachingId;
+      const curIdx = preachingService.activePresentationState?.slideIndex ?? -1;
+      if (!presId || curIdx < 0 || !preachingService.repo) return null;
+      const pres = preachingService.repo.getById(presId);
+      const next = pres?.slides?.[curIdx + 1];
+      if (!next) return null;
+      const label = (next.slide_title || next.slide_text || next.notes || `Diapositiva ${curIdx + 2}`).trim();
+      return {
+        slideNumber: curIdx + 2,
+        totalSlides: pres.slide_count || pres.slides.length,
+        label: label.slice(0, 90)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  buildProjectionSummary() {
+    const raw = projectionService.getState();
+    const content = raw.activeContent || null;
+    const moduleName = content?.module || null;
+    const bgPreview = this.extractBackgroundPreview(content?.background || raw.currentBackground);
+
+    let fallbackImage = null;
+    if (raw.isLogo) {
+      const logoSrc = raw.churchIdentity?.logoUrl || '../shared/assets/ima-logo.png';
+      const logoPath = this.resolveMediaFilePath(logoSrc);
+      fallbackImage = this.encodeThumbnailDataUrl(logoPath, 420);
+    } else if (moduleName === 'preaching' && content?.slideUrl) {
+      const slidePath = this.resolveMediaFilePath(content.slideUrl);
+      fallbackImage = this.encodeThumbnailDataUrl(slidePath, 560);
+    } else if (moduleName === 'spots') {
+      if (content?.fileType === 'image' && content?.mediaUrl) {
+        const spotPath = this.resolveMediaFilePath(content.mediaUrl);
+        fallbackImage = this.encodeThumbnailDataUrl(spotPath, 560);
+      } else if (content?.thumbnailUrl && /^https?:\/\//i.test(content.thumbnailUrl)) {
+        fallbackImage = content.thumbnailUrl;
+      }
+    }
+
+    return {
+      ...raw,
+      active: Boolean(content),
+      module: moduleName,
+      activeModule: moduleName,
+      title: content?.slideTitle || content?.title || content?.reference || '',
+      slideTitle: content?.slideTitle || '',
+      text: content?.text || '',
+      reference: content?.reference || '',
+      refPosition: content?.refPosition || 'bottom',
+      renderMode: content?.renderMode || 'original',
+      currentSlide: content?.currentSlide || null,
+      totalSlides: content?.totalSlides || null,
+      textColor: raw.currentTextColor || content?.textColor || 'white',
+      bgPreview,
+      fallbackImage,
+      nextSlideHint: this.getNextSlideHint(moduleName),
+      winnerLabel: content?.winnerLabel || null,
+      countdown: content?.countdown || null
+    };
+  }
+
+  async captureLiveScreenFrame() {
+    try {
+      if (!this.publicWindow || this.publicWindow.isDestroyed()) return null;
+      if (typeof this.publicWindow.isMinimized === 'function' && this.publicWindow.isMinimized()) return null;
+      const wc = this.publicWindow.webContents;
+      if (!wc || typeof wc.capturePage !== 'function') return null;
+
+      const stateVersion = projectionService.state.lastUpdated || 0;
+      const now = Date.now();
+      if (
+        this.lastCapturedFrame &&
+        stateVersion === this.lastCapturedStateVersion &&
+        (now - this.lastCaptureAt) < 650
+      ) {
+        return this.lastCapturedFrame;
+      }
+
+      const image = await wc.capturePage();
+      if (!image || image.isEmpty()) return null;
+      const size = image.getSize();
+      const resized = size.width > 560 ? image.resize({ width: 560, quality: 'good' }) : image;
+      const dataUrl = `data:image/jpeg;base64,${resized.toJPEG(60).toString('base64')}`;
+
+      this.lastCapturedStateVersion = stateVersion;
+      this.lastCaptureAt = now;
+      this.lastCapturedFrame = dataUrl;
+      return dataUrl;
+    } catch (_) {
+      return null;
+    }
   }
 
   /**
@@ -255,11 +462,20 @@ class RemoteControlService {
       windowsUrl: `http://${ip}:${this.port}/download/bible-windows-setup.zip`,
       pin: this.getPin(),
       activeConnections: this.activeTokens.size,
-      projection: projectionService.getState(),
+      projection: this.buildProjectionSummary(),
       preaching: {
         activePreaching: preachingService.activePresentationState || null
       }
     };
+  }
+
+  async getLiveStatus({ includeFrame = true } = {}) {
+    const status = this.getStatus();
+    if (includeFrame) {
+      const captured = await this.captureLiveScreenFrame();
+      status.projection.monitorFrame = captured || status.projection.fallbackImage || null;
+    }
+    return status;
   }
 
   /**
@@ -399,20 +615,20 @@ class RemoteControlService {
     const isGetOrHead = req.method === 'GET' || req.method === 'HEAD';
 
     // 1. Ruta raíz: Servir cliente móvil web
-    if (pathname === '/' && isGetOrHead) {
+    if ((pathname === '/' || pathname === '/remote' || pathname === '/remote/') && isGetOrHead) {
       this.loadClientHtml();
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       if (req.method === 'HEAD') { res.end(); return; }
-      res.end(this.clientHtml || '<h1>IMA Control Remoto</h1>');
+      res.end(this.clientHtml || '<h1>IMA</h1>');
       return;
     }
 
-    // Manifest PWA (Permite instalar en Android como una aplicación/APK sin descargas)
-    if (pathname === '/manifest.json' && isGetOrHead) {
+    // Manifest PWA (Permite instalar en Android como una aplicación sin descargas)
+    if ((pathname === '/manifest.json' || pathname === '/remote/manifest.json') && isGetOrHead) {
       const manifest = {
-        name: 'IMA Control Remoto',
-        short_name: 'IMA Control',
-        description: 'Control remoto local para púlpito y multimedia en iglesias',
+        name: 'IMA',
+        short_name: 'IMA',
+        description: 'Monitor y consola de púlpito IMA',
         start_url: '/',
         display: 'standalone',
         orientation: 'portrait',
@@ -434,7 +650,7 @@ class RemoteControlService {
     }
 
     // Icono oficial de la aplicación
-    if (pathname === '/icon.png' && isGetOrHead) {
+    if ((pathname === '/icon.png' || pathname === '/remote/icon.png') && isGetOrHead) {
       const iconPath = path.join(__dirname, '../../renderer/shared/assets/ima-logo.png');
       if (fs.existsSync(iconPath)) {
         res.writeHead(200, { 'Content-Type': 'image/png' });
@@ -555,11 +771,18 @@ class RemoteControlService {
       }
     }
 
-    // 2. Estado de proyección y servidor
+    // 2. Estado de proyección y servidor (incluye captura visual en vivo para el monitor del predicador)
     if (pathname === '/api/status' && req.method === 'GET') {
-      const status = this.getStatus();
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(status));
+      this.getLiveStatus({ includeFrame: true })
+        .then((status) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(status));
+        })
+        .catch(() => {
+          const fallback = this.getStatus();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(fallback));
+        });
       return;
     }
 
@@ -616,8 +839,17 @@ class RemoteControlService {
         const action = body.action;
         const resData = this.executeAction(action);
 
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(resData));
+        setTimeout(() => {
+          this.getLiveStatus({ includeFrame: true })
+            .then((live) => {
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ...resData, state: live.projection || resData.state }));
+            })
+            .catch(() => {
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify(resData));
+            });
+        }, 120);
       });
       return;
     }

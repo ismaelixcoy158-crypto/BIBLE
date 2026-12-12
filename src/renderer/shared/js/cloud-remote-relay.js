@@ -14,6 +14,8 @@ export class CloudRemoteRelay {
     this.isConnecting = false;
     this.reconnectTimer = null;
     this.heartbeatTimer = null;
+    this.broadcastDebounceTimer = null;
+    this.lastClientActivityAt = 0;
     this.lastState = null;
 
     // Brokers públicos de alta disponibilidad WSS (HTTPS WebSockets)
@@ -23,6 +25,15 @@ export class CloudRemoteRelay {
       { name: 'HiveMQ', host: 'broker.hivemq.com', port: 8884, path: '/mqtt' }
     ];
     this.currentBrokerIdx = 0;
+  }
+
+  scheduleBroadcast(delayMs = 140) {
+    if (!this.isConnected) return;
+    if (this.broadcastDebounceTimer) clearTimeout(this.broadcastDebounceTimer);
+    this.broadcastDebounceTimer = setTimeout(() => {
+      this.broadcastDebounceTimer = null;
+      this.broadcastCurrentState();
+    }, delayMs);
   }
 
   /**
@@ -60,12 +71,12 @@ export class CloudRemoteRelay {
       this.reconnect();
     });
 
-    // Escuchar cambios de proyección para sincronizar la pantalla del celular
+    // Escuchar cambios de proyección para sincronizar la pantalla monitor del celular (con breve retardo para capturar frame pintado)
     if (window.bibleAPI?.projection?.onPreviewUpdate) {
       window.bibleAPI.projection.onPreviewUpdate((state) => {
         this.lastState = state;
         if (this.isConnected) {
-          this.broadcastCurrentState();
+          this.scheduleBroadcast(150);
         }
       });
     }
@@ -168,15 +179,21 @@ export class CloudRemoteRelay {
 
   startHeartbeat() {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    let tickCount = 0;
     this.heartbeatTimer = setInterval(() => {
-      if (this.isConnected) {
+      if (!this.isConnected) return;
+      tickCount += 1;
+      const mod = this.lastState?.activeContent?.module;
+      const isDynamic = mod === 'countdown' || mod === 'roulette' || mod === 'spots';
+      const hasRecentPhone = (Date.now() - this.lastClientActivityAt) < 90000;
+      if (isDynamic || hasRecentPhone || (tickCount % 4 === 0)) {
         this.broadcastCurrentState();
       }
-    }, 12000);
+    }, 2500);
   }
 
   /**
-   * Procesa comandos recibidos desde el celular del predicador / multimedia
+   * Procesa comandos recibidos desde el celular del predicador
    */
   async handleIncomingCommand(rawPayload) {
     let data = null;
@@ -188,6 +205,7 @@ export class CloudRemoteRelay {
     }
 
     if (!data || !data.action) return;
+    this.lastClientActivityAt = Date.now();
 
     // Acción 'ping' para detección de laptop en vivo (no requiere PIN)
     if (data.action === 'ping') {
@@ -228,14 +246,20 @@ export class CloudRemoteRelay {
       return;
     }
 
-    // Acción especial 'auth': Solo autentica y devuelve el estado actual
+    // Acción especial 'auth': Solo autentica y devuelve el estado actual con captura en vivo
     if (data.action === 'auth') {
       console.log('[CloudRemoteRelay] Celular autenticado con éxito en Sala:', this.roomId);
       await this.broadcastCurrentState({ authenticated: true });
       return;
     }
 
-    // Ejecutar acción en BIBLE (avanzar, retroceder, pánico)
+    // Acción 'sync': Solicitud explícita de refresco de monitor desde el celular
+    if (data.action === 'sync') {
+      await this.broadcastCurrentState();
+      return;
+    }
+
+    // Ejecutar acción en IMA (avanzar, retroceder, pánico)
     console.log('[CloudRemoteRelay] Ejecutando orden remota:', data.action);
     try {
       if (window.bibleAPI?.control?.executeAction) {
@@ -245,51 +269,54 @@ export class CloudRemoteRelay {
       console.warn('[CloudRemoteRelay] Error al ejecutar acción remota:', err);
     }
 
-    // Emitir estado actualizado al celular con leve retardo para captura del DOM
-    setTimeout(() => {
-      this.broadcastCurrentState({ lastAction: data.action });
-    }, 40);
+    // Emitir estado actualizado con captura visual de la pantalla pública
+    this.scheduleBroadcast(150);
   }
 
   /**
-   * Transmite el estado actual completo de la proyección a la sala
+   * Transmite el estado actual completo y monitor en vivo hacia la sala
    */
   async broadcastCurrentState(extra = {}) {
     if (!this.isConnected || !this.client || !this.roomId) return;
 
-    let projState = null;
-    if (window.bibleAPI?.projection?.getState) {
-      try {
-        projState = await window.bibleAPI.projection.getState();
-        this.lastState = projState;
-      } catch (e) {}
-    }
-    if (!projState) projState = this.lastState;
-
-    let preachingState = null;
+    let status = null;
     try {
-      const status = await window.bibleAPI.control.getStatus();
-      preachingState = status?.preaching?.activePreaching || null;
+      status = await window.bibleAPI.control.getStatus();
     } catch (e) {}
+
+    const proj = status?.projection || this.lastState || {};
+    const active = proj.activeContent || {};
+    const moduleName = proj.module || proj.activeModule || active.module || null;
+    const isActive = Boolean(proj.active || active.module || proj.isBlackout || proj.isLogo);
 
     const payload = {
       type: 'state',
       roomId: this.roomId,
       timestamp: Date.now(),
       projection: {
-        active: Boolean(projState?.active),
-        title: projState?.title || '',
-        text: projState?.text || '',
-        reference: projState?.reference || '',
-        currentSlide: projState?.currentSlide || 1,
-        totalSlides: projState?.totalSlides || 1,
-        isBlackout: Boolean(projState?.isBlackout),
-        isLogo: Boolean(projState?.isLogo),
-        isFrozen: Boolean(projState?.isFrozen),
-        isClearText: Boolean(projState?.isClearText),
-        activeModule: projState?.activeModule || 'bible'
+        active: isActive,
+        module: moduleName,
+        activeModule: moduleName,
+        title: proj.title || active.slideTitle || active.title || active.reference || '',
+        slideTitle: proj.slideTitle || active.slideTitle || '',
+        text: proj.text ?? active.text ?? '',
+        reference: proj.reference || active.reference || '',
+        refPosition: proj.refPosition || active.refPosition || 'bottom',
+        currentSlide: proj.currentSlide || active.currentSlide || null,
+        totalSlides: proj.totalSlides || active.totalSlides || null,
+        textColor: proj.textColor || proj.currentTextColor || active.textColor || 'white',
+        renderMode: proj.renderMode || active.renderMode || 'original',
+        bgPreview: proj.bgPreview || null,
+        monitorFrame: proj.monitorFrame || proj.fallbackImage || null,
+        nextSlideHint: proj.nextSlideHint || null,
+        winnerLabel: proj.winnerLabel || active.winnerLabel || null,
+        countdown: proj.countdown || active.countdown || null,
+        isBlackout: Boolean(proj.isBlackout),
+        isLogo: Boolean(proj.isLogo),
+        isFrozen: Boolean(proj.isFrozen),
+        isClearText: Boolean(proj.isClearText)
       },
-      preaching: preachingState,
+      preaching: status?.preaching?.activePreaching || null,
       ...extra
     };
 

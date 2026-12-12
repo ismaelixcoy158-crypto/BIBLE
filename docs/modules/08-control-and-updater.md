@@ -1,12 +1,12 @@
 # Módulo 8: Control Remoto, Proyección Multi-Monitor y Actualizaciones
 
-## 1. Control Remoto Wi-Fi y Nube (`RemoteControlService`)
-Permite controlar BIBLE desde un teléfono móvil o tableta en el púlpito o consola mediante navegador web o APK nativo (`bible-control.apk`).
+## 1. Sitio Web IMA — Monitor de Púlpito en Vivo (`RemoteControlService` + `CloudRemoteRelay`)
+Permite al predicador ver en tiempo real desde su teléfono exactamente lo que se proyecta en la pantalla pública (diapositivas PowerPoint/PDF, versículos bíblicos, coros, cuentas regresivas, ruleta o videos) y avanzar/retroceder diapositivas sin voltear hacia el televisor.
 
-### Características Técnicas (`src/main/services/remote-control-service.js`)
-- **Servidor HTTP Local Embebido:** Escucha en el puerto `4545` en todas las interfaces locales, priorizando la IP de la red Wi-Fi activa.
-- **Emparejamiento Unificado (`Room ID` + `PIN`):** El Código de Sala (`BIB-XXXX`) está sincronizado con el PIN numérico de 4 dígitos. Al escanear el código QR (`/api/qr`) el móvil se autentica al instante.
-- **Relé Cloud (`bible-remote-ixcoy.web.app`):** Mediante cliente MQTT (`paho-mqtt`) y Firebase Hosting (`docs/remote/`), sincroniza estado y permite operar aunque cambie la IP de red local.
+### Características Técnicas (`src/main/services/remote-control-service.js` y `scripts/generate-web-remote.js`)
+- **Interfaz Única `IMA` (Solo Predicador):** Eliminada la antigua pestaña de Multimedia y el nombre *BIBLE Control*; la web conserva el enlace por Código de Sala (`BIB-XXXX`) + PIN sincronizado con conexión Cloud MQTT WSS (`EMQX` / `HiveMQ`) y Wi-Fi Local HTTP (`:4545`).
+- **Pantalla Monitor 16:9 en Vivo (`getLiveStatus` + `captureLiveScreenFrame`):** Captura comprimida en JPEG (`capturePage()`) de la ventana pública más respaldo instantáneo (`buildProjectionSummary`, miniaturas de diapositivas/logos y fondo/texto) tanto por red Wi-Fi local como por nube, con vista ampliada a pantalla completa en el celular.
+- **Relé Cloud (`bible-remote-ixcoy.web.app`):** Mediante cliente MQTT (`paho-mqtt`) y Firebase Hosting (`docs/` y `docs/remote/` con `manifest.json` e `icon.png`), sincroniza el estado completo y el monitor en vivo.
 - **Centro de Descargas Integrado (`GET /download`):** Distribuye en red local el instalador para Windows (`BIBLE-Instalador-Windows.exe`), versión portable Windows (`BIBLE-Windows-Portable.zip`), versión Linux (`bible-desktop-linux.tar.gz`), APK Android (`bible-control.apk`) y el manifiesto `version.json`.
 
 ---

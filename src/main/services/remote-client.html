@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0b1120">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <title>IMA — Control Remoto Universal</title>
+  <title>IMA</title>
   <style>
     :root {
-      --bg-dark: #0f172a;
-      --bg-card: #1e293b;
-      --bg-card-hover: #334155;
-      --border-color: rgba(255, 255, 255, 0.1);
+      --bg-dark: #090e1a;
+      --bg-card: #131c31;
+      --bg-card-hover: #1e293b;
+      --border-color: rgba(148, 163, 184, 0.16);
       --accent-blue: #38bdf8;
-      --accent-blue-hover: #0ea5e9;
+      --accent-blue-strong: #0284c7;
       --accent-green: #22c55e;
       --accent-red: #ef4444;
       --accent-amber: #f59e0b;
@@ -50,26 +50,25 @@
       padding-bottom: var(--safe-bottom);
     }
 
-    /* Vistas principales */
     .view-screen {
       display: none;
       flex-direction: column;
       flex: 1;
       width: 100%;
-      height: 100%;
     }
     .view-screen.active {
       display: flex;
     }
 
     /* ============================================================
-       PANTALLA DE AUTENTICACIÓN (PIN & SALA)
+       PANTALLA DE ACCESO (PIN & SALA VINCULADA)
        ============================================================ */
     #pinScreen {
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 20px;
       min-height: 100vh;
+      background: radial-gradient(circle at top center, rgba(2, 132, 199, 0.18) 0%, var(--bg-dark) 65%);
     }
 
     .pin-auth-card {
@@ -77,8 +76,8 @@
       max-width: 380px;
       background: var(--bg-card);
       border-radius: 24px;
-      padding: 30px 24px;
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
+      padding: 28px 24px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65);
       border: 1px solid var(--border-color);
       text-align: center;
     }
@@ -87,64 +86,99 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 64px;
-      height: 64px;
+      width: 68px;
+      height: 68px;
       border-radius: 18px;
       background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%);
       color: #fff;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       box-shadow: 0 8px 24px rgba(2, 132, 199, 0.4);
+      overflow: hidden;
+      padding: 6px;
     }
 
-    .pin-logo svg {
-      width: 34px;
-      height: 34px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
+    .pin-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 12px;
     }
 
     .room-tag-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 14px;
+      padding: 5px 14px;
       background: rgba(56, 189, 248, 0.12);
       border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 9999px;
       color: var(--accent-blue);
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 800;
       letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .pin-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--accent-amber);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 4px 12px;
+      border-radius: 9999px;
       margin-bottom: 12px;
+      transition: all 0.25s ease;
     }
 
     .pin-title {
-      font-size: 1.4rem;
-      font-weight: 800;
+      font-size: 1.6rem;
+      font-weight: 900;
+      letter-spacing: 1.5px;
       color: var(--text-main);
       margin-bottom: 4px;
     }
 
     .pin-subtitle {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
-      margin-bottom: 22px;
+      margin-bottom: 18px;
       line-height: 1.4;
+    }
+
+    .pin-unified-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      background: rgba(9, 14, 26, 0.6);
+      padding: 12px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .pin-bib-prefix {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--accent-blue);
+      letter-spacing: 1px;
     }
 
     .pin-display {
       display: flex;
       justify-content: center;
-      gap: 14px;
-      margin-bottom: 20px;
+      gap: 12px;
     }
 
     .pin-dot {
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
-      border: 2px solid var(--border-color);
+      border: 2px solid rgba(148, 163, 184, 0.35);
       background: transparent;
       transition: all 0.15s ease;
     }
@@ -157,10 +191,10 @@
     }
 
     .pin-error-msg {
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--accent-red);
-      min-height: 22px;
-      margin-bottom: 14px;
+      min-height: 20px;
+      margin-bottom: 10px;
       opacity: 0;
       transition: opacity 0.2s ease;
       font-weight: 600;
@@ -172,8 +206,7 @@
     .pin-keypad {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-top: 6px;
+      gap: 10px;
     }
 
     .pin-key {
@@ -181,9 +214,9 @@
       border: 1px solid var(--border-color);
       border-radius: 14px;
       color: var(--text-main);
-      font-size: 1.5rem;
+      font-size: 1.45rem;
       font-weight: 700;
-      height: 60px;
+      height: 56px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -192,11 +225,11 @@
     }
     .pin-key:active {
       background: var(--accent-blue);
-      color: #0f172a;
+      color: #090e1a;
       transform: scale(0.93);
     }
     .pin-key.key-action {
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 600;
       color: var(--text-muted);
     }
@@ -208,17 +241,18 @@
       font-size: 0.78rem;
       cursor: pointer;
       text-decoration: underline;
-      margin-top: 16px;
+      margin-top: 14px;
       display: inline-block;
     }
 
     /* ============================================================
-       CABECERA Y CONTROL PRINCIPAL
+       CABECERA PRINCIPAL IMA (MÓDULO ÚNICO PREDICADOR)
        ============================================================ */
     .app-header {
-      background: var(--bg-card);
+      background: rgba(19, 28, 49, 0.96);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border-color);
-      padding: 12px 16px;
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -231,14 +265,16 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
 
     .header-status-dot {
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       background: var(--accent-green);
       box-shadow: 0 0 8px var(--accent-green);
+      flex-shrink: 0;
       animation: pulseGreen 2s infinite;
     }
 
@@ -250,11 +286,13 @@
     .header-title-wrap {
       display: flex;
       flex-direction: column;
+      min-width: 0;
     }
 
     .header-title {
-      font-size: 0.95rem;
-      font-weight: 700;
+      font-size: 1rem;
+      font-weight: 900;
+      letter-spacing: 0.8px;
       color: var(--text-main);
       display: flex;
       align-items: center;
@@ -262,18 +300,19 @@
     }
 
     .header-room-badge {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 800;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 6px;
-      background: rgba(56, 189, 248, 0.15);
+      background: rgba(56, 189, 248, 0.14);
       color: var(--accent-blue);
       border: 1px solid rgba(56, 189, 248, 0.3);
       letter-spacing: 0.5px;
+      cursor: pointer;
     }
 
     .header-subtitle {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
       font-weight: 600;
     }
@@ -282,13 +321,14 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .btn-icon-subtle {
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--border-color);
       color: var(--text-muted);
-      border-radius: 8px;
+      border-radius: 10px;
       width: 36px;
       height: 36px;
       display: flex;
@@ -297,112 +337,184 @@
       cursor: pointer;
     }
     .btn-icon-subtle:active {
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.16);
       color: var(--text-main);
-    }
-
-    /* Pestañas de modo */
-    .mode-tabs {
-      display: flex;
-      background: var(--bg-dark);
-      padding: 8px 12px;
-      gap: 8px;
-      border-bottom: 1px solid var(--border-color);
-    }
-
-    .mode-tab-btn {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px;
-      border-radius: 12px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    .mode-tab-btn.active {
-      background: var(--bg-card);
-      color: var(--accent-blue);
-      border-color: rgba(56, 189, 248, 0.3);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-    }
-
-    /* Contenedores de pestañas */
-    .tab-content {
-      display: none;
-      flex-direction: column;
-      flex: 1;
-      padding: 16px;
-      gap: 16px;
-    }
-    .tab-content.active {
-      display: flex;
     }
 
     /* ============================================================
-       MODO PREDICADOR (PÚLPITO CLICKER)
+       CONTENIDO ÚNICO: PREDICADOR + PANTALLA MONITOR EN VIVO
        ============================================================ */
-    .live-slide-card {
+    .pulpit-workspace {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 12px 14px 18px;
+      gap: 12px;
+    }
+
+    /* Pantalla Monitor 16:9 en Vivo */
+    .tv-monitor-card {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: 18px;
-      padding: 18px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      gap: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
     }
 
-    .live-slide-header {
+    .tv-monitor-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .monitor-live-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000000;
+    }
+
+    .monitor-fallback-stage {
+      width: 100%;
+      height: 100%;
+      padding: 28px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      background: radial-gradient(circle at center, #172554 0%, #050811 100%);
+      color: #ffffff;
+    }
+
+    .monitor-fallback-ref {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #38bdf8;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .monitor-fallback-text {
+      font-size: clamp(0.85rem, 3.3vw, 1.15rem);
+      font-weight: 700;
+      line-height: 1.35;
+      max-width: 94%;
+      max-height: 75%;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 5;
+      -webkit-box-orient: vertical;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    .monitor-overlay-bar {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 5;
     }
 
-    .live-badge {
+    .monitor-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 800;
       letter-spacing: 0.5px;
+      text-transform: uppercase;
+      background: rgba(9, 14, 26, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
       color: var(--accent-green);
     }
 
-    .slide-counter {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-muted);
+    .monitor-slide-pill {
+      color: #e2e8f0;
+    }
+
+    .monitor-zoom-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(9, 14, 26, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1;
+      font-size: 0.64rem;
+      font-weight: 700;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .monitor-context-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 2px 4px;
     }
 
     .live-slide-title {
-      font-size: 1.15rem;
+      font-size: 0.96rem;
       font-weight: 800;
       color: var(--text-main);
-      line-height: 1.35;
+      line-height: 1.3;
     }
 
     .live-slide-snippet {
-      font-size: 0.95rem;
+      font-size: 0.82rem;
       color: var(--text-muted);
-      line-height: 1.5;
-      max-height: 140px;
-      overflow-y: auto;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
 
-    /* BOTONES GIGANTES DE PÚLPITO CLICKER */
+    .next-slide-hint {
+      margin-top: 2px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Botones Principales Predicador */
     .pulpit-clicker-grid {
       display: grid;
       grid-template-columns: 1fr 1.6fr;
-      gap: 12px;
-      margin-top: 4px;
+      gap: 10px;
     }
 
     .btn-pulpit {
@@ -410,104 +522,99 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      border-radius: 20px;
+      gap: 6px;
+      border-radius: 18px;
       border: 1px solid var(--border-color);
       cursor: pointer;
-      transition: all 0.12s ease;
+      transition: transform 0.1s ease, background 0.12s ease;
       touch-action: manipulation;
+      min-height: 94px;
     }
 
     .btn-pulpit-prev {
-      background: #1e293b;
+      background: var(--bg-card);
       color: var(--text-main);
-      min-height: 105px;
     }
     .btn-pulpit-prev:active {
-      background: #334155;
-      transform: scale(0.95);
+      background: var(--bg-card-hover);
+      transform: scale(0.96);
     }
 
     .btn-pulpit-next {
       background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
       color: #ffffff;
-      min-height: 105px;
-      border-color: rgba(56, 189, 248, 0.4);
-      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.45);
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.4);
     }
     .btn-pulpit-next:active {
       background: #0284c7;
-      transform: scale(0.95);
-      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+      transform: scale(0.96);
     }
 
     .pulpit-icon {
-      width: 32px;
-      height: 32px;
-      stroke-width: 2.5;
+      width: 30px;
+      height: 30px;
+      stroke-width: 2.6;
       fill: none;
       stroke: currentColor;
     }
 
     .pulpit-label {
-      font-size: 1.15rem;
+      font-size: 1.08rem;
       font-weight: 800;
       letter-spacing: 0.5px;
     }
 
     .pulpit-hint {
-      font-size: 0.72rem;
-      opacity: 0.8;
+      font-size: 0.7rem;
+      opacity: 0.85;
       font-weight: 500;
     }
 
-    /* CRONOMETRO DE SERMÓN */
+    /* Cronómetro de Sermón */
     .sermon-timer-card {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
-      border-radius: 18px;
-      padding: 14px 18px;
+      border-radius: 16px;
+      padding: 12px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
 
     .timer-display-group {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     .timer-clock {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 1.6rem;
+      font-size: 1.45rem;
       font-weight: 800;
       color: var(--accent-blue);
       letter-spacing: 1px;
     }
-    .timer-clock.warning {
-      color: var(--accent-amber);
-    }
+    .timer-clock.warning { color: var(--accent-amber); }
     .timer-clock.danger {
       color: var(--accent-red);
       animation: pulseRed 1.5s infinite;
     }
-
     @keyframes pulseRed {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.5; }
     }
 
     .timer-label {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--text-muted);
       font-weight: 600;
     }
 
     .timer-controls {
       display: flex;
-      gap: 8px;
+      gap: 6px;
     }
 
     .btn-timer {
@@ -515,8 +622,8 @@
       border: 1px solid var(--border-color);
       border-radius: 10px;
       color: var(--text-main);
-      padding: 8px 14px;
-      font-size: 0.8rem;
+      padding: 7px 12px;
+      font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
     }
@@ -524,12 +631,11 @@
       background: rgba(255, 255, 255, 0.18);
     }
 
-    /* Barra de Pánico Rápida en Púlpito */
+    /* Accesos Rápidos de Escenario */
     .pulpit-panic-bar {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
-      margin-top: 4px;
     }
 
     .btn-panic-pulpit {
@@ -537,8 +643,8 @@
       border: 1px solid var(--border-color);
       border-radius: 12px;
       color: var(--text-muted);
-      padding: 10px 4px;
-      font-size: 0.75rem;
+      padding: 9px 4px;
+      font-size: 0.72rem;
       font-weight: 700;
       display: flex;
       flex-direction: column;
@@ -553,138 +659,162 @@
     .btn-panic-pulpit.active-state {
       background: rgba(239, 68, 68, 0.2);
       border-color: var(--accent-red);
-      color: var(--accent-red);
+      color: #fca5a5;
     }
 
-    /* ============================================================
-       MODO MULTIMEDIA (PANIC & CONTROLS)
-       ============================================================ */
-    .multimedia-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-    }
-
-    .btn-media-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 18px 14px;
-      display: flex;
-      flex-direction: column;
+    /* Modales en DOM (Sin prompt / confirm nativos) */
+    .ima-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 17, 0.85);
+      backdrop-filter: blur(6px);
+      display: none;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      cursor: pointer;
-      min-height: 95px;
-      transition: all 0.1s ease;
+      padding: 18px;
+      z-index: 300;
     }
-    .btn-media-card:active {
-      transform: scale(0.96);
+    .ima-modal-backdrop.open {
+      display: flex;
     }
 
-    .btn-media-card.panic-blackout.active-blackout {
-      background: #000000;
-      border-color: #ef4444;
-      color: #ef4444;
-      box-shadow: 0 0 16px rgba(239, 68, 68, 0.4);
+    .ima-modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.75);
     }
 
-    .btn-media-card.panic-logo.active-logo {
-      background: rgba(56, 189, 248, 0.15);
-      border-color: var(--accent-blue);
-      color: var(--accent-blue);
+    .ima-modal-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text-main);
     }
 
-    .btn-media-card.panic-clear.active-clear {
-      background: rgba(245, 158, 11, 0.15);
-      border-color: var(--accent-amber);
-      color: var(--accent-amber);
-    }
-
-    .btn-media-card.panic-freeze.active-freeze {
-      background: rgba(168, 85, 247, 0.15);
-      border-color: var(--accent-purple);
-      color: var(--accent-purple);
-    }
-
-    .media-card-icon {
-      width: 28px;
-      height: 28px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-    }
-
-    .media-card-title {
-      font-size: 0.88rem;
-      font-weight: 700;
-    }
-
-    .media-card-sub {
-      font-size: 0.68rem;
+    .ima-modal-desc {
+      font-size: 0.84rem;
       color: var(--text-muted);
+      line-height: 1.4;
     }
 
-    .multimedia-nav-row {
+    .ima-modal-input {
+      width: 100%;
+      background: var(--bg-dark);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text-main);
+      font-size: 1rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .ima-modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .btn-modal {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-modal-primary {
+      background: var(--accent-blue-strong);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    /* Monitor Ampliado Pantalla Completa */
+    .monitor-zoom-overlay {
+      position: fixed;
+      inset: 0;
+      background: #02050b;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      z-index: 400;
+    }
+    .monitor-zoom-overlay.open {
+      display: flex;
+    }
+
+    .monitor-zoom-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .monitor-zoom-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      padding: 8px 0;
+    }
+
+    .monitor-zoom-stage .tv-monitor-viewport {
+      max-height: 100%;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .monitor-zoom-nav {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-top: 8px;
     }
-
-    .btn-nav-large {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      color: var(--text-main);
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-nav-large:active {
-      background: var(--bg-card-hover);
+    .monitor-zoom-nav .btn-pulpit {
+      min-height: 58px;
+      flex-direction: row;
     }
   </style>
 </head>
 <body>
 
   <!-- ============================================================
-       PANTALLA DE ACCESO (PIN DE SEGURIDAD & SALA VINCULADA)
+       PANTALLA DE ACCESO (PIN & SALA IMA)
        ============================================================ -->
   <div id="pinScreen" class="view-screen active">
     <div class="pin-auth-card">
       <div class="pin-logo">
-        <svg viewBox="0 0 24 24">
-          <rect width="14" height="20" x="5" y="2" rx="2" ry="2"/>
-          <path d="M12 18h.01"/>
-          <path d="m9 7 3-3 3 3"/>
-          <path d="m9 11 3 3 3-3"/>
-        </svg>
+        <img src="icon.png" alt="IMA" onerror="this.style.display='none';">
       </div>
 
-      <div class="room-tag-pill" id="pinRoomTag" style="display:none;">
-        <svg style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
+      <div class="room-tag-pill" id="pinRoomTag">
         <span id="pinRoomLabel">SALA: BIB-7842</span>
       </div>
 
-      <div id="pinConnectionBadge" class="pin-status-pill" style="display:inline-flex; align-items:center; gap:6px; font-size:0.75rem; font-weight:700; color:var(--accent-amber); background:rgba(245, 158, 11, 0.15); border:1px solid rgba(245, 158, 11, 0.35); padding:4px 12px; border-radius:9999px; margin-bottom:12px; transition: all 0.3s ease;">
+      <div id="pinConnectionBadge" class="pin-status-pill">
         <span id="pinStatusDot" style="width:7px; height:7px; border-radius:50%; background:currentColor; display:inline-block;"></span>
-        <span id="pinConnectionLabel">Conectando a la laptop...</span>
+        <span id="pinConnectionLabel">Conectando con IMA...</span>
       </div>
 
-      <h1 class="pin-title">IMA Control</h1>
-      <p class="pin-subtitle" id="pinSubtitle">Ingresa el código que muestra tu laptop:</p>
+      <h1 class="pin-title">IMA</h1>
+      <p class="pin-subtitle" id="pinSubtitle">Ingresa el código de 4 dígitos de tu pantalla:</p>
 
-      <!-- Entrada unificada: BIB - [ • • • • ] -->
-      <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:20px;">
-        <span style="font-size:1.6rem; font-weight:900; color:var(--accent-blue); letter-spacing:1px;">BIB -</span>
-        <div class="pin-display" style="margin-bottom:0;">
+      <div class="pin-unified-row">
+        <span class="pin-bib-prefix">BIB -</span>
+        <div class="pin-display">
           <div class="pin-dot" id="dot0"></div>
           <div class="pin-dot" id="dot1"></div>
           <div class="pin-dot" id="dot2"></div>
@@ -709,70 +839,77 @@
         <button class="pin-key key-action" id="btnPinDelete">⌫</button>
       </div>
 
-      <div>
-        <button id="btnChangeRoom" class="room-switch-link" type="button">Cambiar Código de Sala</button>
-      </div>
+      <button id="btnChangeRoom" class="room-switch-link" type="button">Cambiar Código de Sala</button>
     </div>
   </div>
 
   <!-- ============================================================
-       PANTALLA PRINCIPAL DEL CONTROL REMOTO
+       INTERFAZ PRINCIPAL IMA — MÓDULO ÚNICO PREDICADOR
        ============================================================ -->
   <div id="mainScreen" class="view-screen">
-    <!-- Header de conexión y estado -->
     <header class="app-header">
       <div class="header-brand">
         <div class="header-status-dot"></div>
         <div class="header-title-wrap">
           <div class="header-title">
-            <span>IMA Control</span>
-            <span class="header-room-badge" id="headerRoomBadge">BIB-7842</span>
+            <span>IMA</span>
+            <span class="header-room-badge" id="headerRoomBadge" title="Cambiar código de sala">BIB-7842</span>
           </div>
-          <span id="connectionStateLabel" class="header-subtitle">En Línea (Cloud WSS)</span>
+          <span id="connectionStateLabel" class="header-subtitle">Predicador · En Línea</span>
         </div>
       </div>
       <div class="header-actions">
-        <button id="btnLogout" class="btn-icon-subtle" title="Cerrar Sesión / Cambiar PIN">
+        <button id="btnExpandMonitor" class="btn-icon-subtle" title="Ampliar pantalla monitor">
           <svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2" viewBox="0 0 24 24">
-            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <polyline points="9 21 3 21 3 15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/>
+            <line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+        </button>
+        <button id="btnLogout" class="btn-icon-subtle" title="Desconectar / Cambiar Sala">
+          <svg style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Selector de Modo -->
-    <div class="mode-tabs">
-      <button class="mode-tab-btn active" data-tab="pulpit">
-        <span>🎙️</span>
-        <span>Modo Predicador</span>
-      </button>
-      <button class="mode-tab-btn" data-tab="multimedia">
-        <span>🎛️</span>
-        <span>Modo Multimedia</span>
-      </button>
-    </div>
+    <main class="pulpit-workspace">
+      <!-- Pantalla Monitor en Vivo (Muestra literalmente lo proyectado en el televisor) -->
+      <section class="tv-monitor-card" aria-label="Pantalla Monitor en Vivo">
+        <div id="monitorViewport" class="tv-monitor-viewport" title="Toca para ampliar el monitor">
+          <div class="monitor-overlay-bar">
+            <span id="monitorLiveBadge" class="monitor-pill">● EN VIVO</span>
+            <span id="monitorSlideCounter" class="monitor-pill monitor-slide-pill">En Espera</span>
+          </div>
 
-    <!-- PESTAÑA 1: MODO PREDICADOR / PÚLPITO -->
-    <div id="tabPulpit" class="tab-content active">
-      <!-- Tarjeta de Diapositiva Actual en Vivo -->
-      <div class="live-slide-card">
-        <div class="live-slide-header">
-          <span id="pulpitLiveBadge" class="live-badge">● EN PANTALLA</span>
-          <span id="pulpitSlideCounter" class="slide-counter">Diapositiva -- / --</span>
+          <img id="monitorLiveImg" class="monitor-live-img" alt="Pantalla en vivo" style="display: none;">
+
+          <div id="monitorFallbackStage" class="monitor-fallback-stage">
+            <div id="monitorFallbackRef" class="monitor-fallback-ref" style="display: none;"></div>
+            <div id="monitorFallbackText" class="monitor-fallback-text">Sin emisión activa en pantalla</div>
+          </div>
+
+          <span class="monitor-zoom-hint">⤢ Ampliar</span>
         </div>
-        <div id="pulpitSlideTitle" class="live-slide-title">Sin emisión activa</div>
-        <div id="pulpitSlideSnippet" class="live-slide-snippet">El contenido proyectado aparecerá reflejado aquí en tiempo real.</div>
-      </div>
 
-      <!-- BOTONES GIGANTES DE PULPITO CLICKER -->
+        <div class="monitor-context-bar">
+          <div id="pulpitSlideTitle" class="live-slide-title">Sin emisión activa</div>
+          <div id="pulpitSlideSnippet" class="live-slide-snippet">El contenido proyectado (diapositivas, versículos, coros o videos) aparecerá aquí en vivo.</div>
+          <div id="pulpitNextHint" class="next-slide-hint" style="display: none;"></div>
+        </div>
+      </section>
+
+      <!-- Navegación Táctil de Diapositivas / Textos -->
       <div class="pulpit-clicker-grid">
         <button id="btnPulpitPrev" class="btn-pulpit btn-pulpit-prev">
           <svg class="pulpit-icon" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
           <span class="pulpit-label">ANTERIOR</span>
-          <span class="pulpit-hint">Atrás</span>
+          <span class="pulpit-hint">Retroceder</span>
         </button>
-
         <button id="btnPulpitNext" class="btn-pulpit btn-pulpit-next">
           <svg class="pulpit-icon" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
           <span class="pulpit-label">SIGUIENTE</span>
@@ -780,7 +917,7 @@
         </button>
       </div>
 
-      <!-- CRONOMETRO DE PREDICACIÓN -->
+      <!-- Cronómetro del Predicador -->
       <div class="sermon-timer-card">
         <div class="timer-display-group">
           <div class="timer-clock" id="sermonTimerDisplay">00:00</div>
@@ -795,7 +932,7 @@
         </div>
       </div>
 
-      <!-- BOTONES DE PÁNICO RÁPIDOS EN PÚLPITO -->
+      <!-- Controles Rápidos de Escenario -->
       <div class="pulpit-panic-bar">
         <button id="pulpitPanicBlackout" class="btn-panic-pulpit">
           <span>⬛</span>
@@ -806,7 +943,7 @@
           <span>Logo</span>
         </button>
         <button id="pulpitPanicClear" class="btn-panic-pulpit">
-          <span>✨</span>
+          <span>🧹</span>
           <span>Limpiar</span>
         </button>
         <button id="pulpitPanicFreeze" class="btn-panic-pulpit">
@@ -814,57 +951,57 @@
           <span>Congelar</span>
         </button>
       </div>
+    </main>
+  </div>
+
+  <!-- Monitor Ampliado Pantalla Completa -->
+  <div id="monitorZoomModal" class="monitor-zoom-overlay">
+    <div class="monitor-zoom-topbar">
+      <span id="zoomStatusBadge" class="monitor-pill">● MONITOR EN VIVO IMA</span>
+      <button id="btnCloseMonitorZoom" class="btn-modal">✕ Cerrar</button>
     </div>
-
-    <!-- PESTAÑA 2: MODO MULTIMEDIA -->
-    <div id="tabMultimedia" class="tab-content">
-      <!-- Tarjeta de Monitoreo -->
-      <div class="live-slide-card" style="padding:14px;">
-        <div class="live-slide-header">
-          <span id="mediaLiveMode" class="live-badge">Modo Normal</span>
-          <span id="systemIpLabel" class="slide-counter">Cloud WSS</span>
+    <div class="monitor-zoom-stage">
+      <div class="tv-monitor-viewport" style="cursor: default;">
+        <img id="monitorZoomImg" class="monitor-live-img" alt="Monitor ampliado" style="display: none;">
+        <div id="monitorZoomFallback" class="monitor-fallback-stage">
+          <div id="monitorZoomRef" class="monitor-fallback-ref" style="display: none;"></div>
+          <div id="monitorZoomText" class="monitor-fallback-text">Sin emisión activa</div>
         </div>
-        <div id="mediaLiveTitle" class="live-slide-title" style="font-size:1rem;">Sin Emisión Activa</div>
-        <div id="mediaLiveSnippet" class="live-slide-snippet" style="font-size:0.85rem; max-height:80px;">Selecciona contenido en la consola.</div>
       </div>
+    </div>
+    <div class="monitor-zoom-nav">
+      <button id="btnZoomPrev" class="btn-pulpit btn-pulpit-prev">
+        <svg class="pulpit-icon" style="width:22px;height:22px;" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        <span class="pulpit-label" style="font-size:0.95rem;">ANTERIOR</span>
+      </button>
+      <button id="btnZoomNext" class="btn-pulpit btn-pulpit-next">
+        <span class="pulpit-label" style="font-size:0.95rem;">SIGUIENTE</span>
+        <svg class="pulpit-icon" style="width:22px;height:22px;" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+  </div>
 
-      <!-- Cuadrícula de Botones de Pánico -->
-      <div class="multimedia-grid">
-        <button id="panicBlackout" class="btn-media-card panic-blackout">
-          <svg class="media-card-icon" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
-          <span class="media-card-title">Pantalla Negra</span>
-          <span class="media-card-sub">F1 — Ocultar todo</span>
-        </button>
-
-        <button id="panicLogo" class="btn-media-card panic-logo">
-          <svg class="media-card-icon" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-          <span class="media-card-title">Logo Iglesia</span>
-          <span class="media-card-sub">F2 — Mostrar escudo</span>
-        </button>
-
-        <button id="panicClear" class="btn-media-card panic-clear">
-          <svg class="media-card-icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          <span class="media-card-title">Limpiar Letras</span>
-          <span class="media-card-sub">F3 — Dejar solo fondo</span>
-        </button>
-
-        <button id="panicFreeze" class="btn-media-card panic-freeze">
-          <svg class="media-card-icon" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          <span class="media-card-title">Congelar Pantalla</span>
-          <span class="media-card-sub">F4 — Pausar proyector</span>
-        </button>
+  <!-- Modal Cambiar Sala (En DOM, sin prompt nativo) -->
+  <div id="modalRoomSwitch" class="ima-modal-backdrop">
+    <div class="ima-modal-card">
+      <div class="ima-modal-title">Cambiar Código de Sala</div>
+      <div class="ima-modal-desc">Ingresa el código que aparece en la pantalla principal de IMA (ejemplo: BIB-7842).</div>
+      <input type="text" id="inputModalRoomCode" class="ima-modal-input" maxlength="16" placeholder="BIB-7842">
+      <div class="ima-modal-actions">
+        <button id="btnCancelRoomModal" class="btn-modal" type="button">Cancelar</button>
+        <button id="btnConfirmRoomModal" class="btn-modal btn-modal-primary" type="button">Conectar</button>
       </div>
+    </div>
+  </div>
 
-      <!-- Fila de Navegación -->
-      <div class="multimedia-nav-row">
-        <button id="btnMediaPrev" class="btn-nav-large">
-          <svg style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
-          <span>Anterior</span>
-        </button>
-        <button id="btnMediaNext" class="btn-nav-large" style="background:var(--accent-blue); color:#0f172a;">
-          <span>Siguiente</span>
-          <svg style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
+  <!-- Modal Confirmar Desconexión -->
+  <div id="modalLogoutConfirm" class="ima-modal-backdrop">
+    <div class="ima-modal-card">
+      <div class="ima-modal-title">Desconectar Monitor IMA</div>
+      <div class="ima-modal-desc">¿Deseas cerrar esta sesión para cambiar de sala o volver a ingresar el PIN?</div>
+      <div class="ima-modal-actions">
+        <button id="btnCancelLogoutModal" class="btn-modal" type="button">Cancelar</button>
+        <button id="btnConfirmLogoutModal" class="btn-modal btn-modal-primary" type="button">Sí, salir</button>
       </div>
     </div>
   </div>
@@ -946,16 +1083,14 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
 
   </script>
 
-  <!-- Lógica Central del Control Móvil Universal -->
+  <!-- Lógica Central Web IMA (Predicador + Monitor en Vivo) -->
   <script>
     (function() {
-      // 1. Detección de Código de Sala y PIN sincronizados
       const urlParams = new URLSearchParams(window.location.search);
       const urlPin = urlParams.get('pin') || urlParams.get('p') || '';
       let currentRoomId = urlParams.get('room') || urlParams.get('r') || (window.location.hash ? window.location.hash.replace('#', '') : '') || localStorage.getItem('bible_remote_room') || '';
       currentRoomId = currentRoomId.trim().toUpperCase();
 
-      // Si viene PIN en la URL (al escanear QR de la laptop), auto-sincronizar sala y PIN
       if (urlPin && urlPin.length === 4 && /^[0-9]+$/.test(urlPin)) {
         currentRoomId = 'BIB-' + urlPin;
       }
@@ -964,25 +1099,36 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       }
       localStorage.setItem('bible_remote_room', currentRoomId);
 
-      // Elementos de Sala en DOM
       const pinRoomLabel = document.getElementById('pinRoomLabel');
       const headerRoomBadge = document.getElementById('headerRoomBadge');
-      if (pinRoomLabel && currentRoomId) pinRoomLabel.textContent = 'SALA: ' + currentRoomId;
-      if (headerRoomBadge && currentRoomId) headerRoomBadge.textContent = currentRoomId;
+      function updateRoomBadges() {
+        if (pinRoomLabel) pinRoomLabel.textContent = 'SALA: ' + currentRoomId;
+        if (headerRoomBadge) headerRoomBadge.textContent = currentRoomId;
+      }
+      updateRoomBadges();
 
-      // 2. Estado de conexión
+      // Conexión HTTP local (para redes Wi-Fi privadas 127.0.0.1, 192.168.x, 10.x, 172.16-31.x)
       const localIpDirect = urlParams.get('ip') || '';
-      const isLocalHost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost' || /^192\.168\./.test(window.location.hostname);
-      const API_BASE = isLocalHost ? (window.location.origin.startsWith('http') ? '' : 'http://127.0.0.1:4545') : (localIpDirect ? ('http://' + localIpDirect + ':4545') : '');
+      const hostName = window.location.hostname || '';
+      const isPrivateNetworkHost = window.location.protocol === 'http:' && (
+        hostName === '127.0.0.1' ||
+        hostName === 'localhost' ||
+        /^192\.168\./.test(hostName) ||
+        /^10\./.test(hostName) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(hostName)
+      );
+      const API_BASE = isPrivateNetworkHost
+        ? (window.location.origin.startsWith('http') ? '' : 'http://127.0.0.1:4545')
+        : (localIpDirect ? ('http://' + localIpDirect + ':4545') : '');
+
       let savedPin = localStorage.getItem('bible_remote_pin') || '';
       let enteredPin = '';
       let pollTimer = null;
       let sermonSeconds = 0;
       let sermonRunning = false;
       let sermonInterval = null;
-      let authTimeoutTimer = null;
+      let lastProjection = null;
 
-      // Brokers MQTT en la nube (EMQX prioritario por alta estabilidad WSS)
       const BROKERS = [
         { name: 'EMQX', host: 'broker.emqx.io', port: 8084, path: '/mqtt' },
         { name: 'HiveMQ', host: 'broker.hivemq.com', port: 8884, path: '/mqtt' }
@@ -1000,23 +1146,37 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         document.getElementById('dot2'),
         document.getElementById('dot3')
       ];
+      const pinSubtitle = document.getElementById('pinSubtitle');
       const pinErrorMsg = document.getElementById('pinErrorMsg');
       const btnLogout = document.getElementById('btnLogout');
       const btnChangeRoom = document.getElementById('btnChangeRoom');
       const connectionStateLabel = document.getElementById('connectionStateLabel');
 
-      // Pestañas
-      const modeTabs = document.querySelectorAll('.mode-tab-btn');
-      const tabPulpit = document.getElementById('tabPulpit');
-      const tabMultimedia = document.getElementById('tabMultimedia');
-
-      // Pulpit
-      const pulpitLiveBadge = document.getElementById('pulpitLiveBadge');
-      const pulpitSlideCounter = document.getElementById('pulpitSlideCounter');
+      // Monitor en vivo y contexto del Predicador
+      const monitorViewport = document.getElementById('monitorViewport');
+      const monitorLiveBadge = document.getElementById('monitorLiveBadge');
+      const monitorSlideCounter = document.getElementById('monitorSlideCounter');
+      const monitorLiveImg = document.getElementById('monitorLiveImg');
+      const monitorFallbackStage = document.getElementById('monitorFallbackStage');
+      const monitorFallbackRef = document.getElementById('monitorFallbackRef');
+      const monitorFallbackText = document.getElementById('monitorFallbackText');
       const pulpitSlideTitle = document.getElementById('pulpitSlideTitle');
       const pulpitSlideSnippet = document.getElementById('pulpitSlideSnippet');
+      const pulpitNextHint = document.getElementById('pulpitNextHint');
       const btnPulpitNext = document.getElementById('btnPulpitNext');
       const btnPulpitPrev = document.getElementById('btnPulpitPrev');
+
+      // Monitor Ampliado
+      const btnExpandMonitor = document.getElementById('btnExpandMonitor');
+      const monitorZoomModal = document.getElementById('monitorZoomModal');
+      const btnCloseMonitorZoom = document.getElementById('btnCloseMonitorZoom');
+      const zoomStatusBadge = document.getElementById('zoomStatusBadge');
+      const monitorZoomImg = document.getElementById('monitorZoomImg');
+      const monitorZoomFallback = document.getElementById('monitorZoomFallback');
+      const monitorZoomRef = document.getElementById('monitorZoomRef');
+      const monitorZoomText = document.getElementById('monitorZoomText');
+      const btnZoomPrev = document.getElementById('btnZoomPrev');
+      const btnZoomNext = document.getElementById('btnZoomNext');
 
       // Cronómetro
       const sermonTimerDisplay = document.getElementById('sermonTimerDisplay');
@@ -1024,30 +1184,29 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       const btnTimerToggle = document.getElementById('btnTimerToggle');
       const btnTimerReset = document.getElementById('btnTimerReset');
 
-      // Multimedia
-      const panicBlackout = document.getElementById('panicBlackout');
-      const panicLogo = document.getElementById('panicLogo');
-      const panicClear = document.getElementById('panicClear');
-      const panicFreeze = document.getElementById('panicFreeze');
+      // Controles de escenario
       const pulpitPanicBlackout = document.getElementById('pulpitPanicBlackout');
       const pulpitPanicLogo = document.getElementById('pulpitPanicLogo');
       const pulpitPanicClear = document.getElementById('pulpitPanicClear');
       const pulpitPanicFreeze = document.getElementById('pulpitPanicFreeze');
-      const btnMediaPrev = document.getElementById('btnMediaPrev');
-      const btnMediaNext = document.getElementById('btnMediaNext');
-      const mediaLiveTitle = document.getElementById('mediaLiveTitle');
-      const mediaLiveSnippet = document.getElementById('mediaLiveSnippet');
-      const mediaLiveMode = document.getElementById('mediaLiveMode');
-      const systemIpLabel = document.getElementById('systemIpLabel');
 
-      // Retroalimentación Háptica
+      // Modales
+      const modalRoomSwitch = document.getElementById('modalRoomSwitch');
+      const inputModalRoomCode = document.getElementById('inputModalRoomCode');
+      const btnCancelRoomModal = document.getElementById('btnCancelRoomModal');
+      const btnConfirmRoomModal = document.getElementById('btnConfirmRoomModal');
+
+      const modalLogoutConfirm = document.getElementById('modalLogoutConfirm');
+      const btnCancelLogoutModal = document.getElementById('btnCancelLogoutModal');
+      const btnConfirmLogoutModal = document.getElementById('btnConfirmLogoutModal');
+
       function hapticVibrate(duration = 40) {
         if (window.navigator && window.navigator.vibrate) {
           try { window.navigator.vibrate(duration); } catch (e) {}
         }
       }
 
-      // ---------------- MQTT CLOUD RELAY ----------------
+      // ---------------- CONEXIÓN CLOUD Y LOCAL ----------------
       function updatePinConnectionStatus(online, text) {
         const badge = document.getElementById('pinConnectionBadge');
         const dot = document.getElementById('pinStatusDot');
@@ -1069,6 +1228,17 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         }
       }
 
+      function updateConnectionBadge(connected, labelText) {
+        if (!connectionStateLabel) return;
+        if (connected) {
+          connectionStateLabel.textContent = 'Predicador · ' + (labelText || 'En Línea');
+          connectionStateLabel.style.color = 'var(--accent-blue)';
+        } else {
+          connectionStateLabel.textContent = labelText || 'Reconectando...';
+          connectionStateLabel.style.color = 'var(--accent-amber)';
+        }
+      }
+
       function connectMqtt(onConnected) {
         if (!window.Paho || !window.Paho.MQTT) return;
         if (isMqttConnected && mqttClient) {
@@ -1077,16 +1247,17 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         }
         const broker = BROKERS[activeBrokerIdx];
         const targetRoom = currentRoomId || 'BIB-1234';
-        const clientId = 'bible-phone-' + targetRoom + '-' + Math.random().toString(36).substring(2, 7);
+        const clientId = 'ima-preacher-' + targetRoom + '-' + Math.random().toString(36).substring(2, 7);
 
         try {
           mqttClient = new window.Paho.MQTT.Client(broker.host, broker.port, broker.path, clientId);
 
-          mqttClient.onConnectionLost = (resp) => {
-            console.warn('[MQTT] Conexión perdida:', resp?.errorMessage);
+          mqttClient.onConnectionLost = () => {
             isMqttConnected = false;
-            updateConnectionBadge(false);
-            updatePinConnectionStatus(false, 'Reconectando con la nube...');
+            updateConnectionBadge(false, isPrivateNetworkHost ? 'Wi-Fi Local' : 'Reconectando...');
+            if (!isPrivateNetworkHost) {
+              updatePinConnectionStatus(false, 'Reconectando con IMA...');
+            }
             setTimeout(() => connectMqtt(), 3000);
           };
 
@@ -1104,67 +1275,51 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
             keepAliveInterval: 30,
             onSuccess: () => {
               isMqttConnected = true;
-              console.log('[MQTT] Conectado a ' + broker.name + ' para Sala: ' + targetRoom);
-              updateConnectionBadge(true, broker.name);
+              updateConnectionBadge(true, 'En Línea (' + broker.name + ')');
 
-              // Suscribirse a actualizaciones de proyección de la laptop
               mqttClient.subscribe('bible/room/' + targetRoom + '/state', {
                 qos: 0,
                 onSuccess: () => {
-                  console.log('[MQTT] Suscripción activa a sala ' + targetRoom);
                   sendRelayCmd({ action: 'ping' });
                   if (typeof onConnected === 'function') onConnected();
                 }
               });
 
-              // Si ya tenemos PIN guardado, autenticar automáticamente
               if (savedPin) {
                 sendRelayCmd({ action: 'auth', pin: savedPin });
               }
             },
-            onFailure: (err) => {
-              console.warn('[MQTT] Falló conexión con ' + broker.name + ':', err);
+            onFailure: () => {
               isMqttConnected = false;
-              updatePinConnectionStatus(false, 'Servidor ocupado, reintentando...');
+              if (!isPrivateNetworkHost) {
+                updatePinConnectionStatus(false, 'Reintentando enlace IMA...');
+              }
               activeBrokerIdx = (activeBrokerIdx + 1) % BROKERS.length;
               setTimeout(() => connectMqtt(onConnected), 2500);
             }
           });
-        } catch (err) {
-          console.warn('[MQTT] Error al iniciar:', err);
-        }
+        } catch (err) {}
       }
 
       function sendRelayCmd(cmdObj) {
         if (!isMqttConnected || !mqttClient || !currentRoomId) return;
         try {
           const topic = 'bible/room/' + currentRoomId + '/cmd';
-          const payload = JSON.stringify(cmdObj);
-          const msg = new window.Paho.MQTT.Message(payload);
+          const msg = new window.Paho.MQTT.Message(JSON.stringify(cmdObj));
           msg.destinationName = topic;
           msg.qos = 0;
           mqttClient.send(msg);
-        } catch (err) {
-          console.warn('[MQTT] Error enviando comando:', err);
-        }
+        } catch (err) {}
       }
 
       function handleRelayMessage(payload) {
         if (!payload) return;
+        if (pinSubtitle) pinSubtitle.textContent = 'Ingresa el código de 4 dígitos de tu pantalla:';
 
-        // Cancelar timer de espera de autenticación si recibimos cualquier respuesta
-        if (authTimeoutTimer) {
-          clearTimeout(authTimeoutTimer);
-          authTimeoutTimer = null;
-        }
-        if (pinSubtitle) pinSubtitle.textContent = 'Ingresa el PIN de 4 dígitos de la laptop:';
-
-        // Manejar presencia / pong o actualización de estado de la laptop
         if (payload.type === 'pong' || payload.type === 'presence' || payload.type === 'state') {
           updatePinConnectionStatus(true, 'Laptop IMA Conectada');
         }
 
-        // Respuesta a intento de PIN con error
         if (payload.error) {
           hapticVibrate([60, 40, 60]);
           pinErrorMsg.textContent = payload.error;
@@ -1175,72 +1330,73 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
           return;
         }
 
-        // Confirmación de autenticación exitosa
         if (payload.authenticated) {
           if (enteredPin) {
             savedPin = enteredPin;
           } else if (!savedPin && currentRoomId) {
             savedPin = currentRoomId.replace('BIB-', '');
           }
-          if (savedPin) {
-            localStorage.setItem('bible_remote_pin', savedPin);
-          }
+          if (savedPin) localStorage.setItem('bible_remote_pin', savedPin);
           enteredPin = '';
           updatePinDots();
           hapticVibrate(60);
           showMainScreen();
         }
 
-        // Estado de proyección en vivo
         if (payload.projection) {
           applyState(payload.projection, payload);
         }
       }
 
-      function updateConnectionBadge(connected, brokerName = 'WSS') {
-        if (connectionStateLabel) {
-          if (connected) {
-            connectionStateLabel.textContent = 'En Línea (' + brokerName + ')';
-            connectionStateLabel.style.color = 'var(--accent-blue)';
-          } else {
-            connectionStateLabel.textContent = 'Reconectando...';
-            connectionStateLabel.style.color = 'var(--accent-amber)';
-          }
-        }
-      }
-
-      // ---------------- PIN LOGIC ----------------
+      // ---------------- ACCESO Y PIN ----------------
       function updatePinDots() {
         pinDots.forEach((dot, idx) => {
-          if (idx < enteredPin.length) {
-            dot.classList.add('filled');
-          } else {
-            dot.classList.remove('filled');
-          }
+          if (idx < enteredPin.length) dot.classList.add('filled');
+          else dot.classList.remove('filled');
         });
       }
 
-      function enterRemote(pin) {
+      async function authenticateLocalHttp(pin) {
+        if (!API_BASE) return false;
+        try {
+          const res = await fetch(API_BASE + '/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin })
+          });
+          const data = await res.json();
+          if (res.ok && data && data.success && data.token) {
+            localStorage.setItem('bible_remote_token', data.token);
+            updateConnectionBadge(true, 'Wi-Fi Local');
+            updatePinConnectionStatus(true, 'Laptop IMA (Wi-Fi Local)');
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      async function enterRemote(pin) {
         if (!pin || pin.length !== 4) return;
         savedPin = pin;
         localStorage.setItem('bible_remote_pin', savedPin);
         currentRoomId = 'BIB-' + pin;
         localStorage.setItem('bible_remote_room', currentRoomId);
-        if (pinRoomLabel) pinRoomLabel.textContent = 'SALA: ' + currentRoomId;
-        if (headerRoomBadge) headerRoomBadge.textContent = currentRoomId;
+        updateRoomBadges();
         enteredPin = '';
         updatePinDots();
         showMainScreen();
+
+        if (isPrivateNetworkHost || API_BASE) {
+          await authenticateLocalHttp(savedPin);
+          fetchStatus();
+        }
 
         const subscribeAndSync = () => {
           if (!mqttClient || !isMqttConnected) return;
           try {
             mqttClient.subscribe('bible/room/' + currentRoomId + '/state', {
               qos: 0,
-              onSuccess: () => {
-                console.log('[MQTT] Suscripción activa a sala ' + currentRoomId);
-                sendRelayCmd({ action: 'auth', pin: savedPin });
-              }
+              onSuccess: () => sendRelayCmd({ action: 'auth', pin: savedPin })
             });
           } catch (e) {
             sendRelayCmd({ action: 'auth', pin: savedPin });
@@ -1261,8 +1417,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
             enteredPin += key.dataset.num;
             updatePinDots();
             if (enteredPin.length === 4) {
-              const code = enteredPin;
-              enterRemote(code);
+              enterRemote(enteredPin);
             }
           }
         });
@@ -1282,94 +1437,89 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         updatePinDots();
       });
 
-      if (btnChangeRoom) {
-        btnChangeRoom.addEventListener('click', () => {
-          const newRoom = prompt('Ingresa el Código de Sala mostrado en la pantalla de la laptop (Ej: BIB-7842):', currentRoomId);
-          if (newRoom && newRoom.trim().length >= 4) {
-            currentRoomId = newRoom.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-            localStorage.setItem('bible_remote_room', currentRoomId);
-            if (pinRoomLabel) pinRoomLabel.textContent = 'SALA: ' + currentRoomId;
-            if (headerRoomBadge) headerRoomBadge.textContent = currentRoomId;
-            if (mqttClient) {
-              try { mqttClient.disconnect(); } catch (e) {}
-              isMqttConnected = false;
-            }
-            connectMqtt();
-          }
-        });
+      // Cambiar Sala (Modal limpio en DOM)
+      function openRoomModal() {
+        inputModalRoomCode.value = currentRoomId;
+        modalRoomSwitch.classList.add('open');
+        setTimeout(() => {
+          inputModalRoomCode.focus();
+          inputModalRoomCode.select();
+        }, 40);
       }
 
-      // ---------------- PANTALLA PRINCIPAL ----------------
+      btnChangeRoom.addEventListener('click', openRoomModal);
+      headerRoomBadge.addEventListener('click', openRoomModal);
+      btnCancelRoomModal.addEventListener('click', () => modalRoomSwitch.classList.remove('open'));
+      btnConfirmRoomModal.addEventListener('click', () => {
+        const cleaned = inputModalRoomCode.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        if (cleaned.length < 4) return;
+        currentRoomId = cleaned;
+        localStorage.setItem('bible_remote_room', currentRoomId);
+        updateRoomBadges();
+        modalRoomSwitch.classList.remove('open');
+        if (mqttClient) {
+          try { mqttClient.disconnect(); } catch (e) {}
+          isMqttConnected = false;
+        }
+        const tail = currentRoomId.match(/\d{4}$/)?.[0];
+        if (tail) {
+          enterRemote(tail);
+        } else {
+          connectMqtt();
+        }
+      });
+
+      // Desconexión (Modal limpio en DOM)
+      btnLogout.addEventListener('click', () => {
+        hapticVibrate(30);
+        modalLogoutConfirm.classList.add('open');
+      });
+      btnCancelLogoutModal.addEventListener('click', () => modalLogoutConfirm.classList.remove('open'));
+      btnConfirmLogoutModal.addEventListener('click', () => {
+        modalLogoutConfirm.classList.remove('open');
+        localStorage.removeItem('bible_remote_pin');
+        localStorage.removeItem('bible_remote_token');
+        savedPin = '';
+        enteredPin = '';
+        updatePinDots();
+        showPinScreen();
+      });
+
       function showMainScreen() {
         pinScreen.classList.remove('active');
         mainScreen.classList.add('active');
-        if (isLocalHost) {
+        if (isPrivateNetworkHost || API_BASE) {
           startPolling();
         }
       }
 
       function showPinScreen() {
         stopPolling();
+        monitorZoomModal.classList.remove('open');
         mainScreen.classList.remove('active');
         pinScreen.classList.add('active');
       }
 
-      btnLogout.addEventListener('click', () => {
-        hapticVibrate(30);
-        if (confirm('¿Cerrar sesión del control remoto?')) {
-          localStorage.removeItem('bible_remote_pin');
-          localStorage.removeItem('bible_remote_token');
-          savedPin = '';
-          showPinScreen();
-        }
-      });
-
-      // Pestañas
-      modeTabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-          hapticVibrate(30);
-          modeTabs.forEach(t => t.classList.remove('active'));
-          tab.classList.add('active');
-          const target = tab.dataset.tab;
-          if (target === 'pulpit') {
-            tabPulpit.classList.add('active');
-            tabMultimedia.classList.remove('active');
-          } else {
-            tabMultimedia.classList.add('active');
-            tabPulpit.classList.remove('active');
-          }
-        });
-      });
-
-      // ---------------- ACCIONES DE CONTROL ----------------
+      // ---------------- ACCIONES DEL PREDICADOR ----------------
       async function sendAction(action) {
         hapticVibrate(40);
         const activePin = savedPin || (currentRoomId ? currentRoomId.replace('BIB-', '') : '1234');
 
-        // 1. Enviar vía Cloud Relay si está conectado
         if (isMqttConnected && mqttClient && currentRoomId) {
-          sendRelayCmd({
-            action: action,
-            pin: activePin,
-            timestamp: Date.now()
-          });
-          return;
+          sendRelayCmd({ action, pin: activePin, timestamp: Date.now() });
+          if (!isPrivateNetworkHost) return;
+        } else if (!isPrivateNetworkHost) {
+          connectMqtt(() => sendRelayCmd({ action, pin: activePin, timestamp: Date.now() }));
         }
 
-        // Si MQTT no está conectado, reconectar y enviar
-        connectMqtt(() => {
-          sendRelayCmd({
-            action: action,
-            pin: activePin,
-            timestamp: Date.now()
-          });
-        });
-
-        // Fallback local HTTP únicamente si estamos en protocolo http://
-        if (window.location.protocol === 'http:' && API_BASE) {
-          const authToken = localStorage.getItem('bible_remote_token');
+        if (window.location.protocol === 'http:' && API_BASE !== null) {
+          let authToken = localStorage.getItem('bible_remote_token');
+          if (!authToken) {
+            await authenticateLocalHttp(activePin);
+            authToken = localStorage.getItem('bible_remote_token');
+          }
           try {
-            const res = await fetch(API_BASE + '/api/action', {
+            const res = await fetch((API_BASE || '') + '/api/action', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -1379,36 +1529,34 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
             });
             if (res.status === 401) {
               localStorage.removeItem('bible_remote_token');
-              showPinScreen();
               return;
             }
             const data = await res.json();
             if (data && data.state) {
               applyState(data.state);
             }
-          } catch (err) {
-            console.warn('[Remote] Error enviando acción local:', err);
-          }
+          } catch (err) {}
         }
       }
 
-      // Clickers Predicador (Púlpito)
       btnPulpitNext.addEventListener('click', () => sendAction('next'));
       btnPulpitPrev.addEventListener('click', () => sendAction('prev'));
+      btnZoomNext.addEventListener('click', () => sendAction('next'));
+      btnZoomPrev.addEventListener('click', () => sendAction('prev'));
 
-      // Botones Multimedia
-      btnMediaNext.addEventListener('click', () => sendAction('next'));
-      btnMediaPrev.addEventListener('click', () => sendAction('prev'));
-      panicBlackout.addEventListener('click', () => sendAction('toggle-blackout'));
-      panicLogo.addEventListener('click', () => sendAction('toggle-logo'));
-      panicClear.addEventListener('click', () => sendAction('toggle-clear-text'));
-      panicFreeze.addEventListener('click', () => sendAction('toggle-freeze'));
-
-      // Pánico rápido en púlpito
       pulpitPanicBlackout.addEventListener('click', () => sendAction('toggle-blackout'));
       pulpitPanicLogo.addEventListener('click', () => sendAction('toggle-logo'));
       pulpitPanicClear.addEventListener('click', () => sendAction('toggle-clear-text'));
       pulpitPanicFreeze.addEventListener('click', () => sendAction('toggle-freeze'));
+
+      // Ampliar Monitor en Vivo
+      function openMonitorZoom() {
+        monitorZoomModal.classList.add('open');
+        if (lastProjection) renderMonitorFrame(lastProjection);
+      }
+      monitorViewport.addEventListener('click', openMonitorZoom);
+      btnExpandMonitor.addEventListener('click', openMonitorZoom);
+      btnCloseMonitorZoom.addEventListener('click', () => monitorZoomModal.classList.remove('open'));
 
       // ---------------- CRONÓMETRO DE SERMÓN ----------------
       function formatTimerTime(secs) {
@@ -1419,9 +1567,9 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
 
       function updateTimerDisplay() {
         sermonTimerDisplay.textContent = formatTimerTime(sermonSeconds);
-        if (sermonSeconds >= 3000) { // 50 min
+        if (sermonSeconds >= 3000) {
           sermonTimerDisplay.className = 'timer-clock danger';
-        } else if (sermonSeconds >= 2400) { // 40 min
+        } else if (sermonSeconds >= 2400) {
           sermonTimerDisplay.className = 'timer-clock warning';
         } else {
           sermonTimerDisplay.className = 'timer-clock';
@@ -1456,89 +1604,169 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         timerStatusLabel.textContent = 'Pausado';
       });
 
-      // ---------------- SINCRONIZACIÓN EN TIEMPO REAL ----------------
+      // ---------------- PANTALLA MONITOR EN VIVO ----------------
+      function applyFallbackStage(stageEl, refEl, textEl, data) {
+        const content = data.activeContent || data;
+        const mod = data.module || data.activeModule || content.module || '';
+        const textColor = data.textColor === 'black' ? '#0f172a' : '#ffffff';
+        const bgCss = (data.bgPreview && data.bgPreview.css)
+          ? data.bgPreview.css
+          : 'radial-gradient(circle at center, #172554 0%, #050811 100%)';
+
+        if (data.isBlackout) {
+          stageEl.style.background = '#000000';
+          stageEl.style.color = '#ef4444';
+          refEl.style.display = 'block';
+          refEl.style.color = '#ef4444';
+          refEl.textContent = 'PANTALLA EN NEGRO (F1)';
+          textEl.textContent = 'La salida hacia el público está oculta.';
+          return;
+        }
+
+        if (data.isLogo) {
+          stageEl.style.background = 'radial-gradient(circle at center, #0f172a 0%, #000000 100%)';
+          stageEl.style.color = '#ffffff';
+          refEl.style.display = 'block';
+          refEl.style.color = '#38bdf8';
+          refEl.textContent = 'LOGOTIPO EN PANTALLA (F2)';
+          textEl.textContent = (data.churchIdentity && data.churchIdentity.name) || 'Identidad de la Iglesia';
+          return;
+        }
+
+        stageEl.style.background = bgCss;
+        stageEl.style.color = textColor;
+        refEl.style.color = data.textColor === 'black' ? '#1e3a8a' : '#7dd3fc';
+
+        if (data.isClearText) {
+          refEl.style.display = 'none';
+          textEl.textContent = '';
+          return;
+        }
+
+        const refText = content.reference || data.reference || '';
+        const bodyText = content.text || data.text || content.title || data.title || '';
+
+        if (refText) {
+          refEl.style.display = 'block';
+          refEl.textContent = refText;
+          refEl.style.order = (content.refPosition || data.refPosition) === 'top' ? '-1' : '1';
+        } else {
+          refEl.style.display = 'none';
+        }
+
+        if (mod === 'roulette' && data.winnerLabel) {
+          textEl.textContent = '🏆 ' + data.winnerLabel;
+        } else if (mod === 'spots' && !bodyText) {
+          textEl.textContent = '🎬 ' + (content.title || 'Reproduciendo video / imagen');
+        } else {
+          textEl.textContent = bodyText || 'Sin emisión activa en pantalla';
+        }
+      }
+
+      function renderMonitorFrame(state) {
+        const content = state.activeContent || state;
+        const frameUrl = state.monitorFrame || state.fallbackImage || content.monitorFrame || null;
+
+        if (frameUrl) {
+          monitorLiveImg.src = frameUrl;
+          monitorLiveImg.style.display = 'block';
+          monitorFallbackStage.style.display = 'none';
+          if (monitorZoomModal.classList.contains('open')) {
+            monitorZoomImg.src = frameUrl;
+            monitorZoomImg.style.display = 'block';
+            monitorZoomFallback.style.display = 'none';
+          }
+        } else {
+          monitorLiveImg.style.display = 'none';
+          monitorFallbackStage.style.display = 'flex';
+          applyFallbackStage(monitorFallbackStage, monitorFallbackRef, monitorFallbackText, state);
+          if (monitorZoomModal.classList.contains('open')) {
+            monitorZoomImg.style.display = 'none';
+            monitorZoomFallback.style.display = 'flex';
+            applyFallbackStage(monitorZoomFallback, monitorZoomRef, monitorZoomText, state);
+          }
+        }
+      }
+
       function applyState(state, info) {
         if (!state) return;
+        lastProjection = state;
 
-        // Estado Tally / Pánico
+        pulpitPanicBlackout.classList.toggle('active-state', Boolean(state.isBlackout));
+        pulpitPanicLogo.classList.toggle('active-state', Boolean(state.isLogo));
+        pulpitPanicClear.classList.toggle('active-state', Boolean(state.isClearText));
+        pulpitPanicFreeze.classList.toggle('active-state', Boolean(state.isFrozen));
+
+        let badgeText = '● EN VIVO';
+        let badgeColor = 'var(--accent-green)';
         if (state.isBlackout) {
-          panicBlackout.classList.add('active-blackout');
-          pulpitPanicBlackout.classList.add('active-state');
-          pulpitLiveBadge.textContent = '● EN NEGRO';
-          pulpitLiveBadge.style.color = 'var(--accent-red)';
-          mediaLiveMode.textContent = 'En Negro (F1)';
-        } else {
-          panicBlackout.classList.remove('active-blackout');
-          pulpitPanicBlackout.classList.remove('active-state');
-          pulpitLiveBadge.textContent = '● EN PANTALLA';
-          pulpitLiveBadge.style.color = 'var(--accent-green)';
+          badgeText = '● EN NEGRO';
+          badgeColor = 'var(--accent-red)';
+        } else if (state.isLogo) {
+          badgeText = '● LOGO';
+          badgeColor = 'var(--accent-blue)';
+        } else if (state.isFrozen) {
+          badgeText = '● CONGELADO';
+          badgeColor = 'var(--accent-purple)';
+        } else if (state.isClearText) {
+          badgeText = '● SOLO FONDO';
+          badgeColor = 'var(--accent-amber)';
         }
+        monitorLiveBadge.textContent = badgeText;
+        monitorLiveBadge.style.color = badgeColor;
+        zoomStatusBadge.textContent = badgeText + ' · IMA';
+        zoomStatusBadge.style.color = badgeColor;
 
-        if (state.isLogo) {
-          panicLogo.classList.add('active-logo');
-          pulpitPanicLogo.classList.add('active-state');
-          mediaLiveMode.textContent = 'Logo Institucional';
-        } else {
-          panicLogo.classList.remove('active-logo');
-          pulpitPanicLogo.classList.remove('active-state');
-        }
+        renderMonitorFrame(state);
 
-        if (state.isClearText) {
-          panicClear.classList.add('active-clear');
-          pulpitPanicClear.classList.add('active-state');
-        } else {
-          panicClear.classList.remove('active-clear');
-          pulpitPanicClear.classList.remove('active-state');
-        }
-
-        if (state.isFrozen) {
-          panicFreeze.classList.add('active-freeze');
-          pulpitPanicFreeze.classList.add('active-state');
-          mediaLiveMode.textContent = 'Congelado (F4)';
-        } else {
-          panicFreeze.classList.remove('active-freeze');
-          pulpitPanicFreeze.classList.remove('active-state');
-        }
-
-        // Contenido Activo (Diapositiva / Versículo / Corito)
         const content = state.activeContent || state;
-        const title = content.slideTitle || content.title || content.reference || 'Emisión Activa';
-        const text = content.text || content.notes || '';
+        const mod = state.module || state.activeModule || content.module || '';
+        const title = state.title || content.slideTitle || content.title || content.reference || 'En Espera';
+        const text = state.text !== undefined ? state.text : (content.text || content.notes || '');
 
         pulpitSlideTitle.textContent = title;
-        pulpitSlideSnippet.textContent = text || '—';
-        mediaLiveTitle.textContent = title;
-        mediaLiveSnippet.textContent = text ? text.slice(0, 100) + '...' : '—';
+        pulpitSlideSnippet.textContent = text || (mod ? 'Proyección activa en pantalla.' : 'Sin emisión activa.');
 
-        if (content.currentSlide && content.totalSlides) {
-          pulpitSlideCounter.textContent = 'Diapositiva ' + content.currentSlide + ' de ' + content.totalSlides;
-        } else if (content.activeModule === 'bible' || content.module === 'bible') {
-          pulpitSlideCounter.textContent = 'Biblia ' + (content.reference || '');
-        } else if (content.activeModule === 'choruses' || content.module === 'choruses') {
-          pulpitSlideCounter.textContent = 'Alabanza / Corito';
+        if (state.currentSlide && state.totalSlides) {
+          monitorSlideCounter.textContent = 'Diap. ' + state.currentSlide + ' / ' + state.totalSlides;
+        } else if (content.currentSlide && content.totalSlides) {
+          monitorSlideCounter.textContent = 'Diap. ' + content.currentSlide + ' / ' + content.totalSlides;
+        } else if (mod === 'bible') {
+          monitorSlideCounter.textContent = 'Biblia · ' + (state.reference || content.reference || 'En Vivo');
+        } else if (mod === 'choruses') {
+          monitorSlideCounter.textContent = 'Alabanzas / Coros';
+        } else if (mod === 'countdown') {
+          monitorSlideCounter.textContent = 'Cuenta Regresiva';
+        } else if (mod === 'roulette') {
+          monitorSlideCounter.textContent = 'Ruleta Dinámica';
+        } else if (mod === 'spots') {
+          monitorSlideCounter.textContent = 'Multimedia en TV';
         } else {
-          pulpitSlideCounter.textContent = 'En Vivo';
+          monitorSlideCounter.textContent = 'Pantalla IMA';
         }
 
-        if (info && info.ip) {
-          systemIpLabel.textContent = info.ip + ':' + (info.port || 4545);
+        if (state.nextSlideHint && state.nextSlideHint.label) {
+          pulpitNextHint.style.display = 'block';
+          pulpitNextHint.textContent = 'Siguiente (Diap. ' + state.nextSlideHint.slideNumber + '): ' + state.nextSlideHint.label;
+        } else {
+          pulpitNextHint.style.display = 'none';
+        }
+
+        if (info && info.ip && !isMqttConnected) {
+          updateConnectionBadge(true, 'Wi-Fi Local');
         }
       }
 
       async function fetchStatus() {
         const authToken = localStorage.getItem('bible_remote_token');
         try {
-          const res = await fetch(API_BASE + '/api/status', {
+          const res = await fetch((API_BASE || '') + '/api/status', {
             headers: authToken ? { 'X-Auth-Token': authToken } : {}
           });
-          if (res.status === 401 && authToken) {
-            localStorage.removeItem('bible_remote_token');
-            showPinScreen();
-            return;
-          }
-          const data = await res.json();
-          if (data.projection) {
-            applyState(data.projection, data);
+          if (res.ok) {
+            const data = await res.json();
+            updatePinConnectionStatus(true, 'Laptop IMA (Wi-Fi Local)');
+            if (data.projection) applyState(data.projection, data);
           }
         } catch (err) {}
       }
@@ -1546,7 +1774,7 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
       function startPolling() {
         stopPolling();
         fetchStatus();
-        pollTimer = setInterval(fetchStatus, 1200);
+        pollTimer = setInterval(fetchStatus, 950);
       }
 
       function stopPolling() {
@@ -1556,23 +1784,8 @@ set qos(a){this._setQos(a)},get retained(){return this._getRetained()},set retai
         }
       }
 
-      // Clic en la insignia de Sala en el header para cambiar de sala o PIN fácilmente
-      if (headerRoomBadge) {
-        headerRoomBadge.style.cursor = 'pointer';
-        headerRoomBadge.title = 'Toca para desconectar o cambiar PIN';
-        headerRoomBadge.addEventListener('click', () => {
-          localStorage.removeItem('bible_remote_pin');
-          savedPin = '';
-          enteredPin = '';
-          updatePinDots();
-          showPinScreen();
-        });
-      }
-
-      // Iniciar conexión MQTT de inmediato
       connectMqtt();
 
-      // Acceso directo instantáneo si viene del QR (?room=BIB-XXXX&pin=XXXX)
       if (urlPin && urlPin.length === 4 && /^[0-9]+$/.test(urlPin)) {
         enterRemote(urlPin);
       } else if (savedPin && savedPin.length === 4) {
