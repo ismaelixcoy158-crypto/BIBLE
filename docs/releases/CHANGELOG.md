@@ -4,6 +4,21 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.15] — 2026-12-11 (Búsqueda Directa en Internet con `Enter` y Consultas Paralelas más Rápidas en Coros)
+
+### Corrección de `Enter` y Prioridad Web en Coros (`choruses.js`, `choruses.repository.js`)
+- **Ejecución Inmediata y Sin Pérdida de Resultados al Pulsar `Enter` (`handleSearchEnterAction`, `ensureMainSearchReadyForEnter`):**
+  - Al pulsar `Enter` en `#inputChorusFilter` o en el HUD mientras la búsqueda web está pendiente o en curso (`pendingOnlineSearch`), espera o dispara de inmediato `searchOnline` sin duplicar ni cancelar la petición.
+  - Si el primer `Enter` carga resultados nuevos desde Internet, los muestra y abre la vista previa del primer canto conservando la lista web intacta (evitando que `resetChorusSearchView` los borre); al volver a pulsar `Enter` proyecta la diapositiva manteniendo visibles las versiones en línea.
+- **Evita Falsos Positivos Difusos (`hasStrongLocalMatch`) y Soporte Completo en Modal de Repertorio (`handlePickModalEnterAction`):**
+  - Si la coincidencia local es solo un acierto parcial difuso (sin todas las palabras buscadas), `Enter` prioriza y consulta Internet de inmediato seleccionando la alabanza web exacta.
+  - Al pulsar `Enter` en `#inputPickChorusSearch` sin coincidencias locales cargadas, espera o dispara automáticamente `searchOnline` para mostrar los resultados web listos para guardar y añadir con `Enter`.
+- **Menor Latencia en `ChorusesRepository.searchOnline`:**
+  - Paralelizadas con `Promise.allSettled` las consultas de candidatos Genius→LRCLIB y páginas de respaldo `Letras.com`.
+- **Pruebas y Documentación:** agregadas pruebas automatizadas para todos los flujos de `Enter` + Internet en `tests/unit/choruses-repository.test.js` y actualizado [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.14] — 2026-12-11 (Búsqueda Directa Automática en Internet sin Botones que Obstaculicen en Coros)
 
 ### Búsqueda Web Integrada y Limpia (`choruses.html`, `choruses.js`)

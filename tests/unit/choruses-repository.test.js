@@ -149,49 +149,101 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     }
   });
 
-  await t.test('ChorusesController soporta borrado inteligente (char/word/Delete), flechas y búsqueda automática en Internet sin botones', async () => {
+  const createMockChorusesController = ({ searchSpontaneous, searchOnline, projectSlide } = {}) => {
     const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
-    const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
-    assert.match(htmlSource, /hud-pill-del/);
-    assert.equal(htmlSource.includes('cardSearchInternetPrompt'), false, 'No debe existir tarjeta emergente obstruyendo la lista');
-    assert.equal(htmlSource.includes('pickModalInternetPrompt'), false, 'No debe existir tarjeta emergente en selector de repertorio');
-    assert.equal(htmlSource.includes('btnSearchInternetSidebar'), false, 'No debe existir botón manual de Internet obstruyendo el buscador');
-    assert.match(rawSource, /smartDeleteChorusSearch\(/);
-    assert.match(rawSource, /scheduleChorusSearch\(/);
-    assert.match(rawSource, /fetchAndAppendOnlineResults\(/);
-
     const scriptSource = rawSource
       .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
       .replace(/^export\s+class\s+ChorusesController/m, 'class ChorusesController');
 
-    const makeEl = (tag = 'div') => ({
-      tagName: tag.toUpperCase(),
-      style: { display: 'none' },
-      dataset: {},
-      value: '',
-      textContent: '',
-      innerHTML: '',
-      _children: [],
-      classList: {
-        _set: new Set(),
-        add(c) { this._set.add(c); },
-        remove(c) { this._set.delete(c); },
-        toggle(c, f) { if (f === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); } else if (f) this._set.add(c); else this._set.delete(c); },
-        contains(c) { return this._set.has(c); }
-      },
-      appendChild(child) { this._children.push(child); return child; },
-      remove() {},
-      querySelectorAll: () => [],
-      querySelector: (sel) => (sel && sel.includes('btn') ? makeEl('button') : null),
-      addEventListener() {},
-      focus() {},
-      blur() {},
-      scrollIntoView() {}
-    });
+    const makeEl = (tag = 'div') => {
+      const classSet = new Set();
+      const el = {
+        tagName: tag.toUpperCase(),
+        style: { display: 'none' },
+        dataset: {},
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        scrollTop: 0,
+        disabled: false,
+        _children: [],
+        _listeners: {},
+        get className() {
+          return Array.from(classSet).join(' ');
+        },
+        set className(val) {
+          classSet.clear();
+          String(val || '').split(/\s+/).filter(Boolean).forEach((c) => classSet.add(c));
+        },
+        classList: {
+          _set: classSet,
+          add(c) { classSet.add(c); },
+          remove(c) { classSet.delete(c); },
+          toggle(c, f) {
+            if (f === undefined) {
+              if (classSet.has(c)) classSet.delete(c);
+              else classSet.add(c);
+            } else if (f) {
+              classSet.add(c);
+            } else {
+              classSet.delete(c);
+            }
+          },
+          contains(c) { return classSet.has(c); }
+        },
+        appendChild(child) { this._children.push(child); return child; },
+        remove() {},
+        addEventListener(type, fn) { this._listeners[type] = fn; },
+        click() { return this._listeners.click?.({ stopPropagation() {}, preventDefault() {} }); },
+        closest: () => null,
+        focus() {},
+        blur() {},
+        scrollIntoView() {}
+      };
+      const collectByClass = (root, cls, acc = []) => {
+        for (const ch of root._children || []) {
+          if (ch.classList?.contains(cls)) acc.push(ch);
+          collectByClass(ch, cls, acc);
+        }
+        return acc;
+      };
+      el.querySelectorAll = (sel) => {
+        if (sel === '.chorus-item-card') return collectByClass(el, 'chorus-item-card');
+        if (sel === '.slide-card') return collectByClass(el, 'slide-card');
+        return [];
+      };
+      el.querySelector = (sel) => {
+        if (!sel) return null;
+        if (sel.includes('.online-item-card') && sel.includes('.btn-add-pick')) {
+          const onlineCards = collectByClass(el, 'online-item-card');
+          for (const card of onlineCards) {
+            const btn = collectByClass(card, 'btn-add-pick').find((b) => !b.disabled);
+            if (btn) return btn;
+          }
+          return null;
+        }
+        if (sel.includes('.btn-add-pick')) {
+          const existing = collectByClass(el, 'btn-add-pick').find((b) => !sel.includes(':not(:disabled)') || !b.disabled);
+          if (existing) return existing;
+          if (el.innerHTML.includes('btn-add-pick')) {
+            const btn = makeEl('button');
+            btn.className = 'btn-add-pick';
+            el._children.push(btn);
+            return btn;
+          }
+          return null;
+        }
+        if (sel.includes('.online-item-card')) return collectByClass(el, 'online-item-card')[0] || null;
+        if (sel.includes('.chorus-item-card')) return collectByClass(el, 'chorus-item-card')[0] || null;
+        if (sel.includes('btn')) return makeEl('button');
+        return null;
+      };
+      return el;
+    };
 
     const mockResults = [
-      { id: 1, title: 'Alabaré a mi Señor', lyrics: 'Alabaré' },
-      { id: 2, title: 'Como el ciervo brama', lyrics: 'Como el ciervo' }
+      { id: 1, title: 'Alabaré a mi Señor', lyrics: 'Alabaré, alabaré a mi Señor' },
+      { id: 2, title: 'Como el ciervo brama', lyrics: 'Como el ciervo brama por las aguas' }
     ];
     const mockOnlineResults = [
       {
@@ -207,6 +259,10 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     let reloadCalls = 0;
     let onlineCalls = 0;
     let lastOnlineQuery = '';
+    const projectedPayloads = [];
+    const playlistAdds = [];
+    const createdChoruses = [];
+
     const context = {
       ProjectionToolbarController: class {},
       BackgroundPickerController: class {},
@@ -221,13 +277,33 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         addEventListener() {},
         bibleAPI: {
           choruses: {
-            searchSpontaneous: async (q) => (q === 'way maker' ? [] : mockResults),
+            searchSpontaneous: searchSpontaneous || (async (q) => (q === 'way maker' ? [] : mockResults)),
             searchOnline: async (q) => {
               onlineCalls += 1;
               lastOnlineQuery = q;
+              if (searchOnline) return searchOnline(q, onlineCalls);
               return q === 'way maker' ? mockOnlineResults : [];
             },
-            getAll: async () => mockResults
+            getAll: async () => mockResults,
+            getById: async (id) => {
+              const found = mockResults.find((r) => r.id === id);
+              return found ? { ...found, slides: [found.lyrics] } : null;
+            },
+            projectSlide: async (payload) => {
+              projectedPayloads.push(payload);
+              if (projectSlide) return projectSlide(payload);
+            },
+            create: async (item) => {
+              const created = { id: 900 + createdChoruses.length, ...item };
+              createdChoruses.push(created);
+              return created;
+            },
+            addToPlaylist: async (plId, chId) => {
+              playlistAdds.push({ plId, chId });
+              return [];
+            },
+            getPlaylistItems: async () => playlistAdds.map((p, idx) => ({ id: p.chId, position: idx + 1 })),
+            getPlaylists: async () => [{ id: 10, name: 'Culto Domingo' }]
           }
         }
       },
@@ -249,12 +325,55 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.detailTitle = makeEl('h3');
     ctrl.detailCategory = makeEl('span');
     ctrl.slidesContainer = makeEl('div');
+    ctrl.inputPickChorusSearch = makeEl('input');
+    ctrl.btnClearPickChorusSearch = makeEl('button');
+    ctrl.pickChorusListContainer = makeEl('div');
+    ctrl.pickChorusSubtitle = makeEl('span');
     ctrl.currentCategoryFilter = '';
+    ctrl.activePlaylistId = 10;
+    ctrl.playlistItems = [];
+    ctrl.playlists = [{ id: 10, name: 'Culto Domingo' }];
     ctrl.isOnlineSearching = false;
     ctrl.searchRequestSeq = 0;
+    ctrl.pickSearchSeq = 0;
     ctrl.searchResultsItems = [];
     ctrl.activeSearchIndex = 0;
-    ctrl.loadChoruses = async () => { reloadCalls += 1; };
+    ctrl.selectedSlideIndex = 0;
+    ctrl.activeSearchQuery = '';
+    ctrl.lastLocalSearchResults = [];
+    ctrl.pendingOnlineSearch = null;
+    ctrl.completedOnlineQuery = null;
+    ctrl.pickDebounceTimer = null;
+    ctrl.pendingPickOnlineSearch = null;
+    ctrl.pickCompletedOnlineQuery = null;
+    ctrl.pickLastQuery = null;
+    ctrl.pickLastLocalList = [];
+    ctrl.loadChoruses = async () => {
+      reloadCalls += 1;
+      ctrl.renderChorusesList(mockResults);
+    };
+
+    return {
+      ctrl,
+      makeEl,
+      mockResults,
+      mockOnlineResults,
+      getStats: () => ({ reloadCalls, onlineCalls, lastOnlineQuery, projectedPayloads, playlistAdds, createdChoruses })
+    };
+  };
+
+  await t.test('ChorusesController soporta borrado inteligente (char/word/Delete), flechas y búsqueda automática en Internet sin botones', async () => {
+    const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
+    const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
+    assert.match(htmlSource, /hud-pill-del/);
+    assert.equal(htmlSource.includes('cardSearchInternetPrompt'), false, 'No debe existir tarjeta emergente obstruyendo la lista');
+    assert.equal(htmlSource.includes('pickModalInternetPrompt'), false, 'No debe existir tarjeta emergente en selector de repertorio');
+    assert.equal(htmlSource.includes('btnSearchInternetSidebar'), false, 'No debe existir botón manual de Internet obstruyendo el buscador');
+    assert.match(rawSource, /smartDeleteChorusSearch\(/);
+    assert.match(rawSource, /scheduleChorusSearch\(/);
+    assert.match(rawSource, /fetchAndAppendOnlineResults\(/);
+
+    const { ctrl, makeEl, mockResults, getStats } = createMockChorusesController();
 
     // Simular escritura libre con HUD
     ctrl.quickBuffer = 'alabar a dios';
@@ -276,7 +395,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(ctrl.searchInput.value, '');
     assert.equal(ctrl.hudElement.style.display, 'none');
     assert.equal(ctrl.btnClearSearch.style.display, 'none');
-    assert.ok(reloadCalls >= 1, 'Debe restaurar la biblioteca al limpiar búsqueda');
+    assert.ok(getStats().reloadCalls >= 1, 'Debe restaurar la biblioteca al limpiar búsqueda');
 
     // Navegación con flechas sobre resultados buscados
     const fakeCards = [makeEl('div'), makeEl('div')];
@@ -289,16 +408,85 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(fakeCards[0].classList.contains('keyboard-selected'), false);
 
     // Búsqueda automática y directa en Internet sin pulsar botón manual
-    ctrl.renderSlides = () => {};
-    ctrl.chorusesList.querySelectorAll = () => [];
     const reqId = ++ctrl.searchRequestSeq;
     await ctrl.executeChorusSearch('way maker', reqId, { immediateOnline: true });
-    assert.equal(onlineCalls, 1, 'Debe consultar Internet automáticamente');
-    assert.equal(lastOnlineQuery, 'way maker');
+    assert.equal(getStats().onlineCalls, 1, 'Debe consultar Internet automáticamente');
+    assert.equal(getStats().lastOnlineQuery, 'way maker');
     assert.equal(ctrl.searchResultsItems.length, 1);
     assert.equal(ctrl.searchResultsItems[0].isOnline, true);
     assert.equal(ctrl.currentChorus.isOnline, true);
     assert.equal(ctrl.currentChorus.title, 'Way Maker (Sinach)');
+  });
+
+  await t.test('ChorusesController al pulsar Enter ejecuta o espera búsqueda en Internet, conserva resultados y añade en modal', async () => {
+    // 1. Primer Enter sin resultados previos carga Internet sin borrar la lista; segundo Enter proyecta sin limpiar resultados web
+    const first = createMockChorusesController();
+    first.ctrl.searchInput.value = 'way maker';
+    first.ctrl.quickBuffer = 'way maker';
+
+    await first.ctrl.handleSearchEnterAction('way maker', { fromHud: false });
+    assert.equal(first.getStats().onlineCalls, 1, 'Enter debe disparar búsqueda online inmediata');
+    assert.equal(first.ctrl.searchResultsItems.length, 1);
+    assert.equal(first.ctrl.searchResultsItems[0].isOnline, true);
+    assert.equal(first.ctrl.currentChorus.title, 'Way Maker (Sinach)');
+    assert.equal(first.getStats().reloadCalls, 0, 'Primer Enter NO debe borrar los resultados encontrados en Internet');
+    assert.equal(first.getStats().projectedPayloads.length, 0, 'Primer Enter abre vista previa para elegir versión en Internet');
+
+    await first.ctrl.handleSearchEnterAction('way maker', { fromHud: false });
+    assert.equal(first.getStats().onlineCalls, 1, 'Segundo Enter no debe repetir consulta online ya completada');
+    assert.equal(first.getStats().projectedPayloads.length, 1, 'Segundo Enter debe proyectar el canto seleccionado');
+    assert.equal(first.getStats().reloadCalls, 0, 'Debe conservar la lista de resultados web tras proyectar');
+
+    // 2. Coincidencia difusa parcial local (sin todas las palabras) NO debe ocultar Internet al pulsar Enter
+    let resolveInFlight;
+    const fuzzyCtrl = createMockChorusesController({
+      searchSpontaneous: async () => [{ id: 616, title: 'Eres mi bendición', lyrics: 'Bendición en mi vida' }],
+      searchOnline: () => new Promise((resolve) => {
+        resolveInFlight = () => resolve([
+          {
+            title: 'Hermoso Eres',
+            artist: 'Marcos Witt',
+            lyrics: 'En mi corazón hay una canción',
+            slides: ['En mi corazón hay una canción'],
+            match_snippet: 'En mi corazón',
+            isOnline: true
+          }
+        ]);
+      })
+    });
+
+    await fuzzyCtrl.ctrl.executeChorusSearch('hermoso eres', ++fuzzyCtrl.ctrl.searchRequestSeq, { immediateOnline: false });
+    assert.equal(fuzzyCtrl.ctrl.searchResultsItems.length, 1, 'Inicialmente solo hay coincidencia parcial local');
+    // Simular que la búsqueda en línea ya arrancó y está en vuelo cuando el usuario pulsa Enter
+    const pendingPromise = fuzzyCtrl.ctrl.fetchAndAppendOnlineResults('hermoso eres', fuzzyCtrl.ctrl.searchRequestSeq, fuzzyCtrl.ctrl.lastLocalSearchResults, false, { prioritizeOnline: true });
+    const enterPromise = fuzzyCtrl.ctrl.handleSearchEnterAction('hermoso eres', { fromHud: false });
+    resolveInFlight();
+    await Promise.all([pendingPromise, enterPromise]);
+    assert.equal(fuzzyCtrl.getStats().onlineCalls, 1, 'Debe esperar la consulta online en vuelo sin duplicar');
+    assert.equal(fuzzyCtrl.ctrl.searchResultsItems.length, 2);
+    assert.equal(fuzzyCtrl.ctrl.activeSearchIndex, 1, 'Debe priorizar el resultado exacto de Internet sobre el parcial difuso');
+    assert.equal(fuzzyCtrl.ctrl.currentChorus.title, 'Hermoso Eres (Marcos Witt)');
+
+    // 3. Coincidencia local fuerte (todas las palabras) + Enter debe proyectar al instante sin bloquearse en red
+    const localCtrl = createMockChorusesController();
+    await localCtrl.ctrl.handleSearchEnterAction('alabare', { fromHud: false });
+    assert.equal(localCtrl.getStats().onlineCalls, 0, 'Coincidencia local sólida no debe bloquear Enter esperando Internet');
+    assert.equal(localCtrl.getStats().projectedPayloads.length, 1);
+    assert.equal(localCtrl.getStats().projectedPayloads[0].title, 'Alabaré a mi Señor');
+    assert.equal(localCtrl.getStats().reloadCalls, 1, 'Coincidencia local proyectada limpia búsqueda rápida');
+
+    // 4. Modal Repertorio (Añadir Cantos): primer Enter carga resultados web pendientes; segundo Enter guarda y añade
+    const modalCtrl = createMockChorusesController();
+    modalCtrl.ctrl.inputPickChorusSearch.value = 'way maker';
+    await modalCtrl.ctrl.handlePickModalEnterAction();
+    assert.equal(modalCtrl.getStats().onlineCalls, 1, 'Enter en modal sin coincidencias locales debe cargar Internet inmediatamente');
+    assert.ok(modalCtrl.ctrl.pickChorusListContainer.querySelector('.online-item-card'), 'Debe mostrar tarjetas online en el modal');
+    assert.equal(modalCtrl.getStats().playlistAdds.length, 0, 'Primer Enter muestra las opciones web antes de guardar');
+
+    await modalCtrl.ctrl.handlePickModalEnterAction();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(modalCtrl.getStats().createdChoruses.length, 1, 'Segundo Enter debe guardar el canto web en la biblioteca');
+    assert.equal(modalCtrl.getStats().playlistAdds.length, 1, 'Segundo Enter debe añadir el canto al repertorio');
   });
 });
 

@@ -665,7 +665,7 @@ class ChorusesRepository {
       try {
         const geniusUrl = `https://genius.com/api/search/multi?q=${encodeURIComponent(q)}`;
         const genRes = await fetch(geniusUrl, {
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(4500),
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
         });
         if (genRes.ok) {
@@ -682,44 +682,45 @@ class ChorusesRepository {
             });
           });
 
-          // Para los títulos descubiertos por la letra, consultar sus letras completas en LRCLIB
-          for (const cand of candidateTracks.slice(0, 5)) {
-            let lrcTrackUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(cand.title)}`;
-            if (cand.artist) {
-              lrcTrackUrl += `&artist_name=${encodeURIComponent(cand.artist)}`;
-            }
-            try {
+          // Consultar en paralelo las letras completas en LRCLIB para los títulos descubiertos por la letra
+          const trackLookups = await Promise.allSettled(
+            candidateTracks.slice(0, 5).map(async (cand) => {
+              let lrcTrackUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(cand.title)}`;
+              if (cand.artist) {
+                lrcTrackUrl += `&artist_name=${encodeURIComponent(cand.artist)}`;
+              }
               let trRes = await fetch(lrcTrackUrl, {
                 signal: AbortSignal.timeout(3000),
                 headers: { 'User-Agent': 'BIBLE-Church-Media-System/1.0' }
               });
               let trData = trRes.ok ? await trRes.json() : [];
               if ((!Array.isArray(trData) || trData.length === 0) && cand.artist) {
-                // Reintentar solo por el título de la canción si falló con el artista
                 const fallbackUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(cand.title)}`;
                 const fbRes = await fetch(fallbackUrl, {
-                  signal: AbortSignal.timeout(3000),
+                  signal: AbortSignal.timeout(2500),
                   headers: { 'User-Agent': 'BIBLE-Church-Media-System/1.0' }
                 });
                 if (fbRes.ok) trData = await fbRes.json();
               }
+              return trData;
+            })
+          );
 
-              if (Array.isArray(trData)) {
-                for (const it of trData) {
-                  if (!it.plainLyrics && !it.syncedLyrics) continue;
-                  const lyrics = (it.plainLyrics || it.syncedLyrics.replace(/\[\d{2}:\d{2}\.\d{2}\]/g, '')).trim();
-                  if (lyrics) {
-                    addResult({
-                      title: it.trackName,
-                      artist: it.artistName,
-                      album: it.albumName,
-                      lyrics
-                    });
-                    break;
-                  }
-                }
+          for (const outcome of trackLookups) {
+            if (outcome.status !== 'fulfilled' || !Array.isArray(outcome.value)) continue;
+            for (const it of outcome.value) {
+              if (!it.plainLyrics && !it.syncedLyrics) continue;
+              const lyrics = (it.plainLyrics || it.syncedLyrics.replace(/\[\d{2}:\d{2}\.\d{2}\]/g, '')).trim();
+              if (lyrics) {
+                addResult({
+                  title: it.trackName,
+                  artist: it.artistName,
+                  album: it.albumName,
+                  lyrics
+                });
+                break;
               }
-            } catch (e) {}
+            }
             if (results.length >= 12) break;
           }
         }
@@ -733,7 +734,7 @@ class ChorusesRepository {
       try {
         const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q + ' letra cristiana')}`;
         const ddgRes = await fetch(ddgUrl, {
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(4500),
           headers: {
             'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Accept': 'text/html',
@@ -742,38 +743,42 @@ class ChorusesRepository {
         });
         if (ddgRes.ok) {
           const html = await ddgRes.text();
-          const urlMatches = [...html.matchAll(/class="result__url"[^>]*href="([^"]+)"/g)];
-          for (const um of urlMatches.slice(0, 3)) {
-            let rawUrl = um[1];
+          const urlMatches = [...html.matchAll(/class="result__(?:url|a)"[^>]*href="([^"]+)"/g)];
+          const targetUrls = [];
+          for (const um of urlMatches) {
+            const rawUrl = um[1];
             const uddgMatch = rawUrl.match(/uddg=([^&]+)/);
             const targetUrl = uddgMatch ? decodeURIComponent(uddgMatch[1]) : rawUrl;
-            if (targetUrl.includes('letras.com')) {
-              try {
-                const lRes = await fetch(targetUrl, {
-                  signal: AbortSignal.timeout(4000),
-                  headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-                });
-                if (lRes.ok) {
-                  const lHtml = await lRes.text();
-                  const h1Match = lHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-                  const title = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : q;
-                  const pMatches = [...lHtml.matchAll(/<p>([\s\S]*?)<\/p>/g)];
-                  let lyrics = pMatches.map(p => p[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim()).filter(Boolean).join('\n\n');
-                  lyrics = lyrics
-                    .replace(/Paga una vez[\s\S]*$/i, '')
-                    .replace(/Enviada por[\s\S]*$/i, '')
-                    .replace(/¿Viste algún error\?[\s\S]*$/i, '')
-                    .trim();
-                  if (lyrics) {
-                    addResult({
-                      title,
-                      artist: 'Letras.com',
-                      album: '',
-                      lyrics
-                    });
-                  }
-                }
-              } catch (e) {}
+            if (targetUrl.includes('letras.com') && !targetUrls.includes(targetUrl)) {
+              targetUrls.push(targetUrl);
+              if (targetUrls.length >= 3) break;
+            }
+          }
+
+          const letrasLookups = await Promise.allSettled(
+            targetUrls.map(async (targetUrl) => {
+              const lRes = await fetch(targetUrl, {
+                signal: AbortSignal.timeout(3500),
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+              });
+              if (!lRes.ok) return null;
+              const lHtml = await lRes.text();
+              const h1Match = lHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+              const title = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : q;
+              const pMatches = [...lHtml.matchAll(/<p>([\s\S]*?)<\/p>/g)];
+              let lyrics = pMatches.map(p => p[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim()).filter(Boolean).join('\n\n');
+              lyrics = lyrics
+                .replace(/Paga una vez[\s\S]*$/i, '')
+                .replace(/Enviada por[\s\S]*$/i, '')
+                .replace(/¿Viste algún error\?[\s\S]*$/i, '')
+                .trim();
+              return lyrics ? { title, artist: 'Letras.com', album: '', lyrics } : null;
+            })
+          );
+
+          for (const outcome of letrasLookups) {
+            if (outcome.status === 'fulfilled' && outcome.value) {
+              addResult(outcome.value);
             }
           }
         }

@@ -31,11 +31,20 @@ export class ChorusesController {
     this.lastMatchChorus = null;
     this.searchDebounceTimer = null;
     this.autoOnlineSearchTimer = null;
+    this.pickSearchDebounceTimer = null;
     this.pickOnlineSearchTimer = null;
     this.searchRequestSeq = 0;
     this.searchResultsItems = [];
     this.activeSearchIndex = 0;
+    this.activeSearchQuery = '';
+    this.lastLocalSearchResults = [];
+    this.pendingOnlineSearch = null;
+    this.completedOnlineQuery = null;
     this.pickSearchSeq = 0;
+    this.pickLastQuery = null;
+    this.pickLastLocalList = [];
+    this.pendingPickOnlineSearch = null;
+    this.pickCompletedOnlineQuery = null;
 
     this.btnProjectSlide = document.getElementById('btnProjectActiveSlide');
     this.btnOpenModal = document.getElementById('btnOpenNewChorusModal');
@@ -305,11 +314,61 @@ export class ChorusesController {
       doSave();
     });
 
+    card._chorusItem = chorusItem;
     card.addEventListener('click', () => {
       this.selectOnlineChorus(chorusItem);
     });
 
     return card;
+  }
+
+  escapeHtml(text) {
+    return String(text || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  normalizeSearchText(text) {
+    return String(text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  extractMeaningfulQueryTokens(query) {
+    const rawTokens = this.normalizeSearchText(query).split(' ').filter(Boolean);
+    const stop = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'y', 'o', 'a', 'en', 'al']);
+    const meaningful = rawTokens.filter((w) => w.length >= 2 && !stop.has(w));
+    if (meaningful.length > 0) return meaningful;
+    const len2 = rawTokens.filter((w) => w.length >= 2);
+    return len2.length > 0 ? len2 : rawTokens;
+  }
+
+  /**
+   * Determina si la biblioteca local contiene al menos una coincidencia sólida (todas las palabras clave),
+   * evitando que coincidencias difusas parciales oculten o retrasen la búsqueda directa en Internet.
+   */
+  hasStrongLocalMatch(query, localResults) {
+    const tokens = this.extractMeaningfulQueryTokens(query);
+    if (!tokens.length || !Array.isArray(localResults) || localResults.length === 0) {
+      return false;
+    }
+
+    const candidates = localResults.slice(0, 8);
+    return candidates.some((c) => {
+      const haystack = this.normalizeSearchText(`${c?.title || ''} ${c?.lyrics || ''}`);
+      if (!haystack) return false;
+      const hayWords = haystack.split(' ');
+      return tokens.every((tk) => (
+        hayWords.some((hw) => hw === tk || (tk.length >= 3 && hw.startsWith(tk)))
+      ));
+    });
   }
 
   /**
@@ -335,9 +394,15 @@ export class ChorusesController {
   scheduleChorusSearch(delayMs = 75, { showFloatingHud = true } = {}) {
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.autoOnlineSearchTimer);
+    this.autoOnlineSearchTimer = null;
     this.isOnlineSearching = false;
 
     const raw = (this.quickBuffer || '').trim();
+    if (this.activeSearchQuery !== raw) {
+      this.completedOnlineQuery = null;
+      this.pendingOnlineSearch = null;
+    }
+
     if (this.hudRawBuffer) {
       this.hudRawBuffer.textContent = raw || '—';
     }
@@ -365,6 +430,7 @@ export class ChorusesController {
   async executeChorusSearch(rawQuery, reqId = ++this.searchRequestSeq, { immediateOnline = false } = {}) {
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.autoOnlineSearchTimer);
+    this.autoOnlineSearchTimer = null;
 
     const clean = (rawQuery || '').trim();
     if (!clean) {
@@ -381,11 +447,16 @@ export class ChorusesController {
     }
 
     const localList = Array.isArray(localResults) ? localResults : [];
+    const strongLocal = this.hasStrongLocalMatch(clean, localList);
+    this.activeSearchQuery = clean;
+    this.lastLocalSearchResults = localList;
     this.searchResultsItems = [...localList];
     this.activeSearchIndex = 0;
     this.lastMatchChorus = this.searchResultsItems[0] || null;
 
-    if (isPlaylistTab) {
+    const canSearchOnline = clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+
+    if (isPlaylistTab && localList.length > 0) {
       this.renderPlaylistSearchResults(localList);
     } else if (localList.length > 0) {
       this.renderChorusesList(localList);
@@ -393,11 +464,11 @@ export class ChorusesController {
         this.chorusCountHeader.textContent = `Coritos (${localList.length})`;
       }
       this.updateSearchKeyboardSelection(0);
-    } else if (clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
+    } else if (canSearchOnline) {
       if (this.chorusesList) {
         this.chorusesList.innerHTML = `
           <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${clean}" en Internet...</div>
+            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${this.escapeHtml(clean)}" en Internet...</div>
             <div style="font-size: 11px;">Consultando alabanzas en línea automáticamente...</div>
           </div>
         `;
@@ -405,6 +476,8 @@ export class ChorusesController {
       if (this.chorusCountHeader) {
         this.chorusCountHeader.textContent = 'Buscando web...';
       }
+    } else if (isPlaylistTab) {
+      this.renderPlaylistSearchResults([]);
     } else {
       this.renderChorusesList([]);
       if (this.chorusCountHeader) {
@@ -415,111 +488,234 @@ export class ChorusesController {
     if (this.hudMatchTitle) {
       this.hudMatchTitle.textContent = this.lastMatchChorus
         ? this.lastMatchChorus.title
-        : (clean.length >= 3 ? 'Buscando en Internet...' : 'Sin coincidencias');
+        : (canSearchOnline ? 'Buscando en Internet...' : 'Sin coincidencias');
     }
 
     // Búsqueda automática y directa en Internet (sin requerir botones ni banners)
-    if (clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
-      if (immediateOnline && localList.length === 0) {
-        await this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab);
+    if (canSearchOnline) {
+      if (immediateOnline && !strongLocal) {
+        await this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab, { prioritizeOnline: true });
       } else {
-        const onlineDelay = localList.length === 0 ? 120 : 280;
+        const onlineDelay = localList.length === 0 ? 120 : (strongLocal ? 280 : 140);
         this.autoOnlineSearchTimer = setTimeout(() => {
-          this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab);
+          this.autoOnlineSearchTimer = null;
+          this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab, {
+            prioritizeOnline: !strongLocal
+          });
         }, onlineDelay);
       }
     }
   }
 
-  async fetchAndAppendOnlineResults(query, reqId, localList, isPlaylistTab) {
+  async fetchAndAppendOnlineResults(query, reqId, localList, isPlaylistTab, { prioritizeOnline = false } = {}) {
     if (reqId !== this.searchRequestSeq || this.isOnlineSearching || !this.chorusesList) {
-      return;
+      return [];
     }
 
-    let statusFooter = null;
-    if (localList.length > 0) {
-      statusFooter = document.createElement('div');
-      statusFooter.className = 'online-loading-status';
-      statusFooter.style.cssText = 'padding: 8px 12px; font-size: 11px; color: var(--text-muted); text-align: center;';
-      statusFooter.textContent = `Buscando más en Internet para "${query}"...`;
-      this.chorusesList.appendChild(statusFooter);
-    }
+    const run = (async () => {
+      let statusFooter = null;
+      if (localList.length > 0) {
+        this.chorusesList.querySelector?.('.online-loading-status')?.remove?.();
+        statusFooter = document.createElement('div');
+        statusFooter.className = 'online-loading-status';
+        statusFooter.style.cssText = 'padding: 8px 12px; font-size: 11px; color: var(--text-muted); text-align: center;';
+        statusFooter.textContent = `Buscando más en Internet para "${query}"...`;
+        this.chorusesList.appendChild(statusFooter);
+      }
 
-    try {
-      const onlineRaw = await window.bibleAPI.choruses.searchOnline(query);
-      if (reqId !== this.searchRequestSeq || this.isOnlineSearching) return;
+      try {
+        const onlineRaw = await window.bibleAPI.choruses.searchOnline(query);
+        if (reqId !== this.searchRequestSeq || this.isOnlineSearching) return [];
 
-      statusFooter?.remove?.();
-      this.chorusesList.querySelector?.('.online-loading-status')?.remove?.();
+        statusFooter?.remove?.();
+        this.chorusesList.querySelector?.('.online-loading-status')?.remove?.();
 
-      const localTitleKeys = new Set(localList.map((c) => this.normalizeTitleKey(c.title)));
-      const onlineList = (Array.isArray(onlineRaw) ? onlineRaw : [])
-        .filter((c) => c && c.title && !localTitleKeys.has(this.normalizeTitleKey(c.title)))
-        .map((c) => ({ ...c, isOnline: true }));
+        const localTitleKeys = new Set(localList.map((c) => this.normalizeTitleKey(c.title)));
+        const onlineList = (Array.isArray(onlineRaw) ? onlineRaw : [])
+          .filter((c) => c && c.title && !localTitleKeys.has(this.normalizeTitleKey(c.title)))
+          .map((c) => ({ ...c, isOnline: true }));
 
-      if (onlineList.length === 0) {
-        if (localList.length === 0) {
-          this.renderChorusesList([]);
-          if (this.chorusCountHeader) {
-            this.chorusCountHeader.textContent = 'Coritos (0)';
+        this.completedOnlineQuery = query;
+
+        if (onlineList.length === 0) {
+          if (localList.length === 0) {
+            this.chorusesList.innerHTML = `
+              <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+                No se encontraron coritos locales ni en Internet para "<strong>${this.escapeHtml(query)}</strong>".
+              </div>
+            `;
+            if (this.chorusCountHeader) {
+              this.chorusCountHeader.textContent = 'Coritos (0)';
+            }
+            if (this.hudMatchTitle) {
+              this.hudMatchTitle.textContent = 'Sin coincidencias';
+            }
           }
-          if (this.hudMatchTitle) {
-            this.hudMatchTitle.textContent = 'Sin coincidencias';
+          return [];
+        }
+
+        if (localList.length === 0) {
+          this.chorusesList.innerHTML = '';
+        }
+
+        const infoHeader = document.createElement('div');
+        infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); margin-top: 4px;';
+        infoHeader.innerHTML = `
+          <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>Encontrados en Internet:</span>
+          </span>
+          <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
+        `;
+        this.chorusesList.appendChild(infoHeader);
+
+        const isRepMode = isPlaylistTab && Boolean(this.activePlaylistId);
+        onlineList.forEach((c) => {
+          this.chorusesList.appendChild(this.buildOnlineChorusCardElement(c, { isRepMode }));
+        });
+
+        this.searchResultsItems = [...localList, ...onlineList];
+        if (this.chorusCountHeader && !isPlaylistTab) {
+          this.chorusCountHeader.textContent = localList.length > 0
+            ? `Coritos (${localList.length} + ${onlineList.length} web)`
+            : `Internet (${onlineList.length})`;
+        }
+
+        if (localList.length === 0 || prioritizeOnline) {
+          this.updateSearchKeyboardSelection(localList.length);
+          this.selectOnlineChorus(onlineList[0]);
+        }
+        return onlineList;
+      } catch {
+        statusFooter?.remove?.();
+        if (reqId === this.searchRequestSeq) {
+          this.completedOnlineQuery = query;
+          if (localList.length === 0) {
+            this.renderChorusesList([]);
           }
         }
-        return;
+        return [];
+      } finally {
+        if (this.pendingOnlineSearch?.reqId === reqId) {
+          this.pendingOnlineSearch = null;
+        }
       }
+    })();
 
-      if (localList.length === 0) {
-        this.chorusesList.innerHTML = '';
-      }
+    this.pendingOnlineSearch = { query, reqId, promise: run };
+    return run;
+  }
 
-      const infoHeader = document.createElement('div');
-      infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); margin-top: 4px;';
-      infoHeader.innerHTML = `
-        <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-          <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>Encontrados en Internet:</span>
-        </span>
-        <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
-      `;
-      this.chorusesList.appendChild(infoHeader);
+  /**
+   * Garantiza al pulsar Enter que cualquier búsqueda local o en Internet pendiente/en curso termine de cargarse.
+   */
+  async ensureMainSearchReadyForEnter(rawQuery) {
+    const clean = (rawQuery || '').trim();
+    clearTimeout(this.searchDebounceTimer);
+    if (!clean) return { executedOnlineNow: false };
 
-      const isRepMode = isPlaylistTab && Boolean(this.activePlaylistId);
-      onlineList.forEach((c) => {
-        this.chorusesList.appendChild(this.buildOnlineChorusCardElement(c, { isRepMode }));
-      });
+    const canSearchOnline = clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
 
-      this.searchResultsItems = [...localList, ...onlineList];
-      if (this.chorusCountHeader && !isPlaylistTab) {
-        this.chorusCountHeader.textContent = localList.length > 0
-          ? `Coritos (${localList.length} + ${onlineList.length} web)`
-          : `Internet (${onlineList.length})`;
-      }
-
-      if (localList.length === 0) {
-        this.updateSearchKeyboardSelection(0);
-        this.selectOnlineChorus(onlineList[0]);
-      }
-    } catch {
-      statusFooter?.remove?.();
-      if (reqId === this.searchRequestSeq && localList.length === 0) {
-        this.renderChorusesList([]);
-      }
+    if (
+      this.pendingOnlineSearch &&
+      this.pendingOnlineSearch.query === clean &&
+      this.pendingOnlineSearch.reqId === this.searchRequestSeq
+    ) {
+      const wasCompleted = this.completedOnlineQuery === clean;
+      await this.pendingOnlineSearch.promise;
+      return { executedOnlineNow: !wasCompleted && this.completedOnlineQuery === clean };
     }
+
+    const needsRun = this.activeSearchQuery !== clean || (
+      this.searchResultsItems.length === 0 && this.completedOnlineQuery !== clean
+    );
+
+    if (needsRun) {
+      clearTimeout(this.autoOnlineSearchTimer);
+      this.autoOnlineSearchTimer = null;
+      this.quickBuffer = this.searchInput ? this.searchInput.value : clean;
+      await this.executeChorusSearch(clean, ++this.searchRequestSeq, { immediateOnline: true });
+      const fetchedOnline = canSearchOnline && this.completedOnlineQuery === clean &&
+        this.searchResultsItems.some((item) => item?.isOnline);
+      return { executedOnlineNow: fetchedOnline };
+    }
+
+    const strongLocal = this.hasStrongLocalMatch(clean, this.lastLocalSearchResults || []);
+    if (canSearchOnline && this.completedOnlineQuery !== clean && (!strongLocal || this.searchResultsItems.length === 0)) {
+      clearTimeout(this.autoOnlineSearchTimer);
+      this.autoOnlineSearchTimer = null;
+      const isPlaylistTab = this.currentCategoryFilter === 'playlist';
+      const localList = this.lastLocalSearchResults || [];
+      const fetched = await this.fetchAndAppendOnlineResults(clean, this.searchRequestSeq, localList, isPlaylistTab, {
+        prioritizeOnline: !strongLocal
+      });
+      return { executedOnlineNow: Array.isArray(fetched) && fetched.length > 0 };
+    }
+
+    return { executedOnlineNow: false };
+  }
+
+  /**
+   * Unifica el comportamiento de Enter para el buscador lateral y el HUD flotante:
+   * - Si la búsqueda en Internet aún no se había mostrado para esta consulta, primero la carga y muestra resultados sin borrarlos.
+   * - Si los resultados ya están visibles (o el corito es local exacto), activa/proyecta y conserva los resultados web en pantalla.
+   */
+  async handleSearchEnterAction(rawQuery, { fromHud = false } = {}) {
+    const clean = (rawQuery || '').trim();
+    if (!clean) return false;
+
+    const { executedOnlineNow } = await this.ensureMainSearchReadyForEnter(clean);
+    const selectedMatch = this.searchResultsItems[this.activeSearchIndex] || this.searchResultsItems[0] || this.lastMatchChorus;
+
+    if (selectedMatch) {
+      await this.activateChorusSearchItem(selectedMatch);
+
+      if (executedOnlineNow && selectedMatch.isOnline && !fromHud) {
+        if (this.hudMatchTitle) {
+          this.hudMatchTitle.textContent = `${selectedMatch.title} (Enter para proyectar)`;
+        }
+        return true;
+      }
+
+      await this.projectSelectedSlide();
+      if (selectedMatch.isOnline) {
+        this.hideHUD();
+      } else {
+        await this.resetChorusSearchView({ preserveSelection: true });
+      }
+      if (!fromHud) {
+        this.searchInput?.blur();
+      }
+      return true;
+    }
+
+    const fallbackCard = this.chorusesList?.querySelector('.chorus-item-card');
+    const fallbackId = fallbackCard ? parseInt(fallbackCard.dataset.id, 10) : null;
+    if (fallbackId) {
+      await this.selectChorus(fallbackId);
+      await this.projectSelectedSlide();
+      await this.resetChorusSearchView({ preserveSelection: true });
+      if (!fromHud) {
+        this.searchInput?.blur();
+      }
+      return true;
+    }
+
+    return false;
   }
 
   updateSearchKeyboardSelection(targetIdx = 0) {
     if (!this.chorusesList) return;
     const cards = Array.from(this.chorusesList.querySelectorAll('.chorus-item-card'));
-    if (cards.length === 0) {
+    const totalCount = cards.length > 0 ? cards.length : this.searchResultsItems.length;
+    if (totalCount === 0) {
       this.activeSearchIndex = 0;
       this.lastMatchChorus = null;
       if (this.hudMatchTitle) this.hudMatchTitle.textContent = 'Sin coincidencias';
       return;
     }
 
-    const clamped = Math.max(0, Math.min(targetIdx, cards.length - 1));
+    const clamped = Math.max(0, Math.min(targetIdx, totalCount - 1));
     this.activeSearchIndex = clamped;
     cards.forEach((card, idx) => {
       card.classList.toggle('keyboard-selected', idx === clamped);
@@ -530,6 +726,11 @@ export class ChorusesController {
     const matched = this.searchResultsItems[clamped];
     if (matched) {
       this.lastMatchChorus = matched;
+      if (matched.isOnline) {
+        this.selectOnlineChorus(matched);
+      } else if (this.currentChorus?.isOnline && matched.id) {
+        this.selectChorus(matched.id);
+      }
       if (this.hudMatchTitle) {
         this.hudMatchTitle.textContent = matched.title;
       }
@@ -577,8 +778,13 @@ export class ChorusesController {
   async resetChorusSearchView({ preserveSelection = true } = {}) {
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.autoOnlineSearchTimer);
+    this.autoOnlineSearchTimer = null;
     this.searchRequestSeq += 1;
     this.isOnlineSearching = false;
+    this.activeSearchQuery = '';
+    this.lastLocalSearchResults = [];
+    this.pendingOnlineSearch = null;
+    this.completedOnlineQuery = null;
     this.hideHUD();
     this.searchResultsItems = [];
     this.activeSearchIndex = 0;
@@ -1198,7 +1404,13 @@ export class ChorusesController {
   }
 
   async closePickChorusModal() {
+    clearTimeout(this.pickSearchDebounceTimer);
     clearTimeout(this.pickOnlineSearchTimer);
+    this.pickOnlineSearchTimer = null;
+    this.pendingPickOnlineSearch = null;
+    this.pickCompletedOnlineQuery = null;
+    this.pickLastQuery = null;
+    this.pickLastLocalList = [];
     this.pickSearchSeq += 1;
     if (this.modalPickChorus) {
       this.modalPickChorus.style.display = 'none';
@@ -1281,12 +1493,17 @@ export class ChorusesController {
     return itemEl;
   }
 
-  async searchAndRenderPickChoruses(queryText, pickReqId = ++this.pickSearchSeq) {
+  async searchAndRenderPickChoruses(queryText, pickReqId = ++this.pickSearchSeq, { immediateOnline = false } = {}) {
     if (!this.pickChorusListContainer) return;
     clearTimeout(this.pickOnlineSearchTimer);
+    this.pickOnlineSearchTimer = null;
     this.isPickOnlineSearching = false;
     try {
       const q = (queryText || '').trim();
+      if (this.pickLastQuery !== q) {
+        this.pickCompletedOnlineQuery = null;
+        this.pendingPickOnlineSearch = null;
+      }
       if (this.btnClearPickChorusSearch) {
         this.btnClearPickChorusSearch.style.display = q ? 'block' : 'none';
       }
@@ -1295,20 +1512,23 @@ export class ChorusesController {
       if (pickReqId !== this.pickSearchSeq || this.isPickOnlineSearching) return;
 
       const localList = Array.isArray(results) ? results : [];
+      this.pickLastQuery = q;
+      this.pickLastLocalList = localList;
+      const strongLocal = this.hasStrongLocalMatch(q, localList);
       this.pickChorusListContainer.innerHTML = '';
 
       if (localList.length === 0) {
         if (q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
           this.pickChorusListContainer.innerHTML = `
             <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-              <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${q}" en Internet...</div>
+              <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${this.escapeHtml(q)}" en Internet...</div>
               <div style="font-size: 11px;">Consultando alabanzas en línea automáticamente...</div>
             </div>
           `;
         } else {
           this.pickChorusListContainer.innerHTML = `
             <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-              No se encontraron coritos locales${q ? ` con "<strong>${q}</strong>"` : ''}.
+              No se encontraron coritos locales${q ? ` con "<strong>${this.escapeHtml(q)}</strong>"` : ''}.
             </div>
           `;
         }
@@ -1368,10 +1588,15 @@ export class ChorusesController {
       }
 
       if (q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
-        const delayMs = localList.length === 0 ? 120 : 280;
-        this.pickOnlineSearchTimer = setTimeout(() => {
-          this.appendPickModalOnlineResults(q, pickReqId, localList);
-        }, delayMs);
+        if (immediateOnline && !strongLocal) {
+          await this.appendPickModalOnlineResults(q, pickReqId, localList);
+        } else {
+          const delayMs = localList.length === 0 ? 120 : (strongLocal ? 280 : 140);
+          this.pickOnlineSearchTimer = setTimeout(() => {
+            this.pickOnlineSearchTimer = null;
+            this.appendPickModalOnlineResults(q, pickReqId, localList);
+          }, delayMs);
+        }
       }
     } catch (err) {
       console.error('[ChorusesController] Error al buscar en selector de cantos:', err);
@@ -1379,68 +1604,143 @@ export class ChorusesController {
   }
 
   async appendPickModalOnlineResults(q, pickReqId, localList) {
-    if (pickReqId !== this.pickSearchSeq || !this.pickChorusListContainer) return;
+    if (pickReqId !== this.pickSearchSeq || !this.pickChorusListContainer) return [];
 
-    let statusFooter = null;
-    if (localList.length > 0) {
-      statusFooter = document.createElement('div');
-      statusFooter.className = 'online-loading-status';
-      statusFooter.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); text-align: center;';
-      statusFooter.textContent = `Buscando "${q}" en Internet...`;
-      this.pickChorusListContainer.appendChild(statusFooter);
-    }
+    const run = (async () => {
+      let statusFooter = null;
+      if (localList.length > 0) {
+        this.pickChorusListContainer.querySelector?.('.online-loading-status')?.remove?.();
+        statusFooter = document.createElement('div');
+        statusFooter.className = 'online-loading-status';
+        statusFooter.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); text-align: center;';
+        statusFooter.textContent = `Buscando "${q}" en Internet...`;
+        this.pickChorusListContainer.appendChild(statusFooter);
+      }
 
-    try {
-      const onlineRaw = await window.bibleAPI.choruses.searchOnline(q);
-      if (pickReqId !== this.pickSearchSeq) return;
+      try {
+        const onlineRaw = await window.bibleAPI.choruses.searchOnline(q);
+        if (pickReqId !== this.pickSearchSeq) return [];
 
-      statusFooter?.remove?.();
-      this.pickChorusListContainer.querySelector?.('.online-loading-status')?.remove?.();
+        statusFooter?.remove?.();
+        this.pickChorusListContainer.querySelector?.('.online-loading-status')?.remove?.();
 
-      const localTitleKeys = new Set(localList.map((c) => this.normalizeTitleKey(c.title)));
-      const onlineList = (Array.isArray(onlineRaw) ? onlineRaw : [])
-        .filter((c) => c && c.title && !localTitleKeys.has(this.normalizeTitleKey(c.title)));
+        const localTitleKeys = new Set(localList.map((c) => this.normalizeTitleKey(c.title)));
+        const onlineList = (Array.isArray(onlineRaw) ? onlineRaw : [])
+          .filter((c) => c && c.title && !localTitleKeys.has(this.normalizeTitleKey(c.title)));
 
-      if (onlineList.length === 0) {
-        if (localList.length === 0) {
-          this.pickChorusListContainer.innerHTML = `
-            <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-              <div style="font-weight: 600; color: var(--text-primary);">No se encontraron cantos para "${q}".</div>
-              <div style="margin-top: 4px; font-size: 11px;">Verifica la ortografía o intenta con otra frase.</div>
-            </div>
-          `;
+        this.pickCompletedOnlineQuery = q;
+
+        if (onlineList.length === 0) {
+          if (localList.length === 0) {
+            this.pickChorusListContainer.innerHTML = `
+              <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+                <div style="font-weight: 600; color: var(--text-primary);">No se encontraron cantos para "${this.escapeHtml(q)}".</div>
+                <div style="margin-top: 4px; font-size: 11px;">Verifica la ortografía o intenta con otra frase.</div>
+              </div>
+            `;
+          }
+          return [];
         }
-        return;
-      }
 
-      if (localList.length === 0) {
-        this.pickChorusListContainer.innerHTML = '';
-      }
+        if (localList.length === 0) {
+          this.pickChorusListContainer.innerHTML = '';
+        }
 
-      const infoHeader = document.createElement('div');
-      infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); border-radius: 4px; margin: 4px 0;';
-      infoHeader.innerHTML = `
-        <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-          <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>Encontrados en Internet (Se guardarán en biblioteca):</span>
-        </span>
-        <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
-      `;
-      this.pickChorusListContainer.appendChild(infoHeader);
-
-      onlineList.forEach((c) => {
-        this.pickChorusListContainer.appendChild(this.buildPickOnlineItemElement(c));
-      });
-    } catch {
-      statusFooter?.remove?.();
-      if (pickReqId === this.pickSearchSeq && localList.length === 0) {
-        this.pickChorusListContainer.innerHTML = `
-          <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-            No se encontraron cantos locales ni en Internet para "${q}".
-          </div>
+        const infoHeader = document.createElement('div');
+        infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); border-radius: 4px; margin: 4px 0;';
+        infoHeader.innerHTML = `
+          <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>Encontrados en Internet (Se guardarán en biblioteca):</span>
+          </span>
+          <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
         `;
+        this.pickChorusListContainer.appendChild(infoHeader);
+
+        onlineList.forEach((c) => {
+          this.pickChorusListContainer.appendChild(this.buildPickOnlineItemElement(c));
+        });
+        return onlineList;
+      } catch {
+        statusFooter?.remove?.();
+        if (pickReqId === this.pickSearchSeq) {
+          this.pickCompletedOnlineQuery = q;
+          if (localList.length === 0) {
+            this.pickChorusListContainer.innerHTML = `
+              <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+                No se encontraron cantos locales ni en Internet para "${this.escapeHtml(q)}".
+              </div>
+            `;
+          }
+        }
+        return [];
+      } finally {
+        if (this.pendingPickOnlineSearch?.reqId === pickReqId) {
+          this.pendingPickOnlineSearch = null;
+        }
+      }
+    })();
+
+    this.pendingPickOnlineSearch = { query: q, reqId: pickReqId, promise: run };
+    return run;
+  }
+
+  /**
+   * Completa cualquier búsqueda pendiente en el modal de Repertorio cuando el usuario pulsa Enter.
+   */
+  async handlePickModalEnterAction() {
+    const q = (this.inputPickChorusSearch?.value || '').trim();
+    clearTimeout(this.pickSearchDebounceTimer);
+    if (!q) {
+      const firstBtn = this.pickChorusListContainer?.querySelector('.btn-add-pick:not(:disabled)');
+      firstBtn?.click();
+      return false;
+    }
+
+    const canSearchOnline = q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    let fetchedOnlineNow = false;
+
+    if (
+      this.pendingPickOnlineSearch &&
+      this.pendingPickOnlineSearch.query === q &&
+      this.pendingPickOnlineSearch.reqId === this.pickSearchSeq
+    ) {
+      const wasDone = this.pickCompletedOnlineQuery === q;
+      const online = await this.pendingPickOnlineSearch.promise;
+      fetchedOnlineNow = !wasDone && Array.isArray(online) && online.length > 0;
+    } else if (this.pickLastQuery !== q) {
+      clearTimeout(this.pickOnlineSearchTimer);
+      this.pickOnlineSearchTimer = null;
+      await this.searchAndRenderPickChoruses(q, ++this.pickSearchSeq, { immediateOnline: true });
+      fetchedOnlineNow = canSearchOnline && this.pickCompletedOnlineQuery === q &&
+        Boolean(this.pickChorusListContainer?.querySelector('.online-item-card'));
+    } else if (canSearchOnline && this.pickCompletedOnlineQuery !== q) {
+      const strongLocal = this.hasStrongLocalMatch(q, this.pickLastLocalList || []);
+      if (!strongLocal || (this.pickLastLocalList || []).length === 0) {
+        clearTimeout(this.pickOnlineSearchTimer);
+        this.pickOnlineSearchTimer = null;
+        const online = await this.appendPickModalOnlineResults(q, this.pickSearchSeq, this.pickLastLocalList || []);
+        fetchedOnlineNow = Array.isArray(online) && online.length > 0;
       }
     }
+
+    if (fetchedOnlineNow) {
+      if (this.pickChorusListContainer) {
+        this.pickChorusListContainer.scrollTop = 0;
+      }
+      return true;
+    }
+
+    const firstOnlineBtn = this.pickChorusListContainer?.querySelector('.online-item-card .btn-add-pick:not(:disabled)');
+    const firstBtn = (
+      !this.hasStrongLocalMatch(q, this.pickLastLocalList || []) && firstOnlineBtn
+    ) || this.pickChorusListContainer?.querySelector('.btn-add-pick:not(:disabled)');
+
+    if (firstBtn) {
+      firstBtn.click();
+      return true;
+    }
+    return false;
   }
 
   async executePickModalOnlineSearch(queryText) {
@@ -1614,9 +1914,11 @@ export class ChorusesController {
       console.error('[ChorusesController] Error al buscar en internet:', err);
       this.chorusesList.innerHTML = `
         <div style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-          Error al consultar internet: ${err.message}. Verifica tu conexión.
+          Error al consultar internet: ${this.escapeHtml(err.message)}. Verifica tu conexión.
         </div>
       `;
+    } finally {
+      this.isOnlineSearching = false;
     }
   }
 
@@ -1631,8 +1933,10 @@ export class ChorusesController {
     };
     this.selectedSlideIndex = 0;
 
-    const cards = this.chorusesList.querySelectorAll('.chorus-item-card');
-    cards.forEach(card => card.classList.remove('active'));
+    const cards = this.chorusesList?.querySelectorAll('.chorus-item-card') || [];
+    cards.forEach((card) => {
+      card.classList.toggle('active', card._chorusItem === item);
+    });
 
     this.detailTitle.textContent = this.currentChorus.title;
     this.detailCategory.textContent = item.artist ? item.artist : 'Internet';
@@ -2003,26 +2307,7 @@ export class ChorusesController {
 
       if (e.key === 'Enter') {
         e.preventDefault();
-        const raw = (this.searchInput.value || '').trim();
-        if (raw && (!this.lastMatchChorus || this.quickBuffer.trim() !== raw)) {
-          this.quickBuffer = this.searchInput.value;
-          await this.executeChorusSearch(raw, ++this.searchRequestSeq, { immediateOnline: true });
-        }
-        const selectedMatch = this.searchResultsItems[this.activeSearchIndex] || this.searchResultsItems[0];
-        if (selectedMatch && await this.activateChorusSearchItem(selectedMatch)) {
-          await this.projectSelectedSlide();
-          await this.resetChorusSearchView({ preserveSelection: true });
-          this.searchInput.blur();
-          return;
-        }
-        const fallbackCard = this.chorusesList?.querySelector('.chorus-item-card');
-        const fallbackId = fallbackCard ? parseInt(fallbackCard.dataset.id, 10) : null;
-        if (fallbackId) {
-          await this.selectChorus(fallbackId);
-          await this.projectSelectedSlide();
-          await this.resetChorusSearchView({ preserveSelection: true });
-          this.searchInput.blur();
-        }
+        await this.handleSearchEnterAction(this.searchInput.value || '', { fromHud: false });
       }
     });
 
@@ -2104,13 +2389,13 @@ export class ChorusesController {
     this.btnClosePickChorusModal?.addEventListener('click', () => this.closePickChorusModal());
     this.btnClosePickChorusDone?.addEventListener('click', () => this.closePickChorusModal());
 
-    let pickDebounceTimer = null;
     this.inputPickChorusSearch?.addEventListener('input', () => {
-      if (pickDebounceTimer) clearTimeout(pickDebounceTimer);
+      if (this.pickSearchDebounceTimer) clearTimeout(this.pickSearchDebounceTimer);
       clearTimeout(this.pickOnlineSearchTimer);
+      this.pickOnlineSearchTimer = null;
       const val = this.inputPickChorusSearch.value.trim();
       const pickReqId = ++this.pickSearchSeq;
-      pickDebounceTimer = setTimeout(() => {
+      this.pickSearchDebounceTimer = setTimeout(() => {
         this.searchAndRenderPickChoruses(val, pickReqId);
       }, 40);
     });
@@ -2123,7 +2408,7 @@ export class ChorusesController {
       }
     });
 
-    this.inputPickChorusSearch?.addEventListener('keydown', (e) => {
+    this.inputPickChorusSearch?.addEventListener('keydown', async (e) => {
       if (e.key === 'Delete') {
         const val = this.inputPickChorusSearch.value || '';
         const atEnd = (
@@ -2138,10 +2423,7 @@ export class ChorusesController {
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const firstBtn = this.pickChorusListContainer?.querySelector('.btn-add-pick:not(:disabled)');
-        if (firstBtn) {
-          firstBtn.click();
-        }
+        await this.handlePickModalEnterAction();
       } else if (e.key === 'Escape') {
         if (this.inputPickChorusSearch.value) {
           e.preventDefault();
@@ -2254,17 +2536,7 @@ export class ChorusesController {
           if (isHudVisible || this.quickBuffer) {
             e.preventDefault();
             clearTimeout(this.searchDebounceTimer);
-            const trimmed = (this.quickBuffer || '').trim();
-            if (trimmed && !this.lastMatchChorus) {
-              await this.executeChorusSearch(trimmed, ++this.searchRequestSeq, { immediateOnline: true });
-            } else if (trimmed && this.searchResultsItems.length === 0) {
-              await this.executeChorusSearch(trimmed, ++this.searchRequestSeq, { immediateOnline: true });
-            }
-            const target = this.searchResultsItems[this.activeSearchIndex] || this.lastMatchChorus;
-            if (target && await this.activateChorusSearchItem(target)) {
-              await this.projectSelectedSlide();
-            }
-            await this.resetChorusSearchView({ preserveSelection: true });
+            await this.handleSearchEnterAction(this.quickBuffer || '', { fromHud: true });
             return;
           }
         } else if (e.key.length === 1 && !e.repeat) {
