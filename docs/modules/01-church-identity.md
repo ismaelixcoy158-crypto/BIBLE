@@ -8,9 +8,10 @@ Los datos y archivos se almacenan 100% de forma local en el equipo.
 1. **Registro y Edición del Nombre:**
    - Campo para ingresar o modificar el nombre de la congregación (ej. *Iglesia Evangélica Pentecostal Central*).
    - Guardado inmediato con validación de longitud (máximo 120 caracteres, mínimo 2).
-2. **Carga de Logotipo Local:**
-   - Selección mediante el explorador de archivos nativo del sistema operativo.
-   - Formatos autorizados: PNG, JPG, JPEG, WEBP, SVG.
+2. **Carga de Logotipo Propio (Archivo Local, Drag & Drop o Portapapeles):**
+   - Selección mediante el explorador de archivos nativo del sistema operativo, arrastrando y soltando la imagen en el recuadro o pegando directamente (`Ctrl+V` / botón Pegar).
+   - Sin emblemas predeterminados: cada congregación utiliza o diseña libremente su propio logotipo oficial.
+   - Formatos autorizados: PNG, JPG, JPEG, WEBP, SVG, GIF.
    - Límite de tamaño: hasta 10 MB.
    - Copia segura del archivo en el directorio local de medios (`userData/media/branding/`).
 3. **Carga de Logotipo por URL:**

@@ -74,5 +74,25 @@ describe('ChurchService - Identidad Congregacional y Logotipo', () => {
     assert.equal(resetIdentity.logoUrl, null);
     assert.equal(resetIdentity.logoSourceType, 'none');
   });
+
+  test('UI de Identidad no debe incluir emblemas predeterminados y debe mantener carga propia de logotipos', () => {
+    const rootDir = path.join(__dirname, '../..');
+    const html = fs.readFileSync(path.join(rootDir, 'src/renderer/modules/church-identity/church-identity.html'), 'utf8');
+    const css = fs.readFileSync(path.join(rootDir, 'src/renderer/modules/church-identity/css/church-identity.css'), 'utf8');
+    const js = fs.readFileSync(path.join(rootDir, 'src/renderer/modules/church-identity/js/church-identity.js'), 'utf8');
+
+    assert.equal(html.includes('btn-sample-emblem'), false);
+    assert.equal(html.includes('sample-emblems-box'), false);
+    assert.equal(/elige un emblema/i.test(html), false);
+    assert.equal(css.includes('btn-sample-emblem'), false);
+    assert.equal(js.includes('SAMPLE_EMBLEMS'), false);
+    assert.equal(js.includes('applySampleEmblem'), false);
+
+    // Deben permanecer los medios para que cada congregación suba o pegue su propio logo
+    assert.ok(html.includes('id="btnSelectLocalLogo"'));
+    assert.ok(html.includes('id="btnPasteClipboardLogo"'));
+    assert.ok(html.includes('id="btnDownloadUrlLogo"'));
+    assert.ok(html.includes('id="logoPreviewBox"'));
+  });
 });
 

@@ -4,6 +4,14 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.22] — 2026-12-11 (Identidad de la Iglesia Enfocada en Logotipo Propio sin Emblemas Predeterminados)
+
+### Cambios en Identidad de la Iglesia (`church-identity.html`, `church-identity.css`, `church-identity.js`)
+- **Eliminación de Emblemas Predeterminados:** Removida la sección *"O elige un emblema institucional predeterminado"* (`.sample-emblems-box`, `.btn-sample-emblem`, `SAMPLE_EMBLEMS` y `applySampleEmblem`) para que cada congregación cree, suba, pegue (`Ctrl+V`), arrastre o descargue libremente su propio logotipo personalizado.
+- **Pruebas y Documentación:** agregada verificación unitaria en `tests/unit/church-service.test.js` y actualizado [docs/modules/01-church-identity.md](../modules/01-church-identity.md).
+
+---
+
 ## [0.2.21] — 2026-12-11 (Reloj Limpio sin Ceros de Hora, Segundos Editables y Tamaños de Título/Finalización)
 
 ### Mejoras en Cuenta Regresiva (`countdown-service.js`, `countdown.html`, `countdown.css`, `countdown.js`, `projection.js`)

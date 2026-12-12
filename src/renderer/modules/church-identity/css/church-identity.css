@@ -184,37 +184,6 @@
   gap: 8px;
 }
 
-/* Emblemas rápidos */
-.sample-emblems-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sample-emblems-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.btn-sample-emblem {
-  padding: 5px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.btn-sample-emblem:hover {
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-  background-color: var(--accent-surface);
-}
-
 .logo-bottom-actions {
   display: flex;
   gap: 10px;

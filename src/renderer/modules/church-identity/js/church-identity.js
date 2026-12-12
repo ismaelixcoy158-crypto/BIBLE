@@ -2,33 +2,13 @@
  * BIBLE — ChurchIdentityController
  * Gestión completa y robusta de la identidad congregacional:
  * - Nombre oficial personalizado con guardado automático y tecla Enter.
- * - Logotipo o imagen oficial:
+ * - Logotipo o imagen oficial propia:
  *   * Explorador local nativo o selector HTML directo.
  *   * Arrastrar y Soltar (Drag & Drop) sobre el recuadro.
  *   * Pegar desde el portapapeles (Ctrl+V).
  *   * Descarga desde enlace web HTTP/HTTPS.
- *   * Emblemas institucionales predeterminados con 1 clic.
  * - Proyección directa en pantalla pública (Atajo F2 / Botón con estado Tally).
  */
-
-const SAMPLE_EMBLEMS = {
-  cross: {
-    name: 'Cruz Celestial Dorada',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDE047"/><stop offset="50%" stop-color="#EAB308"/><stop offset="100%" stop-color="#CA8A04"/></linearGradient><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#EAB308" stop-opacity="0.35"/><stop offset="100%" stop-color="#000000" stop-opacity="0"/></radialGradient></defs><circle cx="200" cy="200" r="190" fill="url(#glow)"/><rect x="175" y="50" width="50" height="300" rx="6" fill="url(#gold)"/><rect x="100" y="120" width="200" height="50" rx="6" fill="url(#gold)"/><circle cx="200" cy="145" r="55" fill="none" stroke="url(#gold)" stroke-width="8" opacity="0.6"/></svg>`
-  },
-  dove: {
-    name: 'Paloma de la Paz',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#0284C7"/></linearGradient></defs><circle cx="200" cy="200" r="180" fill="none" stroke="url(#sky)" stroke-width="6"/><path d="M120 180 C150 120, 250 110, 280 160 C260 170, 240 185, 230 205 C260 215, 290 235, 300 260 C260 250, 220 240, 190 230 C170 250, 150 280, 130 290 C140 260, 150 230, 150 210 C130 200, 110 190, 120 180 Z" fill="#FFFFFF"/><circle cx="255" cy="155" r="4" fill="#0F172A"/><path d="M275 160 L305 165 L278 172 Z" fill="#F59E0B"/></svg>`
-  },
-  bible: {
-    name: 'Santa Biblia Abierta',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="bGold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FCD34D"/><stop offset="100%" stop-color="#D97706"/></linearGradient></defs><circle cx="200" cy="200" r="180" fill="none" stroke="url(#bGold)" stroke-width="6"/><path d="M70 270 Q200 240 200 130 Q200 240 330 270 L320 290 Q200 260 200 160 Q200 260 80 290 Z" fill="#E2E8F0"/><path d="M70 120 Q190 100 200 140 Q210 100 330 120 L330 270 Q200 240 200 150 Q200 240 70 270 Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="3"/><line x1="200" y1="140" x2="200" y2="255" stroke="#CBD5E1" stroke-width="4"/><path d="M200 145 Q210 180 200 280" stroke="#DC2626" stroke-width="6" fill="none"/></svg>`
-  },
-  flame: {
-    name: 'Llama de Fuego Santo',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="fire" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="#DC2626"/><stop offset="40%" stop-color="#EA580C"/><stop offset="70%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#FEF08A"/></linearGradient></defs><path d="M200 40 C220 120, 310 160, 310 250 C310 320, 260 360, 200 360 C140 360, 90 320, 90 250 C90 190, 130 140, 160 110 C160 140, 180 160, 190 180 C200 150, 190 100, 200 40 Z" fill="url(#fire)"/><path d="M200 180 C210 220, 260 240, 260 280 C260 320, 230 340, 200 340 C170 340, 140 320, 140 280 C140 250, 160 230, 180 210 C180 220, 190 230, 200 240 C200 220, 190 200, 200 180 Z" fill="#FEF08A" opacity="0.9"/></svg>`
-  }
-};
 
 export class ChurchIdentityController {
   constructor() {
@@ -59,9 +39,6 @@ export class ChurchIdentityController {
     // Restablecer & Alertas
     this.btnResetIdentity = document.getElementById('btnResetIdentity');
     this.alertBox = document.getElementById('identityAlert');
-
-    // Emblemas
-    this.sampleEmblemBtns = document.querySelectorAll('.btn-sample-emblem');
 
     // Temas y Apariencia
     this.themeCards = document.querySelectorAll('.theme-card');
@@ -236,50 +213,6 @@ export class ChurchIdentityController {
     }
   }
 
-  async applySampleEmblem(emblemKey) {
-    if (emblemKey === 'bible_official') {
-      try {
-        this.showAlert('Aplicando logotipo oficial de IMA...', 'success');
-        const resp = await fetch('../../shared/assets/ima-logo.png');
-        const blob = await resp.blob();
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-          try {
-            const base64Data = e.target.result;
-            const updated = await window.bibleAPI.church.uploadLogoBase64({
-              base64Data,
-              filename: 'ima_official_logo.png'
-            });
-            this.renderIdentity(updated);
-            this.showAlert('¡Logotipo oficial de IMA asignado con éxito!');
-          } catch (err) {
-            this.showAlert(err.message, 'error');
-          }
-        };
-        reader.readAsDataURL(blob);
-      } catch (err) {
-        this.showAlert('Error al cargar logotipo de IMA: ' + err.message, 'error');
-      }
-      return;
-    }
-
-    const emblem = SAMPLE_EMBLEMS[emblemKey];
-    if (!emblem) return;
-
-    try {
-      this.showAlert(`Aplicando emblema: ${emblem.name}...`, 'success');
-      const base64Data = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(emblem.svg)));
-      const updated = await window.bibleAPI.church.uploadLogoBase64({
-        base64Data,
-        filename: `${emblemKey}_emblem.svg`
-      });
-      this.renderIdentity(updated);
-      this.showAlert(`¡Emblema "${emblem.name}" asignado con éxito!`);
-    } catch (err) {
-      this.showAlert(err.message, 'error');
-    }
-  }
-
   bindEvents() {
     // 1. Guardar Nombre (Botón + Tecla Enter + Auto-guardado en Blur)
     this.btnSaveName?.addEventListener('click', () => this.saveName());
@@ -417,17 +350,7 @@ export class ChurchIdentityController {
       }
     });
 
-    // 6. Emblemas Predeterminados Rápidos
-    this.sampleEmblemBtns?.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const emblemKey = btn.dataset.emblem;
-        if (emblemKey) {
-          this.applySampleEmblem(emblemKey);
-        }
-      });
-    });
-
-    // 7. Eliminar solo logo
+    // 6. Eliminar solo logo
     this.btnDeleteLogo?.addEventListener('click', async () => {
       if (!confirm('¿Deseas quitar el logotipo actual?')) return;
       try {
