@@ -133,9 +133,9 @@ const htmlTemplate = String.raw`<!DOCTYPE html>
     <div class="controls-bar">
       <select id="lensSelect" class="cam-select" title="Elegir lente/cámara"></select>
       <select id="qualitySelect" class="cam-select" title="Calidad de video">
-        <option value="720p">720p · 4M</option>
-        <option value="1080p" selected>1080p · 8M</option>
-        <option value="1080p60">1080p60 · 10M</option>
+        <option value="720p">720p · 3M</option>
+        <option value="1080p" selected>1080p · 5M</option>
+        <option value="1080p60">1080p60 · 6.5M</option>
       </select>
       <button id="btnFlip" class="cam-btn" type="button">Voltear</button>
       <button id="btnTorch" class="cam-btn" type="button" style="display: none;">Luz</button>
@@ -170,9 +170,9 @@ __PAHO_CODE__
   <script>
     (function () {
       const PRESETS = {
-        '720p': { width: 1280, height: 720, fps: 30, maxBitrate: 4000000 },
-        '1080p': { width: 1920, height: 1080, fps: 30, maxBitrate: 8000000 },
-        '1080p60': { width: 1920, height: 1080, fps: 60, maxBitrate: 10000000 }
+        '720p': { width: 1280, height: 720, fps: 30, maxBitrate: 3000000 },
+        '1080p': { width: 1920, height: 1080, fps: 30, maxBitrate: 5000000 },
+        '1080p60': { width: 1920, height: 1080, fps: 60, maxBitrate: 6500000 }
       };
       const BROKERS = [
         { name: 'EMQX', host: 'broker.emqx.io', port: 8084, path: '/mqtt' },
@@ -217,6 +217,7 @@ __PAHO_CODE__
       let pin = '';
       let localStream = null;
       let pc = null;
+      let videoSender = null;
       let mqtt = null;
       let brokerIdx = 0;
       let mqttConnected = false;
@@ -227,14 +228,53 @@ __PAHO_CODE__
       let torchOn = false;
       let micEnabled = true;
       let batteryLevel = null;
+      let currentActiveSlot = 'cam1';
+      let currentCameraToTv = false;
+      let isDualActive = false;
 
-      function updateTallyUi(activeSlot, cameraToTv) {
+      async function applyRoleBitrate() {
+        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
+        const isStandbyDual = isDualActive && currentActiveSlot !== currentSlot;
+        const vTrack = localStream?.getVideoTracks?.()[0];
+        const actualHeight = vTrack?.getSettings?.().height || preset.height;
+
+        if (isStandbyDual) {
+          metricsBadge.textContent = 'Previa · 0.9M';
+        } else {
+          const mb = (preset.maxBitrate / 1e6).toFixed(1).replace('.0', '');
+          metricsBadge.textContent = actualHeight + 'p · ' + mb + 'M';
+        }
+
+        if (!videoSender || !videoSender.getParameters) return;
+        try {
+          const params = videoSender.getParameters();
+          if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+          if (isStandbyDual) {
+            params.encodings[0].maxBitrate = 900000;
+            params.encodings[0].maxFramerate = 15;
+            params.encodings[0].scaleResolutionDownBy = 2.0;
+          } else {
+            params.encodings[0].maxBitrate = preset.maxBitrate;
+            params.encodings[0].maxFramerate = preset.fps;
+            params.encodings[0].scaleResolutionDownBy = 1.0;
+          }
+          params.degradationPreference = 'balanced';
+          await videoSender.setParameters(params);
+        } catch (_err) {}
+      }
+
+      function updateTallyUi(activeSlot, cameraToTv, dualActive) {
+        currentActiveSlot = activeSlot || 'cam1';
+        currentCameraToTv = Boolean(cameraToTv);
+        if (dualActive !== undefined) isDualActive = Boolean(dualActive);
+        applyRoleBitrate();
+
         if (!tallyPill || !tallyDot || !tallyText) return;
         tallyPill.style.display = 'inline-flex';
-        const isOnAir = activeSlot === currentSlot;
+        const isOnAir = currentActiveSlot === currentSlot;
         if (isOnAir) {
           tallyDot.className = 'dot live';
-          tallyText.textContent = cameraToTv ? 'AL AIRE EN TV' : 'CÁMARA ACTIVA';
+          tallyText.textContent = currentCameraToTv ? 'AL AIRE EN TV' : 'CÁMARA ACTIVA';
           tallyPill.style.borderColor = 'rgba(239, 68, 68, 0.7)';
         } else {
           tallyDot.className = 'dot ok';
@@ -310,7 +350,7 @@ __PAHO_CODE__
 
         localStream = await navigator.mediaDevices.getUserMedia({
           video: videoConstraint,
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+          audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
         });
 
         localPreview.srcObject = localStream;
@@ -361,9 +401,8 @@ __PAHO_CODE__
 
       async function createAndSendOffer() {
         if (!localStream) return;
-        if (pc) { try { pc.close(); } catch (_err) {} pc = null; }
+        if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
 
-        const preset = PRESETS[qualitySelect.value] || PRESETS['1080p'];
         pc = new RTCPeerConnection({
           iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
@@ -373,13 +412,15 @@ __PAHO_CODE__
 
         localStream.getTracks().forEach((track) => {
           const sender = pc.addTrack(track, localStream);
-          if (track.kind === 'video' && sender.getParameters) {
+          if (track.kind === 'video') {
+            videoSender = sender;
+            setTimeout(() => { applyRoleBitrate(); }, 150);
+          } else if (track.kind === 'audio' && sender.getParameters) {
             setTimeout(() => {
               try {
                 const params = sender.getParameters();
                 if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-                params.encodings[0].maxBitrate = preset.maxBitrate;
-                params.degradationPreference = 'maintain-resolution';
+                params.encodings[0].maxBitrate = 64000;
                 sender.setParameters(params).catch(() => {});
               } catch (_err) {}
             }, 150);
@@ -415,7 +456,7 @@ __PAHO_CODE__
         if (!data || !data.type) return;
 
         if (data.type === 'cam-tally' || data.activeSlot) {
-          updateTallyUi(data.activeSlot || 'cam1', Boolean(data.cameraToTv));
+          updateTallyUi(data.activeSlot || 'cam1', Boolean(data.cameraToTv), data.dualActive);
           if (data.type === 'cam-tally') return;
         }
 

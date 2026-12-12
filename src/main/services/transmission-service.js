@@ -5,27 +5,27 @@ const projectionService = require('./projection-service.js');
 const QUALITY_PRESETS = {
   '720p': {
     id: '720p',
-    label: 'Estable HD (720p · 4 Mbps)',
+    label: 'Estable Fluida (720p · 3.0 Mbps)',
     width: 1280,
     height: 720,
     fps: 30,
-    maxBitrateKbps: 4000
+    maxBitrateKbps: 3000
   },
   '1080p': {
     id: '1080p',
-    label: 'Alta Calidad (1080p · 8 Mbps)',
+    label: 'Alta Calidad Balanceada (1080p · 5.0 Mbps)',
     width: 1920,
     height: 1080,
     fps: 30,
-    maxBitrateKbps: 8000
+    maxBitrateKbps: 5000
   },
   '1080p60': {
     id: '1080p60',
-    label: 'Estudio 5GHz (1080p · 10 Mbps)',
+    label: 'Estudio 5GHz (1080p60 · 6.5 Mbps)',
     width: 1920,
     height: 1080,
     fps: 60,
-    maxBitrateKbps: 10000
+    maxBitrateKbps: 6500
   }
 };
 
@@ -102,10 +102,12 @@ class TransmissionService {
       cam1: { ...this.state.slots.cam1 },
       cam2: { ...this.state.slots.cam2 }
     };
+    const dualActive = Boolean(slotsCopy.cam1.connected && slotsCopy.cam2.connected);
     return {
       ...this.state,
       activeSlot: activeSlotKey,
       slots: slotsCopy,
+      dualActive,
       autoRotate: { ...this.state.autoRotate },
       // Compatibilidad directa con consumidores que leen phoneStatus del slot activo
       phoneStatus: { ...slotsCopy[activeSlotKey] },

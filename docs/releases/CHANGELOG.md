@@ -4,6 +4,19 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.29] — 2026-12-12 (Optimización Anti-Tirones y Anti-Pixelado para Doble Cámara Inalámbrica)
+
+### Rendimiento Wi-Fi y GPU (`transmission-service.js`, `transmission-engine.js`, `camara.html`)
+- **Prioridad Dual Inteligente de Ancho de Banda (`dualActive`):**
+  - Cuando **Cámara 1** y **Cámara 2** están conectadas al mismo tiempo, la cámara **Al Aire** mantiene prioridad HD completa (`3.0 / 5.0 / 6.5 Mbps`, `scaleResolutionDownBy: 1.0`, `30/60 fps`), mientras la cámara **En Espera** se ajusta dinámicamente vía `RTCRtpSender.setParameters()` a vista previa ligera (`0.9 Mbps`, `15 fps`, `scaleResolutionDownBy: 2.0`), evitando saturar el Wi-Fi del templo con doble flujo Full HD simultáneo.
+  - Al pulsar **Cambiar a Cámara 2** (o regresar a **1**), la cámara entrante sube a nitidez HD al instante sobre el mismo túnel WebRTC sin congelamientos.
+- **Eliminación de Bloqueos GPU en Laptop y Encodificado Balanceado:**
+  - Eliminada la lectura periódica de Canvas (`captureSlotFrame` / `toDataURL`) cada `1.5s` durante transmisión sana (capturando únicamente si hay pérdida de señal).
+  - Cambiado `degradationPreference` a `'balanced'`, calibrados los perfiles a `3.0 / 5.0 / 6.5 Mbps` con tope de audio Opus (`64 kbps`) y desactivado `echoCancellation` en móviles para evitar distorsión acústica y sobrecarga de CPU.
+- **Pruebas y Documentación:** actualizadas las pruebas en `tests/unit/transmission-service.test.js` y [docs/modules/10-transmissions.md](../modules/10-transmissions.md).
+
+---
+
 ## [0.2.28] — 2026-12-12 (Doble Cámara Inalámbrica con Vista Previa en Vivo, Tally Móvil y Rotación)
 
 ### Multicámara 1 & 2 sin Cortes (`transmission-service.js`, `transmission-engine.js`, `transmissions/`, `camara.html`)

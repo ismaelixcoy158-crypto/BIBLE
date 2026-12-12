@@ -27,7 +27,9 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(qrInfo.cameraUrl.includes('room=BIB-9090'));
     assert.ok(qrInfo.cameraUrl.includes('pin=4321'));
     assert.ok(qrInfo.qrSvg.includes('<svg'), 'Debe reutilizar qrcode-generator para SVG');
-    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 10000);
+    assert.equal(QUALITY_PRESETS['1080p60'].maxBitrateKbps, 6500);
+    assert.equal(QUALITY_PRESETS['1080p'].maxBitrateKbps, 5000);
+    assert.equal(QUALITY_PRESETS['720p'].maxBitrateKbps, 3000);
   });
 
   it('debe sincronizar el estado Cámara → TV en ProjectionService sin afectar modos inválidos', () => {
@@ -105,7 +107,8 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(projHtml.includes('id="cameraTvLayer"') && projHtml.includes('muted'));
     assert.ok(projJs.includes('cameraTvLayer.muted = true') && projJs.includes('cameraTvLayer.volume = 0'));
     assert.ok(shellHtml.includes('data-module="transmissions"') && shellHtml.includes('id="btnQuickCameraToTv"'));
-    assert.ok(camHtml.includes('maintain-resolution') && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
+    assert.ok(camHtml.includes("degradationPreference = 'balanced'") && camHtml.includes('wakeLock') && camHtml.includes('focusMode'));
+    assert.ok(camHtml.includes('scaleResolutionDownBy = 2.0') && camHtml.includes('900000'));
     assert.ok(firebaseCfg.includes('"/camara"') && firebaseCfg.includes('"/camara.html"'));
   });
 
@@ -126,6 +129,7 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
 
     const beforeSwitch = svc.getState();
     assert.equal(beforeSwitch.activeSlot, 'cam1');
+    assert.equal(beforeSwitch.dualActive, true);
     assert.equal(beforeSwitch.slots.cam1.connected, true);
     assert.equal(beforeSwitch.slots.cam2.battery, 74);
 

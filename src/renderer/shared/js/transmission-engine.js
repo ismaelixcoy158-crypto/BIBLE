@@ -101,6 +101,10 @@ export class TransmissionEngine {
           this._syncTvBridge();
           this.broadcastTally();
         }
+        if (this._lastDualActive !== Boolean(nextState.dualActive)) {
+          this._lastDualActive = Boolean(nextState.dualActive);
+          this.broadcastTally();
+        }
         if (prevRotEnabled !== nextState.autoRotate?.enabled || prevRotSec !== nextState.autoRotate?.intervalSec) {
           this._syncAutoRotateTimer();
         }
@@ -280,7 +284,9 @@ export class TransmissionEngine {
         zoom: signal.zoom || 1,
         orientation: signal.orientation || 'landscape'
       });
-      const preset = this.state?.qualityPreset || { width: 1920, height: 1080, fps: 30, maxBitrateKbps: 8000 };
+      const preset = this.state?.qualityPreset || { width: 1920, height: 1080, fps: 30, maxBitrateKbps: 5000 };
+      const otherSlot = slotId === 'cam1' ? 'cam2' : 'cam1';
+      const dualActive = Boolean(this.phoneStreams[otherSlot]);
       this.sendPhoneCommand({
         targetSlot: slotId,
         type: 'cam-accept',
@@ -290,7 +296,8 @@ export class TransmissionEngine {
         height: preset.height,
         fps: preset.fps,
         activeSlot: this.state?.activeSlot || 'cam1',
-        cameraToTv: Boolean(this.state?.cameraToTv)
+        cameraToTv: Boolean(this.state?.cameraToTv),
+        dualActive
       });
       return;
     }
@@ -411,7 +418,7 @@ export class TransmissionEngine {
         targetSlot: slotId,
         type: 'cam-reconnect',
         quality: this.state?.quality || '1080p',
-        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 8000
+        maxBitrateKbps: this.state?.qualityPreset?.maxBitrateKbps || 5000
       });
     }, 1500);
   }
@@ -421,6 +428,7 @@ export class TransmissionEngine {
     this._slotLastBytes[slotId] = 0;
     this._slotLastTs[slotId] = performance.now();
 
+    // Intervalo ligero de 2.5s sin leer pixeles GPU durante el streaming para evitar tirones
     this._slotStatsTimers[slotId] = setInterval(async () => {
       const pc = this.phonePeers[slotId];
       if (!pc) return;
@@ -451,7 +459,6 @@ export class TransmissionEngine {
         });
 
         if (width > 0 || fps > 0) {
-          this.captureSlotFrame(slotId);
           await window.bibleAPI?.transmission?.updatePhoneTelemetry?.({
             slot: slotId,
             connected: true,
@@ -464,7 +471,7 @@ export class TransmissionEngine {
           });
         }
       } catch (_err) {}
-    }, 1500);
+    }, 2500);
   }
 
   _closeSlotPc(slotId, clearStream = true) {
@@ -510,10 +517,12 @@ export class TransmissionEngine {
   }
 
   broadcastTally() {
+    const dualActive = Boolean(this.phoneStreams.cam1 && this.phoneStreams.cam2);
     this.sendPhoneCommand({
       type: 'cam-tally',
       activeSlot: this._normalizeSlot(this.state?.activeSlot),
-      cameraToTv: Boolean(this.state?.cameraToTv)
+      cameraToTv: Boolean(this.state?.cameraToTv),
+      dualActive
     });
   }
 

@@ -13,10 +13,9 @@ Esto permite navegar libremente por **Biblia**, **Coros** o **Predicaciones** si
    - Reutiliza `QRCode.generateSVG()` y el código de Sala/PIN de `RemoteControlService`, junto con el canal de señalización MQTT seguro (`CloudRemoteRelay` en temas `cam-from-phone` y `cam-to-phone`).
    - El camarógrafo abre [docs/camara.html](../../docs/camara.html) (`https://bible-remote-ixcoy.web.app/camara`, HTTPS seguro requerido por Android Chrome e iOS Safari para capturar cámara trasera HD).
    - **Calidad y Estabilidad a Distancia:**
-     - Negociación SDP con prioridad **H.264 por hardware** (`preferH264Codec`) y parámetro `degradationPreference: 'maintain-resolution'`.
-     - Tres perfiles de bitrate seleccionables: `720p · 4 Mbps`, `1080p · 8 Mbps` (predeterminado) y `1080p60 · 10 Mbps` (Estudio 5 GHz).
+     - Negociación SDP con prioridad **H.264 por hardware** (`preferH264Codec`), ajuste dinámico `degradationPreference: 'balanced'` y **Prioridad Dual Inteligente**: cuando ambos teléfonos están conectados (`dualActive`), la cámara **Al Aire** recibe el bitrate completo (`3.0 / 5.0 / 6.5 Mbps` según perfil) y la cámara **En Espera** reduce automáticamente su envío en red a vista previa ligera (`scaleResolutionDownBy: 2.0`, `15 fps`, `0.9 Mbps`), evitando congestión Wi-Fi y pixelado y restaurando HD al instante al cambiar de cámara.
      - Enfoque continuo (`focusMode: 'continuous'`), control de lente, zoom, flash/linterna, **WakeLock** para evitar suspensión y **candado de pantalla anti-toques** en modo ahorro de batería.
-     - Recuperación visual ante micro-cortes Wi-Fi (`captureLastFrameSnapshot` + auto-reconexión ICE automática sin poner la pantalla en negro).
+     - Recuperación visual ante micro-cortes Wi-Fi (`captureSlotFrame` únicamente ante desconexión para evitar bloqueos GPU/Canvas durante el streaming fluido).
 2. **Cámara USB / Capturadora HDMI:**
    - Captura desde `startUsbCamera(deviceId)` reutilizando la misma salida `activeStream` hacia la TV.
 3. **Producción Multicámara (Hasta 2 Teléfonos Simultáneos `cam1` y `cam2`):**
