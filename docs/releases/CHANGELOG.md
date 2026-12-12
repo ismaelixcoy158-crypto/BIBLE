@@ -4,6 +4,19 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.13] — 2026-12-11 (Búsqueda Fluida, Borrado Inteligente con `Delete`/`Supr` e Intuición Ortográfica en Coros)
+
+### Módulo de Coros (`choruses.repository.js`, `choruses.js`, `choruses.html`, `choruses.css`)
+- **Borrado Inteligente (`smartDeleteChorusSearch`) y Navegación sin Ratón:**
+  - Habilitado `Delete` / `Supr` (y `Ctrl+Delete` / `Esc`) para limpiar al instante toda la búsqueda tanto en escritura libre (HUD) como desde `#inputChorusFilter` y `#inputPickChorusSearch`, además de `Ctrl+Backspace` / `Alt+Backspace` por palabra y `Backspace` carácter a carácter, sin saltar ni perder el corito actualmente proyectado (`preserveSelection: true`).
+  - Navegación directa por resultados con `↓` / `↑` (`.keyboard-selected`) y proyección inmediata con `Enter`, más píldora indicadora `<kbd>⌫</kbd> / <kbd>Supr</kbd> Borrar` en el HUD flotante adaptable a todos los temas.
+- **Cero Trabas al Escribir y Tolerancia Fonética/Ortográfica:**
+  - Debounce (`65–75 ms`) y guarda secuencial (`searchRequestSeq`) para evitar bloqueos o respuestas desfasadas al teclear rápido.
+  - Índice fonético y de tildes en `ChorusesRepository.searchSpontaneous` reutilizando `spanish-text-helper.js` (intuye omisión de tildes, `b/v`, `c/s/z`, `h` muda y errores de dedo por distancia Levenshtein) con resaltado de fragmentos en tarjeta.
+- **Pruebas y Documentación:** ampliadas pruebas unitarias en `tests/unit/choruses-repository.test.js` y documentado en [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.12] — 2026-12-11 (Limpieza de Buscador y Lanzadores Heredados de `BIBLE` a **`IMA`**)
 
 ### Registro Único de Buscador y Escritorio (`Linux Mint` y `Windows 10/11`)

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('node:vm');
 const { DatabaseManager } = require('../../src/database/database.js');
 const ChorusesRepository = require('../../src/database/repositories/choruses.repository.js');
 
@@ -120,6 +121,147 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       assert.ok(byTitle[0].title);
       assert.ok(byTitle[0].lyrics);
     }
+  });
+
+  await t.test('debe intuir tildes, errores fonéticos y faltas tipográficas en searchSpontaneous', () => {
+    const nuevo = repo.create({
+      title: 'Cántico Celestial de Gratitud',
+      lyrics: 'Jesucristo es mi Pastor y mi fortaleza eterna',
+      category_id: 2
+    });
+
+    try {
+      // Sin tilde + error fonético b/v y s/c
+      const resAccent = repo.searchSpontaneous('cantico selestial');
+      assert.ok(resAccent.some((c) => c.id === nuevo.id), 'Debe encontrar Cántico Celestial sin tilde y con error c/s');
+
+      // Error fonético en frase ("cierbo" -> "Como el ciervo brama")
+      const resCierbo = repo.searchSpontaneous('como el cierbo');
+      assert.ok(resCierbo.some((c) => c.title === 'Como el ciervo brama'), 'Debe intuir cierbo -> ciervo');
+
+      // Error tipográfico en letra + snippet resaltado
+      const resTypoLyric = repo.searchSpontaneous('jesucisto fortalesa');
+      const matched = resTypoLyric.find((c) => c.id === nuevo.id);
+      assert.ok(matched, 'Debe encontrar corito pese a faltas tipográficas en letra');
+      assert.ok(matched.match_snippet && matched.match_snippet.includes('<mark class="search-match">'), 'Debe resaltar coincidencia en snippet');
+    } finally {
+      repo.delete(nuevo.id);
+    }
+  });
+
+  await t.test('ChorusesController soporta borrado inteligente (char/word/Delete), debounce fluido y flechas de navegación', async () => {
+    const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
+    const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
+    assert.match(htmlSource, /hud-pill-del/);
+    assert.match(rawSource, /smartDeleteChorusSearch\(/);
+    assert.match(rawSource, /scheduleChorusSearch\(/);
+
+    const scriptSource = rawSource
+      .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
+      .replace(/^export\s+class\s+ChorusesController/m, 'class ChorusesController');
+
+    const makeEl = (tag = 'div') => ({
+      tagName: tag.toUpperCase(),
+      style: { display: 'none' },
+      dataset: {},
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      classList: {
+        _set: new Set(),
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); },
+        toggle(c, f) { if (f === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); } else if (f) this._set.add(c); else this._set.delete(c); },
+        contains(c) { return this._set.has(c); }
+      },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+      focus() {},
+      blur() {},
+      scrollIntoView() {}
+    });
+
+    const mockResults = [
+      { id: 1, title: 'Alabaré a mi Señor', lyrics: 'Alabaré' },
+      { id: 2, title: 'Como el ciervo brama', lyrics: 'Como el ciervo' }
+    ];
+
+    let reloadCalls = 0;
+    const context = {
+      ProjectionToolbarController: class {},
+      BackgroundPickerController: class {},
+      document: {
+        getElementById: () => makeEl(),
+        createElement: (t) => makeEl(t),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        activeElement: null
+      },
+      window: {
+        addEventListener() {},
+        bibleAPI: {
+          choruses: {
+            searchSpontaneous: async () => mockResults,
+            getAll: async () => mockResults
+          }
+        }
+      },
+      console,
+      setTimeout,
+      clearTimeout
+    };
+
+    const ChorusesController = vm.runInNewContext(`${scriptSource}\nChorusesController;`, context);
+    const ctrl = Object.create(ChorusesController.prototype);
+    ctrl.hudElement = makeEl();
+    ctrl.hudRawBuffer = makeEl('span');
+    ctrl.hudMatchTitle = makeEl('span');
+    ctrl.searchInput = makeEl('input');
+    ctrl.btnClearSearch = makeEl('button');
+    ctrl.btnSearchInternetSidebar = makeEl('button');
+    ctrl.hudEnterPill = makeEl('span');
+    ctrl.cardSearchInternetPrompt = makeEl('div');
+    ctrl.promptInternetQueryText = makeEl('span');
+    ctrl.chorusesList = makeEl('div');
+    ctrl.chorusCountHeader = makeEl('span');
+    ctrl.currentCategoryFilter = '';
+    ctrl.searchRequestSeq = 0;
+    ctrl.searchResultsItems = [];
+    ctrl.activeSearchIndex = 0;
+    ctrl.loadChoruses = async () => { reloadCalls += 1; };
+
+    // Simular escritura libre con HUD
+    ctrl.quickBuffer = 'alabar a dios';
+    ctrl.searchInput.value = 'alabar a dios';
+    ctrl.hudElement.style.display = 'block';
+
+    // Backspace ('char')
+    assert.equal(await ctrl.smartDeleteChorusSearch('char'), true);
+    assert.equal(ctrl.quickBuffer, 'alabar a dio');
+    assert.equal(ctrl.searchInput.value, 'alabar a dio');
+
+    // Ctrl+Backspace ('word')
+    assert.equal(await ctrl.smartDeleteChorusSearch('word'), true);
+    assert.equal(ctrl.quickBuffer, 'alabar a');
+
+    // Delete / Supr ('all')
+    assert.equal(await ctrl.smartDeleteChorusSearch('all'), true);
+    assert.equal(ctrl.quickBuffer, '');
+    assert.equal(ctrl.searchInput.value, '');
+    assert.equal(ctrl.hudElement.style.display, 'none');
+    assert.equal(ctrl.btnClearSearch.style.display, 'none');
+    assert.ok(reloadCalls >= 1, 'Debe restaurar la biblioteca al limpiar búsqueda');
+
+    // Navegación con flechas sobre resultados buscados
+    const fakeCards = [makeEl('div'), makeEl('div')];
+    ctrl.chorusesList.querySelectorAll = () => fakeCards;
+    ctrl.searchResultsItems = mockResults;
+    ctrl.updateSearchKeyboardSelection(1);
+    assert.equal(ctrl.activeSearchIndex, 1);
+    assert.equal(ctrl.lastMatchChorus.id, 2);
+    assert.equal(fakeCards[1].classList.contains('keyboard-selected'), true);
+    assert.equal(fakeCards[0].classList.contains('keyboard-selected'), false);
   });
 });
 

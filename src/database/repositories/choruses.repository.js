@@ -1,10 +1,18 @@
+const {
+  SPANISH_STOPWORDS,
+  normalizeSpanishText,
+  phoneticSpanish,
+  levenshteinDistance
+} = require('../../main/services/spanish-text-helper.js');
+
 /**
  * BIBLE — ChorusesRepository
- * Repositorio de persistencia y búsqueda FTS5 para el módulo de Coritos.
+ * Repositorio de persistencia y búsqueda FTS5 + intuición fonética/ortográfica para Coritos.
  */
 class ChorusesRepository {
   constructor(db) {
     this.db = db;
+    this._searchIndexCache = null;
   }
 
   /**
@@ -100,23 +108,138 @@ class ChorusesRepository {
   }
 
   /**
-   * Búsqueda en Modo Espontáneo en tiempo real (FTS5 + Coincidencias en Título y Letra)
+   * Construye o retorna el índice fonético en RAM para intuición rápida de faltas ortográficas y tildes
+   */
+  ensureSearchIndex() {
+    if (this._searchIndexCache) {
+      return this._searchIndexCache;
+    }
+
+    const rows = this.db.prepare(`
+      SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
+             cat.color as category_color, c.background
+      FROM choruses c
+      LEFT JOIN chorus_categories cat ON cat.id = c.category_id
+      ORDER BY c.title COLLATE NOCASE ASC
+    `).all();
+
+    const phoneticVocab = new Map();
+    const entries = new Array(rows.length);
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      const normTitle = normalizeSpanishText(row.title);
+      const normLyrics = normalizeSpanishText(row.lyrics);
+      const phoneticTitle = phoneticSpanish(row.title);
+      const phoneticLyrics = phoneticSpanish(row.lyrics);
+
+      const titleTokenSet = new Set(phoneticTitle.split(' ').filter(Boolean));
+      const allPhonTokens = new Set([
+        ...titleTokenSet,
+        ...phoneticLyrics.split(' ').filter(Boolean)
+      ]);
+
+      for (const token of allPhonTokens) {
+        if (!token) continue;
+        let list = phoneticVocab.get(token);
+        if (!list) {
+          list = [];
+          phoneticVocab.set(token, list);
+        }
+        list.push(i);
+      }
+
+      entries[i] = {
+        row,
+        normTitle,
+        normLyrics,
+        phoneticTitle,
+        phoneticLyrics,
+        titleTokenSet
+      };
+    }
+
+    this._searchIndexCache = {
+      entries,
+      phoneticVocab,
+      vocabWords: Array.from(phoneticVocab.keys())
+    };
+    return this._searchIndexCache;
+  }
+
+  /**
+   * Escapa caracteres HTML especiales y resalta términos coincidentes en un fragmento de letra
+   */
+  buildHighlightedSnippet(lyrics, queryWords, queryPhonetics) {
+    const rawLines = String(lyrics || '')
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (rawLines.length === 0) return '';
+
+    const escapeHtml = (str) => String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    // Elegir la línea con más coincidencias directas o fonéticas
+    let bestLine = rawLines[0];
+    let bestHits = -1;
+    for (const line of rawLines) {
+      const lineNorm = normalizeSpanishText(line);
+      const linePhons = phoneticSpanish(line).split(' ').filter(Boolean);
+      let hits = 0;
+      for (const qw of queryWords) {
+        if (qw.length >= 2 && lineNorm.includes(qw)) hits += 2;
+      }
+      for (const qp of queryPhonetics) {
+        if (!qp || qp.length < 2) continue;
+        if (linePhons.some((lp) => lp === qp || (qp.length >= 4 && (lp.startsWith(qp) || levenshteinDistance(qp, lp, 1) <= 1)))) {
+          hits += 1.5;
+        }
+      }
+      if (hits > bestHits) {
+        bestHits = hits;
+        bestLine = line;
+      }
+    }
+
+    const parts = bestLine.split(/([A-Za-zÁÉÍÓÚÜüÑñáéíóú0-9]+)/g);
+    return parts.map((part) => {
+      if (!part) return '';
+      const escaped = escapeHtml(part);
+      if (!/[A-Za-zÁÉÍÓÚÜüÑñáéíóú0-9]/.test(part)) return escaped;
+
+      const normPart = normalizeSpanishText(part);
+      const phonPart = phoneticSpanish(part);
+      const isDirectHit = queryWords.some((qw) => qw.length >= 2 && normPart.includes(qw));
+      const isFuzzyHit = !isDirectHit && queryPhonetics.some((qp) => (
+        qp.length >= 3 && phonPart && (
+          phonPart === qp ||
+          (qp.length >= 4 && phonPart.startsWith(qp)) ||
+          (qp.length >= 4 && levenshteinDistance(qp, phonPart, qp.length >= 7 ? 2 : 1) <= (qp.length >= 7 ? 2 : 1))
+        )
+      ));
+      return (isDirectHit || isFuzzyHit)
+        ? `<mark class="search-match">${escaped}</mark>`
+        : escaped;
+    }).join('');
+  }
+
+  /**
+   * Búsqueda en Modo Espontáneo en tiempo real (FTS5 + Tildes + Intuición Ortográfica y Fonética)
    */
   searchSpontaneous(queryText, limit = 50) {
     const clean = (queryText || '').trim();
     if (!clean) return this.getAll().slice(0, limit);
 
-    // Separar palabras clave para búsqueda flexible
-    const words = clean
-      .replace(/[^\w\sáéíóúÁÉÍÓÚñÑ]/g, ' ')
-      .split(/\s+/)
-      .filter(w => w.length > 0);
-
+    const words = normalizeSpanishText(clean).split(' ').filter(Boolean);
     if (words.length === 0) return this.getAll().slice(0, limit);
 
-    // Estrategia 1: Consulta FTS5 con comodín en cada término
-    // Ponderación bm25(10.0, 1.0): prioriza coincidencias en título sobre letra, pero busca en ambos
-    const ftsQuery = words.map(w => `"${w}"*`).join(' ');
+    const meaningfulWords = words.filter((w) => w.length > 2 || !SPANISH_STOPWORDS.has(w));
+    const searchWords = meaningfulWords.length > 0 ? meaningfulWords : words;
+    const phraseNorm = words.join(' ');
+    const queryPhonetics = searchWords.map((w) => phoneticSpanish(w)).filter(Boolean);
 
     const sqlFTS = `
       SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name, 
@@ -130,39 +253,157 @@ class ChorusesRepository {
       LIMIT ?
     `;
 
-    try {
-      const results = this.db.prepare(sqlFTS).all(ftsQuery, limit);
-      if (results.length > 0) return results;
-    } catch {
-      // Fallback si la sintaxis FTS falló
-    }
+    const seenIds = new Set();
+    const collected = [];
+    const appendRows = (rows) => {
+      for (const r of rows || []) {
+        if (!seenIds.has(r.id)) {
+          seenIds.add(r.id);
+          collected.push(r);
+          if (collected.length >= limit) break;
+        }
+      }
+    };
 
-    // Estrategia 2: Si con AND estricto no hubo resultados y hay múltiples palabras, intentar con OR
-    if (words.length > 1) {
+    // Estrategia 1: FTS5 exacto/prefijo con prioridad fuerte en título
+    try {
+      const ftsQuery = words.map((w) => `"${w.replace(/"/g, '')}"*`).join(' ');
+      if (ftsQuery) {
+        appendRows(this.db.prepare(sqlFTS).all(ftsQuery, limit));
+      }
+    } catch {}
+
+    // Estrategia 2: Coincidencia exacta por LIKE sin requerir token inicial (substrings internos)
+    if (collected.length < limit) {
+      const likeConditions = words.map(() => '(c.title LIKE ? OR c.lyrics LIKE ?)').join(' AND ');
+      const params = [];
+      words.forEach((w) => params.push(`%${w}%`, `%${w}%`));
+      const firstWord = `%${words[0]}%`;
       try {
-        const ftsOrQuery = words.map(w => `"${w}"*`).join(' OR ');
-        const orResults = this.db.prepare(sqlFTS).all(ftsOrQuery, limit);
-        if (orResults.length > 0) return orResults;
+        const likeRows = this.db.prepare(`
+          SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
+                 cat.color as category_color, c.background
+          FROM choruses c
+          LEFT JOIN chorus_categories cat ON cat.id = c.category_id
+          WHERE ${likeConditions}
+          ORDER BY
+            CASE WHEN c.title LIKE ? THEN 1 ELSE 2 END,
+            c.title ASC
+          LIMIT ?
+        `).all(...params, firstWord, limit);
+        likeRows.forEach((r) => {
+          r.match_snippet = this.buildHighlightedSnippet(r.lyrics, words, queryPhonetics);
+        });
+        appendRows(likeRows);
       } catch {}
     }
 
-    // Estrategia 3: Fallback estándar con LIKE en título Y en letra para tolerancia máxima
-    const likeConditions = words.map(() => '(c.title LIKE ? OR c.lyrics LIKE ?)').join(' AND ');
-    const params = [];
-    words.forEach(w => params.push(`%${w}%`, `%${w}%`));
-    const firstWord = `%${words[0]}%`;
+    if (collected.length >= limit) {
+      return collected.slice(0, limit);
+    }
 
-    return this.db.prepare(`
-      SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name, 
-             cat.color as category_color, c.background
-      FROM choruses c
-      LEFT JOIN chorus_categories cat ON cat.id = c.category_id
-      WHERE ${likeConditions}
-      ORDER BY 
-        CASE WHEN c.title LIKE ? THEN 1 ELSE 2 END,
-        c.title ASC
-      LIMIT ?
-    `).all(...params, firstWord, limit);
+    // Estrategia 3: Búsqueda intuitiva sin tildes, fonética y tolerante a errores tipográficos
+    const { entries, phoneticVocab, vocabWords } = this.ensureSearchIndex();
+    const candidateMap = new Map();
+
+    const addCandidate = (idx, qIdx, weight, inTitleBonus = 0) => {
+      let rec = candidateMap.get(idx);
+      if (!rec) {
+        rec = { score: 0, matchedMask: new Set() };
+        candidateMap.set(idx, rec);
+      }
+      if (!rec.matchedMask.has(qIdx)) {
+        rec.matchedMask.add(qIdx);
+        rec.score += weight + inTitleBonus;
+      }
+    };
+
+    for (let qIdx = 0; qIdx < queryPhonetics.length; qIdx += 1) {
+      const qPhon = queryPhonetics[qIdx];
+      if (!qPhon) continue;
+
+      const exactList = phoneticVocab.get(qPhon);
+      if (exactList) {
+        for (let k = 0; k < exactList.length; k += 1) {
+          const entryIdx = exactList[k];
+          const inTitle = entries[entryIdx].titleTokenSet.has(qPhon) ? 2.5 : 0;
+          addCandidate(entryIdx, qIdx, 3.2, inTitle);
+        }
+      }
+
+      if (qPhon.length >= 3) {
+        const maxDist = qPhon.length >= 7 ? 2 : (qPhon.length >= 4 ? 1 : 0);
+        for (let v = 0; v < vocabWords.length; v += 1) {
+          const vw = vocabWords[v];
+          if (vw === qPhon) continue;
+
+          if (qPhon.length >= 4 && vw.startsWith(qPhon)) {
+            const list = phoneticVocab.get(vw);
+            if (list) {
+              for (let k = 0; k < list.length; k += 1) {
+                const entryIdx = list[k];
+                const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 2.0 : 0;
+                addCandidate(entryIdx, qIdx, 2.4, inTitle);
+              }
+            }
+            continue;
+          }
+
+          if (maxDist > 0 && Math.abs(vw.length - qPhon.length) <= maxDist) {
+            const dist = levenshteinDistance(qPhon, vw, maxDist);
+            if (dist <= maxDist) {
+              const list = phoneticVocab.get(vw);
+              if (list) {
+                const baseWeight = dist === 1 ? 1.9 : 1.25;
+                for (let k = 0; k < list.length; k += 1) {
+                  const entryIdx = list[k];
+                  const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 1.8 : 0;
+                  addCandidate(entryIdx, qIdx, baseWeight, inTitle);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const minTokensMatched = queryPhonetics.length >= 3
+      ? Math.max(2, Math.ceil(queryPhonetics.length * 0.6))
+      : queryPhonetics.length;
+
+    const rankedFuzzy = [];
+    for (const [idx, rec] of candidateMap.entries()) {
+      if (seenIds.has(entries[idx].row.id)) continue;
+      if (rec.matchedMask.size < minTokensMatched) continue;
+      const entry = entries[idx];
+      let finalScore = rec.score + rec.matchedMask.size * 2;
+      if (entry.normTitle.includes(phraseNorm)) finalScore += 12;
+      else if (entry.normLyrics.includes(phraseNorm)) finalScore += 6;
+      else if (words.some((w) => w.length >= 3 && entry.normTitle.includes(w))) finalScore += 4;
+      rankedFuzzy.push({ entry, finalScore });
+    }
+
+    // Si frase larga con varios errores tipográficos no alcanzó el umbral estricto, mostrar coincidencias parciales fuertes
+    if (rankedFuzzy.length === 0 && queryPhonetics.length >= 2 && collected.length === 0) {
+      for (const [idx, rec] of candidateMap.entries()) {
+        if (seenIds.has(entries[idx].row.id)) continue;
+        if (rec.score >= 2.5) {
+          rankedFuzzy.push({ entry: entries[idx], finalScore: rec.score });
+        }
+      }
+    }
+
+    rankedFuzzy.sort((a, b) => b.finalScore - a.finalScore);
+    for (const item of rankedFuzzy) {
+      if (collected.length >= limit) break;
+      const rowCopy = {
+        ...item.entry.row,
+        match_snippet: this.buildHighlightedSnippet(item.entry.row.lyrics, words, queryPhonetics)
+      };
+      appendRows([rowCopy]);
+    }
+
+    return collected.slice(0, limit);
   }
 
   /**
@@ -182,6 +423,7 @@ class ChorusesRepository {
       VALUES (?, ?, ?, ?, ?)
     `).run(trimmedTitle, trimmedLyrics, category_id, background, slidesJson);
 
+    this._searchIndexCache = null;
     return this.getById(info.lastInsertRowid);
   }
 
@@ -204,6 +446,7 @@ class ChorusesRepository {
       WHERE id = ?
     `).run(newTitle, newLyrics, newCategory, newBackground, newSlidesJson, id);
 
+    this._searchIndexCache = null;
     return this.getById(id);
   }
 
@@ -212,6 +455,7 @@ class ChorusesRepository {
    */
   delete(id) {
     this.db.prepare('DELETE FROM choruses WHERE id = ?').run(id);
+    this._searchIndexCache = null;
     return true;
   }
 

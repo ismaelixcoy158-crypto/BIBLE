@@ -1,7 +1,7 @@
 # Módulo 3: Coritos — Especificación Funcional
 
 ## 1. Objetivo y Problema que Resuelve
-Adaptar el sistema BIBLE a la dinámica viva, rápida y espontánea de los cultos pentecostales.
+Adaptar el sistema **IMA** a la dinámica viva, rápida y espontánea de los cultos pentecostales.
 Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Coritos Pentecostales* y *Coros de Adoración*), crear repertorios para el culto y, sobre todo, **localizar y proyectar en segundos un corito espontáneo** cuando la congregación o un hermano comienza a cantar sin previo aviso, sin que la congregación vea búsquedas ni errores en pantalla.
 
 ## 2. Categorías Principales
@@ -9,11 +9,16 @@ Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Cori
 - **Coros de Adoración:** Alabanzas solemnes de ministración y comunión.
 - Admite creación de categorías adicionales según las necesidades de la congregación.
 
-## 3. Modo Espontáneo (Búsqueda Instantánea)
-- **Búsqueda reactiva mientras se escribe:**
-  - Búsqueda por título y por cualquier fragmento de la letra.
-  - Normalización fonética (sin tildes, mayúsculas o minúsculas).
-  - Resaltado visual del fragmento coincidente en los resultados.
+## 3. Modo Espontáneo (Búsqueda Instantánea, Fonética y Borrado Inteligente)
+- **Búsqueda reactiva sin trabas mientras se escribe:**
+  - Actualización visual inmediata (`0 ms`) con debounce (`65-75 ms`) y control de concurrencia (`searchRequestSeq`) en escritura libre o desde `#inputChorusFilter`.
+  - Búsqueda por título y por cualquier fragmento de la letra mediante FTS5, `LIKE` e índice fonético en RAM (`spanish-text-helper.js`) que tolera falta de tildes (`cantico` → `Cántico`), variantes ortográficas (`b/v`, `c/s/z`, `h` muda, `ll/y`) y errores de dedo por distancia Levenshtein.
+  - Resaltado seguro del fragmento coincidente en los resultados.
+- **Borrado inteligente y navegación directa por teclado:**
+  - `Backspace`: borra la última letra tanto en el HUD libre como al editar.
+  - `Ctrl + Backspace` / `Alt + Backspace`: borra la última palabra completa sin usar el ratón.
+  - `Delete` (`Supr`) / `Esc`: limpia toda la búsqueda activa (desde el teclado libre o al final del cuadro de búsqueda) y restaura la biblioteca manteniendo seleccionado el corito actual.
+  - `↓` / `↑` y `Enter`: recorre las coincidencias mostradas y proyecta directamente la diapositiva seleccionada.
 - **Regla de Proyección:** El tecleo y la exploración son 100% privados para el operador. La pantalla pública solo se actualiza al presionar `Enter` sobre el resultado o hacer clic en "Proyectar".
 
 ## 4. Partición en Diapositivas (Slides)

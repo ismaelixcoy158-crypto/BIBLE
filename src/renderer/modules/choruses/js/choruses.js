@@ -29,6 +29,11 @@ export class ChorusesController {
     this.hudMatchTitle = document.getElementById('chorusHudMatchTitle');
     this.quickBuffer = '';
     this.lastMatchChorus = null;
+    this.searchDebounceTimer = null;
+    this.searchRequestSeq = 0;
+    this.searchResultsItems = [];
+    this.activeSearchIndex = 0;
+    this.pickSearchSeq = 0;
 
     this.btnProjectSlide = document.getElementById('btnProjectActiveSlide');
     this.btnOpenModal = document.getElementById('btnOpenNewChorusModal');
@@ -225,33 +230,195 @@ export class ChorusesController {
     if (this.hudMatchTitle) this.hudMatchTitle.textContent = '—';
   }
 
-  async updateHUD() {
+  syncInternetPromptUI(query) {
+    const clean = (query || '').trim();
+    if (this.btnClearSearch) {
+      this.btnClearSearch.style.display = clean ? 'flex' : 'none';
+    }
+    if (clean.length >= 2) {
+      if (this.btnSearchInternetSidebar) this.btnSearchInternetSidebar.style.display = 'inline-flex';
+      if (this.hudEnterPill) this.hudEnterPill.style.display = 'none';
+      if (this.cardSearchInternetPrompt) {
+        this.cardSearchInternetPrompt.style.display = 'block';
+        if (this.promptInternetQueryText) {
+          this.promptInternetQueryText.textContent = `Buscar "${clean}" en Internet`;
+        }
+      }
+    } else {
+      if (this.btnSearchInternetSidebar) this.btnSearchInternetSidebar.style.display = 'none';
+      if (this.hudEnterPill) this.hudEnterPill.style.display = 'inline-flex';
+      if (this.cardSearchInternetPrompt) this.cardSearchInternetPrompt.style.display = 'none';
+    }
+  }
+
+  /**
+   * Actualiza visualmente el buffer al instante (0ms) y agenda la búsqueda con debounce
+   * para evitar trabas o respuestas desordenadas al escribir rápido.
+   */
+  scheduleChorusSearch(delayMs = 75, { showFloatingHud = true } = {}) {
+    clearTimeout(this.searchDebounceTimer);
+    this.isOnlineSearching = false;
+
     const raw = (this.quickBuffer || '').trim();
     if (this.hudRawBuffer) {
       this.hudRawBuffer.textContent = raw || '—';
     }
+    if (this.searchInput && this.searchInput.value !== this.quickBuffer) {
+      this.searchInput.value = this.quickBuffer || '';
+    }
+    this.syncInternetPromptUI(raw);
+
     if (!raw) {
-      this.hideHUD();
+      this.searchRequestSeq += 1;
+      this.resetChorusSearchView({ preserveSelection: true });
+      return;
+    }
+
+    if (showFloatingHud) {
+      this.showHUD();
+    }
+
+    const reqId = ++this.searchRequestSeq;
+    this.searchDebounceTimer = setTimeout(() => {
+      this.executeChorusSearch(raw, reqId);
+    }, delayMs);
+  }
+
+  async executeChorusSearch(rawQuery, reqId = ++this.searchRequestSeq) {
+    clearTimeout(this.searchDebounceTimer);
+    const clean = (rawQuery || '').trim();
+    if (!clean) {
+      await this.resetChorusSearchView({ preserveSelection: true });
+      return;
+    }
+
+    const isPlaylistTab = this.currentCategoryFilter === 'playlist';
+    const limit = isPlaylistTab ? 40 : 50;
+    const results = await window.bibleAPI.choruses.searchSpontaneous(clean, limit);
+
+    if (reqId !== this.searchRequestSeq || this.isOnlineSearching) {
+      return;
+    }
+
+    this.searchResultsItems = Array.isArray(results) ? results : [];
+    this.activeSearchIndex = 0;
+    this.lastMatchChorus = this.searchResultsItems[0] || null;
+
+    if (isPlaylistTab) {
+      this.renderPlaylistSearchResults(this.searchResultsItems);
+    } else {
+      this.renderChorusesList(this.searchResultsItems);
+      if (this.chorusCountHeader) {
+        this.chorusCountHeader.textContent = `Coritos (${this.searchResultsItems.length})`;
+      }
+      this.updateSearchKeyboardSelection(0);
+    }
+
+    if (this.hudMatchTitle) {
+      this.hudMatchTitle.textContent = this.lastMatchChorus ? this.lastMatchChorus.title : 'Sin coincidencias';
+    }
+  }
+
+  updateSearchKeyboardSelection(targetIdx = 0) {
+    if (!this.chorusesList) return;
+    const cards = Array.from(this.chorusesList.querySelectorAll('.chorus-item-card'));
+    if (cards.length === 0) {
+      this.activeSearchIndex = 0;
+      this.lastMatchChorus = null;
+      if (this.hudMatchTitle) this.hudMatchTitle.textContent = 'Sin coincidencias';
+      return;
+    }
+
+    const clamped = Math.max(0, Math.min(targetIdx, cards.length - 1));
+    this.activeSearchIndex = clamped;
+    cards.forEach((card, idx) => {
+      card.classList.toggle('keyboard-selected', idx === clamped);
+    });
+    const activeCard = cards[clamped];
+    activeCard?.scrollIntoView?.({ behavior: 'auto', block: 'nearest' });
+
+    const matched = this.searchResultsItems[clamped];
+    if (matched) {
+      this.lastMatchChorus = matched;
+      if (this.hudMatchTitle) {
+        this.hudMatchTitle.textContent = matched.title;
+      }
+    }
+  }
+
+  /**
+   * Borrado inteligente de búsqueda en Coritos sin ir al ratón:
+   * - 'char' (Backspace): borra la última letra
+   * - 'word' (Ctrl+Backspace / Alt+Backspace): borra la última palabra
+   * - 'all' (Delete / Supr / Esc): limpia toda la búsqueda y restaura la lista
+   */
+  async smartDeleteChorusSearch(mode = 'char') {
+    const isHudVisible = Boolean(this.hudElement && this.hudElement.style.display !== 'none');
+    const currentInputVal = this.searchInput ? (this.searchInput.value || '') : '';
+    const activeQuery = this.quickBuffer || currentInputVal;
+
+    if (!isHudVisible && !activeQuery) {
+      return false;
+    }
+
+    if (mode === 'all') {
+      await this.resetChorusSearchView({ preserveSelection: true });
+      return true;
+    }
+
+    const nextText = mode === 'word'
+      ? activeQuery.replace(/\s*\S+\s*$/, '')
+      : activeQuery.slice(0, -1);
+
+    this.quickBuffer = nextText;
+    if (this.searchInput) {
+      this.searchInput.value = nextText;
+    }
+
+    if (!nextText.trim()) {
+      await this.resetChorusSearchView({ preserveSelection: true });
+      return true;
+    }
+
+    this.scheduleChorusSearch(65, { showFloatingHud: isHudVisible });
+    return true;
+  }
+
+  async resetChorusSearchView({ preserveSelection = true } = {}) {
+    clearTimeout(this.searchDebounceTimer);
+    this.searchRequestSeq += 1;
+    this.hideHUD();
+    this.searchResultsItems = [];
+    this.activeSearchIndex = 0;
+
+    if (this.searchInput) this.searchInput.value = '';
+    this.syncInternetPromptUI('');
+
+    if (this.currentCategoryFilter === 'playlist') {
+      await this.loadPlaylistItems(this.activePlaylistId, { preserveSelection });
+    } else {
+      await this.loadChoruses(
+        this.currentCategoryFilter ? parseInt(this.currentCategoryFilter, 10) : null,
+        { preserveSelection }
+      );
+    }
+  }
+
+  async updateHUD() {
+    const raw = (this.quickBuffer || '').trim();
+    if (!raw) {
+      await this.resetChorusSearchView({ preserveSelection: true });
       return;
     }
     this.showHUD();
-
-    // Sincronizar texto en el input visual
+    if (this.hudRawBuffer) {
+      this.hudRawBuffer.textContent = raw;
+    }
     if (this.searchInput) {
-      this.searchInput.value = raw;
-      if (this.btnClearSearch) this.btnClearSearch.style.display = 'flex';
+      this.searchInput.value = this.quickBuffer;
     }
-
-    const results = await window.bibleAPI.choruses.searchSpontaneous(raw);
-    this.renderChorusesList(results);
-
-    if (results && results.length > 0) {
-      this.lastMatchChorus = results[0];
-      if (this.hudMatchTitle) this.hudMatchTitle.textContent = results[0].title;
-    } else {
-      this.lastMatchChorus = null;
-      if (this.hudMatchTitle) this.hudMatchTitle.textContent = 'Sin coincidencias';
-    }
+    this.syncInternetPromptUI(raw);
+    await this.executeChorusSearch(raw, ++this.searchRequestSeq);
   }
 
   async loadCategories() {
@@ -324,7 +491,7 @@ export class ChorusesController {
     }
   }
 
-  async loadChoruses(categoryId = null) {
+  async loadChoruses(categoryId = null, { preserveSelection = false } = {}) {
     try {
       if (this.repertoireControlBar) {
         this.repertoireControlBar.style.display = 'none';
@@ -334,7 +501,7 @@ export class ChorusesController {
       if (this.chorusCountHeader) {
         this.chorusCountHeader.textContent = `Coritos (${this.choruses.length})`;
       }
-      if (this.choruses.length > 0) {
+      if (this.choruses.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.choruses[0].id);
       }
     } catch (err) {
@@ -394,7 +561,7 @@ export class ChorusesController {
     });
   }
 
-  async loadPlaylistItems(playlistId) {
+  async loadPlaylistItems(playlistId, { preserveSelection = false } = {}) {
     if (!playlistId) {
       this.renderPlaylistItems([]);
       return;
@@ -407,7 +574,7 @@ export class ChorusesController {
       }
       this.renderPlaylistItems(this.playlistItems);
 
-      if (this.playlistItems.length > 0) {
+      if (this.playlistItems.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.playlistItems[0].id);
       }
     } catch (err) {
@@ -1526,53 +1693,15 @@ export class ChorusesController {
   }
 
   bindEvents() {
-    // 1. Modo Espontáneo: Búsqueda reactiva mientras se escribe (TÍTULO O CUALQUIER FRASE DE LA LETRA)
-    this.searchInput?.addEventListener('input', async () => {
-      this.isOnlineSearching = false;
-      const q = this.searchInput.value.trim();
-      if (this.btnClearSearch) {
-        this.btnClearSearch.style.display = q ? 'flex' : 'none';
-      }
-
-      if (q.length >= 2) {
-        if (this.btnSearchInternetSidebar) this.btnSearchInternetSidebar.style.display = 'inline-flex';
-        if (this.hudEnterPill) this.hudEnterPill.style.display = 'none';
-        if (this.cardSearchInternetPrompt) {
-          this.cardSearchInternetPrompt.style.display = 'block';
-          if (this.promptInternetQueryText) {
-            this.promptInternetQueryText.textContent = `Buscar "${q}" en Internet`;
-          }
-        }
-      } else {
-        if (this.btnSearchInternetSidebar) this.btnSearchInternetSidebar.style.display = 'none';
-        if (this.hudEnterPill) this.hudEnterPill.style.display = 'inline-flex';
-        if (this.cardSearchInternetPrompt) this.cardSearchInternetPrompt.style.display = 'none';
-      }
-
-      if (this.currentCategoryFilter === 'playlist') {
-        if (!q) {
-          await this.loadPlaylistItems(this.activePlaylistId);
-          return;
-        }
-        // Buscar en la biblioteca completa de 940 cantos por título o letra para añadir a este día
-        const results = await window.bibleAPI.choruses.searchSpontaneous(q, 40);
-        if (!this.isOnlineSearching) {
-          this.renderPlaylistSearchResults(results);
-        }
-      } else {
-        const results = await window.bibleAPI.choruses.searchSpontaneous(q);
-        if (!this.isOnlineSearching) {
-          this.renderChorusesList(results);
-          if (this.chorusCountHeader) {
-            this.chorusCountHeader.textContent = `Coritos (${results.length})`;
-          }
-        }
-      }
+    // 1. Modo Espontáneo: Búsqueda reactiva fluida con debounce y tolerancia a tildes/errores
+    this.searchInput?.addEventListener('input', () => {
+      this.quickBuffer = this.searchInput.value;
+      this.scheduleChorusSearch(75, { showFloatingHud: false });
     });
 
     // Disparadores de búsqueda en internet (Opción 2)
     const triggerOnlineSearch = () => {
-      const q = this.searchInput?.value.trim();
+      const q = (this.quickBuffer || this.searchInput?.value || '').trim();
       if (q) this.executeInternetSearch(q);
     };
     this.btnSearchInternetSidebar?.addEventListener('click', triggerOnlineSearch);
@@ -1584,35 +1713,66 @@ export class ChorusesController {
     });
 
     this.btnClearSearch?.addEventListener('click', async () => {
-      if (this.searchInput) this.searchInput.value = '';
-      if (this.btnClearSearch) this.btnClearSearch.style.display = 'none';
-      if (this.btnSearchInternetSidebar) this.btnSearchInternetSidebar.style.display = 'none';
-      if (this.hudEnterPill) this.hudEnterPill.style.display = 'inline-flex';
-      if (this.cardSearchInternetPrompt) this.cardSearchInternetPrompt.style.display = 'none';
-      if (this.currentCategoryFilter === 'playlist') {
-        await this.loadPlaylistItems(this.activePlaylistId);
-      } else {
-        await this.loadChoruses(this.currentCategoryFilter ? parseInt(this.currentCategoryFilter, 10) : null);
-      }
+      await this.resetChorusSearchView({ preserveSelection: true });
       this.searchInput?.focus();
     });
 
-    // 2. Modo Espontáneo: Enter para proyectar de inmediato el primer resultado
+    // 2. Modo Espontáneo en buscador: Flechas, Delete/Supr inteligente, Esc y Enter para proyectar
     this.searchInput?.addEventListener('keydown', async (e) => {
+      if (e.key === 'Delete') {
+        const val = this.searchInput.value || '';
+        const atEndNoSel = (
+          this.searchInput.selectionStart === val.length &&
+          this.searchInput.selectionEnd === val.length
+        );
+        if ((e.ctrlKey || atEndNoSel) && val.length > 0) {
+          e.preventDefault();
+          await this.smartDeleteChorusSearch('all');
+          return;
+        }
+      }
+
+      if (e.key === 'Escape') {
+        if (this.searchInput.value) {
+          e.preventDefault();
+          await this.smartDeleteChorusSearch('all');
+        } else {
+          this.searchInput.blur();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowDown' && this.searchResultsItems.length > 0) {
+        e.preventDefault();
+        const nextIdx = (this.activeSearchIndex + 1) % this.searchResultsItems.length;
+        this.updateSearchKeyboardSelection(nextIdx);
+        return;
+      }
+
+      if (e.key === 'ArrowUp' && this.searchResultsItems.length > 0) {
+        e.preventDefault();
+        const prevIdx = this.activeSearchIndex <= 0
+          ? this.searchResultsItems.length - 1
+          : this.activeSearchIndex - 1;
+        this.updateSearchKeyboardSelection(prevIdx);
+        return;
+      }
+
       if (e.key === 'Enter') {
         e.preventDefault();
-        const firstCard = this.chorusesList.querySelector('.chorus-item-card');
-        if (firstCard) {
-          const id = parseInt(firstCard.dataset.id, 10);
-          await this.selectChorus(id);
+        const raw = (this.searchInput.value || '').trim();
+        if (raw && (!this.lastMatchChorus || this.quickBuffer.trim() !== raw)) {
+          this.quickBuffer = this.searchInput.value;
+          await this.executeChorusSearch(raw, ++this.searchRequestSeq);
+        }
+        const selectedMatch = this.searchResultsItems[this.activeSearchIndex] || this.searchResultsItems[0];
+        const fallbackCard = this.chorusesList?.querySelector('.chorus-item-card');
+        const targetId = selectedMatch?.id || (fallbackCard ? parseInt(fallbackCard.dataset.id, 10) : null);
+        if (targetId) {
+          await this.selectChorus(targetId);
           await this.projectSelectedSlide();
-          this.searchInput.value = '';
-          if (this.btnClearSearch) this.btnClearSearch.style.display = 'none';
-          if (this.currentCategoryFilter === 'playlist') {
-            await this.loadPlaylistItems(this.activePlaylistId);
-          } else {
-            await this.loadChoruses();
-          }
+          await this.resetChorusSearchView({ preserveSelection: true });
+          this.searchInput.blur();
         }
       }
     });
@@ -1712,7 +1872,19 @@ export class ChorusesController {
     });
 
     this.inputPickChorusSearch?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Delete') {
+        const val = this.inputPickChorusSearch.value || '';
+        const atEnd = (
+          this.inputPickChorusSearch.selectionStart === val.length &&
+          this.inputPickChorusSearch.selectionEnd === val.length
+        );
+        if ((e.ctrlKey || atEnd) && val.length > 0) {
+          e.preventDefault();
+          this.inputPickChorusSearch.value = '';
+          this.searchAndRenderPickChoruses('');
+          return;
+        }
+      } else if (e.key === 'Enter') {
         e.preventDefault();
         const firstBtn = this.pickChorusListContainer?.querySelector('.btn-add-pick:not(:disabled)');
         if (firstBtn) {
@@ -1777,39 +1949,76 @@ export class ChorusesController {
         return;
       }
 
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
-      // Teclado libre: Escribir para búsqueda rápida / HUD flotante (estilo Holyrics / Biblia)
+      // Ctrl+Backspace / Alt+Backspace: Borrar última palabra escrita sin ir al ratón
+      if ((e.ctrlKey || e.altKey) && !e.metaKey && e.key === 'Backspace') {
+        if (await this.smartDeleteChorusSearch('word')) {
+          e.preventDefault();
+          return;
+        }
+      }
+
+      // Tecla Delete / Supr (o Ctrl+Delete): Limpiar inmediatamente toda la búsqueda o el HUD
+      if (!e.metaKey && !e.shiftKey && e.key === 'Delete') {
+        if (await this.smartDeleteChorusSearch('all')) {
+          e.preventDefault();
+          return;
+        }
+      }
+
+      const isHudVisible = Boolean(this.hudElement && this.hudElement.style.display !== 'none');
+
+      // Teclado libre: Escribir, navegar con flechas y borrar rápido sin usar el ratón
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === 'Backspace') {
-          if (this.quickBuffer.length > 0) {
+        if (isHudVisible && this.searchResultsItems.length > 0) {
+          if (e.key === 'ArrowDown') {
             e.preventDefault();
-            this.quickBuffer = this.quickBuffer.slice(0, -1);
-            await this.updateHUD();
+            const nextIdx = (this.activeSearchIndex + 1) % this.searchResultsItems.length;
+            this.updateSearchKeyboardSelection(nextIdx);
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const prevIdx = this.activeSearchIndex <= 0
+              ? this.searchResultsItems.length - 1
+              : this.activeSearchIndex - 1;
+            this.updateSearchKeyboardSelection(prevIdx);
+            return;
+          }
+        }
+
+        if (e.key === 'Backspace') {
+          if (await this.smartDeleteChorusSearch('char')) {
+            e.preventDefault();
             return;
           }
         } else if (e.key === 'Escape') {
-          if (this.quickBuffer) {
+          if (await this.smartDeleteChorusSearch('all')) {
             e.preventDefault();
-            this.hideHUD();
-            if (this.searchInput) this.searchInput.value = '';
-            if (this.btnClearSearch) this.btnClearSearch.style.display = 'none';
-            await this.loadChoruses(this.currentCategoryFilter ? parseInt(this.currentCategoryFilter, 10) : null);
             return;
           }
         } else if (e.key === 'Enter') {
-          if (this.quickBuffer && this.lastMatchChorus) {
+          if (isHudVisible || this.quickBuffer) {
             e.preventDefault();
-            await this.selectChorus(this.lastMatchChorus.id);
-            await this.projectSelectedSlide();
-            this.hideHUD();
+            clearTimeout(this.searchDebounceTimer);
+            const trimmed = (this.quickBuffer || '').trim();
+            if (trimmed) {
+              await this.executeChorusSearch(trimmed, ++this.searchRequestSeq);
+            }
+            const target = this.searchResultsItems[this.activeSearchIndex] || this.lastMatchChorus;
+            if (target) {
+              await this.selectChorus(target.id);
+              await this.projectSelectedSlide();
+            }
+            await this.resetChorusSearchView({ preserveSelection: true });
             return;
           }
         } else if (e.key.length === 1 && !e.repeat) {
-          if (/^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ ]$/.test(e.key)) {
+          if (/^[a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ ]$/.test(e.key)) {
             e.preventDefault();
-            this.quickBuffer += e.key;
-            await this.updateHUD();
+            this.quickBuffer = (this.quickBuffer || '') + e.key;
+            this.scheduleChorusSearch(75, { showFloatingHud: true });
             return;
           }
         }

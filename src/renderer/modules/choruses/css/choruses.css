@@ -660,3 +660,40 @@
   color: var(--text-secondary);
   font-weight: 500;
 }
+
+/* HUD Flotante y Resaltado de Teclado (Paridad Temática con Biblia) */
+.choruses-workspace .bible-floating-quick-cite {
+  max-width: 94vw;
+}
+
+.choruses-workspace .hud-capsule {
+  max-width: 94vw;
+  flex-wrap: wrap;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+}
+
+.choruses-workspace .hud-raw-buffer {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+}
+
+.choruses-workspace .hud-capsule-divider {
+  background-color: var(--border-default);
+}
+
+.choruses-workspace .hud-segment-book {
+  background: var(--accent-surface);
+  border: 1px solid var(--border-default);
+  color: var(--accent-primary);
+}
+
+.chorus-item-card.keyboard-selected {
+  border-color: var(--accent-primary);
+  background: var(--accent-surface);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
