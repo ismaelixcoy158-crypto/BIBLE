@@ -1,53 +1,67 @@
 .trans-container {
-  padding: 20px 24px 36px;
-  max-width: 1320px;
+  padding: 2px 4px 10px;
+  max-width: 1440px;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: inline-size;
+  container-name: trans-workspace;
 }
 
 .trans-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.trans-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .trans-badge-tag {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.6px;
   background: var(--accent-surface);
   color: var(--accent-primary);
   border: 1px solid var(--accent-glow);
-  margin-bottom: 6px;
 }
 
 .trans-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--text-primary);
 }
 
 .trans-header p {
-  margin: 4px 0 0;
-  font-size: 12.5px;
+  margin: 0;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
 .trans-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 6px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
@@ -63,21 +77,21 @@
 .trans-status-pill.is-reconnecting {
   background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.45);
-  color: #f59e0b;
+  color: #F59E0B;
 }
 
 .trans-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .trans-diag-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
@@ -87,28 +101,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-primary);
 }
 
 .trans-diag-ts {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-muted);
 }
 
 .trans-diag-rows {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .trans-diag-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 11px;
-  padding: 5px 8px;
+  gap: 8px;
+  font-size: 10.5px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
@@ -127,17 +141,15 @@
   color: var(--text-secondary);
   text-align: right;
 }
-  color: #F59E0B;
-}
 
 .trans-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.22fr) minmax(265px, 0.95fr);
+  gap: 10px;
   align-items: start;
 }
 
-@media (max-width: 1020px) {
+@container trans-workspace (max-width: 640px) {
   .trans-grid {
     grid-template-columns: 1fr;
   }
@@ -147,23 +159,24 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 9px 11px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .trans-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .trans-card-title {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--text-primary);
 }
@@ -171,13 +184,13 @@
 .trans-telemetry-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .trans-chip {
-  padding: 3px 9px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
@@ -188,6 +201,8 @@
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: clamp(145px, 24vh, 265px);
+  margin: 0 auto;
   border-radius: var(--radius-md);
   background: #050811;
   border: 1px solid var(--border-default);
@@ -238,8 +253,8 @@
 .trans-tv-control-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
@@ -249,7 +264,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -260,7 +275,7 @@
 }
 
 .trans-mute-note {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--text-muted);
 }
@@ -268,15 +283,15 @@
 .trans-tv-options-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
 .trans-field-inline {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-secondary);
 }
@@ -284,28 +299,44 @@
 .trans-checkbox-inline {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
 .trans-select {
-  padding: 7px 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trans-field-inline .trans-select,
+.trans-rotate-row .trans-select {
+  width: auto;
+}
+
+@container trans-workspace (max-width: 900px) {
+  .trans-header p {
+    display: none;
+  }
 }
 
 .trans-tabs-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
+  gap: 4px;
+  padding: 3px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
@@ -319,20 +350,20 @@
 .trans-director-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .trans-slots-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .trans-slot-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 8px;
+  gap: 5px;
+  padding: 6px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1.5px solid var(--border-default);
@@ -348,6 +379,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: clamp(58px, 10vh, 112px);
   border-radius: var(--radius-sm);
   background: #070b14;
   overflow: hidden;
@@ -366,8 +398,16 @@
 
 .trans-dual-tuning-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+}
+
+.trans-form-block,
+.trans-remote-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .trans-slot-badge {
@@ -424,23 +464,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 10px;
+  padding: 5px 8px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
 }
 
 .trans-tab-btn {
-  padding: 8px 10px;
+  padding: 6px 6px;
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .trans-tab-btn.active {
@@ -451,23 +492,23 @@
 .trans-source-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 9px;
 }
 
 .trans-qr-row {
   display: flex;
-  gap: 14px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
 }
 
 .trans-qr-box {
-  width: 156px;
-  height: 156px;
+  width: 112px;
+  height: 112px;
   flex-shrink: 0;
   background: #ffffff;
   border-radius: var(--radius-md);
-  padding: 8px;
+  padding: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -481,24 +522,24 @@
 
 .trans-qr-meta {
   flex: 1;
-  min-width: 180px;
+  min-width: 160px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .trans-meta-kicker {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   color: var(--accent-primary);
-  letter-spacing: 0.7px;
+  letter-spacing: 0.6px;
 }
 
 .trans-room-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 6px;
+  font-size: 12px;
   color: var(--text-primary);
 }
 
@@ -506,8 +547,8 @@
 .trans-pin-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
+  gap: 4px;
+  padding: 3px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
@@ -515,13 +556,13 @@
 
 .trans-code-pill strong {
   color: var(--accent-primary);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
 }
 
 .trans-meta-desc {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
@@ -529,25 +570,26 @@
 .trans-remote-btn-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .trans-form-block,
 .trans-remote-controls {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .trans-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-secondary);
 }
 
 .trans-usb-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .trans-usb-row .trans-select {
@@ -555,23 +597,23 @@
 }
 
 .trans-tip-banner {
-  padding: 10px 12px;
+  padding: 7px 10px;
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   border: 1px solid var(--border-default);
-  border-left: 3.5px solid var(--accent-primary);
-  font-size: 11.5px;
-  line-height: 1.45;
+  border-left: 3px solid var(--accent-primary);
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
 .trans-phase-roadmap {
-  padding: 10px 12px;
+  padding: 7px 10px;
   border-radius: var(--radius-md);
   background: var(--accent-surface);
   border: 1px solid var(--accent-glow);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--text-primary);
 }
 

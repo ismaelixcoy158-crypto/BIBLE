@@ -2,9 +2,9 @@
   <!-- Encabezado del Módulo -->
   <header class="trans-header">
     <div class="trans-header-left">
-      <div class="trans-badge-tag">CÁMARA INALÁMBRICA DOBLE Y TELEVISIÓN EN VIVO</div>
-      <h2>Transmisiones y Cámaras del Templo</h2>
-      <p>Conecta hasta 2 teléfonos sin cables en alta definición, busca el mejor ángulo en vista previa y cambia entre Cámara 1 y Cámara 2 sin cortes en la TV.</p>
+      <span class="trans-badge-tag">CÁMARAS HD EN VIVO</span>
+      <h2>Transmisiones y Cámaras</h2>
+      <p>Dos cámaras por QR en alta definición con salida directa a TV.</p>
     </div>
     <div class="trans-header-actions">
       <span id="transRelayBadge" class="trans-status-pill">Relay: Verificando...</span>
@@ -73,7 +73,7 @@
         <div class="trans-rotate-row">
           <label class="trans-checkbox-inline">
             <input type="checkbox" id="chkAutoRotate">
-            <span>Rotar automáticamente entre Cámara 1 y 2 cuando ambas estén activas</span>
+            <span>Rotar automáticamente Cámara 1 ↔ 2</span>
           </label>
           <select id="selAutoRotateSec" class="trans-select" title="Intervalo de rotación">
             <option value="10">Cada 10 seg</option>
@@ -103,24 +103,24 @@
 
         <div class="trans-tv-options-row">
           <label class="trans-field-inline">
-            <span>Cómo se ve en TV:</span>
+            <span>En TV:</span>
             <select id="selTvLayout" class="trans-select">
-              <option value="background-with-text">Cámara de Fondo + Versículos / Coros</option>
-              <option value="camera-only">Solo Cámara Limpia (Pantalla Completa)</option>
+              <option value="background-with-text">Cámara + Textos</option>
+              <option value="camera-only">Solo Cámara</option>
             </select>
           </label>
 
           <label class="trans-field-inline">
-            <span>Ajuste de encuadre:</span>
+            <span>Encuadre:</span>
             <select id="selTvFit" class="trans-select">
-              <option value="cover">Llenar toda la TV</option>
-              <option value="contain">Ver encuadre completo (sin recortes)</option>
+              <option value="cover">Llenar TV</option>
+              <option value="contain">Completo</option>
             </select>
           </label>
 
           <label class="trans-checkbox-inline">
             <input type="checkbox" id="chkMirrorCam">
-            <span>Espejo horizontal</span>
+            <span>Espejo</span>
           </label>
         </div>
       </div>
@@ -138,8 +138,8 @@
     <!-- Panel Derecho: Fuente de Cámara (Teléfono 1 QR / Teléfono 2 QR / USB HDMI) -->
     <section class="trans-card trans-source-card">
       <div class="trans-tabs-row trans-tabs-three">
-        <button id="tabSourceCam1" class="trans-tab-btn active" type="button">Teléfono 1 (QR)</button>
-        <button id="tabSourceCam2" class="trans-tab-btn" type="button">Teléfono 2 (QR)</button>
+        <button id="tabSourceCam1" class="trans-tab-btn active" type="button">Cámara 1 (QR)</button>
+        <button id="tabSourceCam2" class="trans-tab-btn" type="button">Cámara 2 (QR)</button>
         <button id="tabSourceUsbCam" class="trans-tab-btn" type="button">USB / HDMI</button>
       </div>
 
@@ -169,27 +169,27 @@
         <div class="trans-form-block">
           <label class="trans-label" id="lblCamQuality" for="selCamQuality">Resolución y Bitrate · Cámara 1:</label>
           <select id="selCamQuality" class="trans-select">
-            <option value="480p">Largo Alcance (480p · 2.5 Mbps · Cero Cortes)</option>
+            <option value="480p">Largo Alcance (480p · 2.5 Mbps)</option>
             <option value="720p">HD Fluida (720p · 4.5 Mbps)</option>
-            <option value="1080p" selected>Full HD Alta Nitidez (1080p · 8.0 Mbps · Recomendada)</option>
-            <option value="1080p60">Estudio Pro 5GHz (1080p60 · 10.0 Mbps)</option>
+            <option value="1080p" selected>Full HD 1080p (8.0 Mbps · Rec.)</option>
+            <option value="1080p60">Estudio Pro 5GHz (1080p60 · 10 Mbps)</option>
           </select>
         </div>
 
         <div class="trans-dual-tuning-row">
           <div class="trans-form-block">
-            <label class="trans-label" for="selDualMode">Rendimiento con 2 Cámaras:</label>
+            <label class="trans-label" for="selDualMode">Modo Dual:</label>
             <select id="selDualMode" class="trans-select">
-              <option value="dual-video" selected>Doble HD Independiente (Máxima Resolución)</option>
-              <option value="turbo-preview">Ahorro Turbo Wi-Fi Lento (2.4 GHz)</option>
+              <option value="dual-video" selected>Doble HD Independiente</option>
+              <option value="turbo-preview">Turbo Wi-Fi Lento</option>
             </select>
           </div>
           <div class="trans-form-block">
             <label class="trans-label" for="selVideoCodec">Códec de Video:</label>
             <select id="selVideoCodec" class="trans-select">
-              <option value="auto" selected>Automático Óptimo (H.264/VP8 Hardware)</option>
+              <option value="auto" selected>Automático (H.264/VP8)</option>
               <option value="vp8">VP8 Ultra Estable</option>
-              <option value="h264">Forzar H.264 Hardware</option>
+              <option value="h264">H.264 Hardware</option>
             </select>
           </div>
         </div>
@@ -204,7 +204,7 @@
         </div>
 
         <div class="trans-tip-banner">
-          <strong>Código y Canal Propios por Cámara:</strong> Cámara 1 y Cámara 2 usan códigos, pines y canales aislados con prioridad <strong>mantener resolución HD</strong> para evitar pixelado y permitir calidad Full HD independiente en ambas pantallas.
+          <strong>Código y Canal Propios:</strong> Cada cámara opera en canal aislado con prioridad <strong>Full HD sin pixelado</strong>; próximamente integrará <strong>Facebook Live + TikTok Live</strong> sobre esta misma fuente.
         </div>
       </div>
 
@@ -224,11 +224,6 @@
         <p class="trans-meta-desc">
           Usa la misma salida compartida hacia la TV y futuras transmisiones en vivo cuando conectes una webcam o cámara profesional por capturadora HDMI.
         </p>
-      </div>
-
-      <!-- Tarjeta informativa de integración Fase 2 sobre el mismo módulo -->
-      <div class="trans-phase-roadmap">
-        <strong>Módulo Unificado:</strong> Esta misma entrada multicámara alimentará en la siguiente fase la transmisión simultánea a <strong>Facebook Live + TikTok Live</strong> y las plecas inteligentes de Biblia/Coros.
       </div>
     </section>
   </div>

@@ -4,6 +4,19 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.35] — 2026-12-14 (Optimización de Espacio y Pantalla Completa en Transmisiones y Móvil)
+
+### Optimización de Pantalla y Cero Desbordamientos (`transmissions.css`, `transmissions.html`, `camara.html`)
+- **Corrección de Scroll Bloqueado y CSS Roto:**
+  - Agregados `height: 100%; max-height: 100%; overflow-y: auto; overflow-x: hidden;` en `.trans-container` (compatible con `.workspace-area { overflow: hidden; }` de `shell.css`) y reparado un bloque CSS huérfano que desalineaba `.trans-grid`.
+- **Eliminación de Desbordamiento Horizontal (+242 px):**
+  - Aplicados `minmax(0, 1fr)` en `.trans-dual-tuning-row` y `min-width: 0; max-width: 100%;` en `.trans-select` / `.trans-form-block` para evitar que etiquetas largas empujen la columna derecha fuera de pantalla.
+- **Distribución Compacta Verificada en `1366×768` y `1280×720`:**
+  - Encabezado en una sola fila, pestañas en una sola línea, monitor principal (`clamp(145px, 24vh, 265px)`) y tarjetas duales proporcionadas (`clamp(58px, 10vh, 112px)`), logrando que todo el módulo quepa visible sin recortes en pantallas de laptop usando `@container` según el ancho real del área de trabajo.
+  - Añadido `max-height: 92dvh; overflow-y: auto;` al modal de conexión móvil en [docs/camara.html](../../docs/camara.html) para que no se corte en teléfonos horizontales.
+
+---
+
 ## [0.2.34] — 2026-12-14 (Estabilidad Reforzada + Verificación Técnica en Vivo y E2E Automática)
 
 ### Correcciones Críticas de Persistencia, Puente TV y Recuperación (`transmission-service.js`, `transmission-engine.js`, `cloud-remote-relay.js`, `projection.js`, `camara.html`)
