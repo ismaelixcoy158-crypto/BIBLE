@@ -110,8 +110,11 @@ export function preferH264Codec(sdp = '') {
 const RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ]
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ],
+  iceCandidatePoolSize: 2
 };
 
 /**
@@ -140,12 +143,19 @@ export class TransmissionEngine {
     this._slotReconnectTimers = {};
     this._slotLastBytes = { cam1: 0, cam2: 0 };
     this._slotLastTs = { cam1: 0, cam2: 0 };
+    this._slotLastFramesDecoded = { cam1: 0, cam2: 0 };
+    this._slotStallCount = { cam1: 0, cam2: 0 };
+    this._slotDiagnostics = {
+      cam1: { iceState: 'idle', codecName: '', lossPct: 0, networkPath: '—', framesDecoded: 0 },
+      cam2: { iceState: 'idle', codecName: '', lossPct: 0, networkPath: '—', framesDecoded: 0 }
+    };
     this._slotFreezeUrls = { cam1: null, cam2: null };
     this._slotPreviewFrameUrls = { cam1: null, cam2: null };
 
     this._tvPc = null;
     this._tvVideoSender = null;
     this._tvPendingIce = [];
+    this._tvLastOfferAt = 0;
     this._autoRotateTimer = null;
     this._snapshotCanvas = null;
     this._subscribers = new Set();
@@ -708,6 +718,8 @@ export class TransmissionEngine {
     if (this._slotStatsTimers[slotId]) clearInterval(this._slotStatsTimers[slotId]);
     this._slotLastBytes[slotId] = 0;
     this._slotLastTs[slotId] = performance.now();
+    this._slotLastFramesDecoded[slotId] = 0;
+    this._slotStallCount[slotId] = 0;
 
     this._slotStatsTimers[slotId] = setInterval(async () => {
       const pc = this.phonePeers[slotId];
@@ -719,12 +731,21 @@ export class TransmissionEngine {
         let fps = 0;
         let bitrateKbps = 0;
         let latencyMs = 0;
+        let framesDecoded = 0;
+        let packetsLost = 0;
+        let packetsReceived = 0;
+        let codecId = '';
+        let localCandId = '';
 
         stats.forEach((report) => {
           if (report.type === 'inbound-rtp' && report.kind === 'video') {
             width = report.frameWidth || width;
             height = report.frameHeight || height;
             fps = Math.round(report.framesPerSecond || fps);
+            framesDecoded = report.framesDecoded || framesDecoded;
+            packetsLost = report.packetsLost || packetsLost;
+            packetsReceived = report.packetsReceived || packetsReceived;
+            codecId = report.codecId || codecId;
             const now = performance.now();
             const dt = (now - this._slotLastTs[slotId]) / 1000;
             if (dt > 0.2 && this._slotLastBytes[slotId] > 0 && report.bytesReceived >= this._slotLastBytes[slotId]) {
@@ -733,10 +754,57 @@ export class TransmissionEngine {
             this._slotLastBytes[slotId] = report.bytesReceived || 0;
             this._slotLastTs[slotId] = now;
           }
-          if (report.type === 'candidate-pair' && report.state === 'succeeded' && report.currentRoundTripTime) {
-            latencyMs = Math.round((report.currentRoundTripTime * 1000) / 2);
+          if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+            if (report.currentRoundTripTime) {
+              latencyMs = Math.round((report.currentRoundTripTime * 1000) / 2);
+            }
+            localCandId = report.localCandidateId || localCandId;
           }
         });
+
+        let codecName = '';
+        let networkPath = 'P2P';
+        if (codecId && stats.get?.(codecId)) {
+          const mime = String(stats.get(codecId).mimeType || '');
+          codecName = mime.replace(/^video\//i, '').toUpperCase();
+        }
+        if (localCandId && stats.get?.(localCandId)) {
+          const cType = stats.get(localCandId).candidateType;
+          networkPath = cType === 'host' ? 'LAN Local Directa' : (cType === 'srflx' ? 'NAT / STUN' : (cType || 'P2P'));
+        }
+        const totalPkts = packetsReceived + Math.max(0, packetsLost);
+        const lossPct = totalPkts > 0 ? Number(((Math.max(0, packetsLost) / totalPkts) * 100).toFixed(1)) : 0;
+
+        this._slotDiagnostics[slotId] = {
+          iceState: pc.iceConnectionState || 'unknown',
+          codecName,
+          lossPct,
+          networkPath,
+          framesDecoded
+        };
+
+        // Perro guardián anti-congelamiento: si la pista está conectada, no está en espera Turbo y los fotogramas dejan de avanzar
+        const isStandbyTurbo = Boolean(this.state?.dualActive) && this.state?.dualMode === 'turbo-preview' && this._normalizeSlot(this.state?.activeSlot) !== slotId;
+        if (['connected', 'completed'].includes(pc.iceConnectionState) && !isStandbyTurbo && this._slotLastFramesDecoded[slotId] > 0) {
+          if (framesDecoded === this._slotLastFramesDecoded[slotId]) {
+            this._slotStallCount[slotId] += 1;
+            if (this._slotStallCount[slotId] >= 3) {
+              this._slotStallCount[slotId] = 0;
+              const slotState = this.state?.slots?.[slotId];
+              this.sendPhoneCommand({
+                targetSlot: slotId,
+                type: 'cam-reconnect',
+                quality: slotState?.quality || this.state?.quality || '1080p',
+                videoCodec: this.state?.videoCodec || 'auto'
+              });
+            }
+          } else {
+            this._slotStallCount[slotId] = 0;
+          }
+        } else {
+          this._slotStallCount[slotId] = 0;
+        }
+        if (framesDecoded > 0) this._slotLastFramesDecoded[slotId] = framesDecoded;
 
         if (width > 0 || fps > 0 || bitrateKbps > 0) {
           await window.bibleAPI?.transmission?.updatePhoneTelemetry?.({
@@ -749,6 +817,8 @@ export class TransmissionEngine {
             bitrateKbps,
             latencyMs
           });
+        } else {
+          this._notifySubscribers();
         }
       } catch (_err) {}
     }, 2500);
@@ -894,6 +964,7 @@ export class TransmissionEngine {
   async _startTvLoopback() {
     if (!this.activeStream || !window.bibleAPI?.transmission?.sendTvSignal) return;
     this._stopTvLoopback();
+    this._tvLastOfferAt = Date.now();
 
     const pc = new RTCPeerConnection();
     this._tvPc = pc;
@@ -914,7 +985,21 @@ export class TransmissionEngine {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (pc !== this._tvPc) return;
+      const st = pc.iceConnectionState;
+      if ((st === 'disconnected' || st === 'failed') && this.state?.cameraToTv && this.activeStream) {
+        setTimeout(() => {
+          if (pc === this._tvPc && ['disconnected', 'failed'].includes(pc.iceConnectionState) && this.state?.cameraToTv && this.activeStream) {
+            this._startTvLoopback();
+          }
+        }, 1200);
+      }
+      this._notifySubscribers();
+    };
+
     const offer = await pc.createOffer();
+    offer.sdp = tuneSdpVideo(offer.sdp, { codec: 'auto', minBitrateKbps: 3500, startBitrateKbps: 6500, maxBitrateKbps: 10000 });
     await pc.setLocalDescription(offer);
     await window.bibleAPI.transmission.sendTvSignal('public', {
       type: 'tv-offer',
@@ -923,7 +1008,19 @@ export class TransmissionEngine {
   }
 
   async handleTvSignal(signal) {
-    if (!signal || !this._tvPc) return;
+    if (!signal) return;
+    if (signal.type === 'tv-need-offer') {
+      if (this.state?.cameraToTv && this.activeStream) {
+        const now = Date.now();
+        const st = this._tvPc?.iceConnectionState || '';
+        const isNegotiating = !signal.force && ['new', 'checking'].includes(st) && (now - this._tvLastOfferAt) < 1500;
+        if (!isNegotiating) {
+          await this._startTvLoopback();
+        }
+      }
+      return;
+    }
+    if (!this._tvPc) return;
     if (signal.type === 'tv-answer' && signal.sdp) {
       await this._tvPc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
       const queued = this._tvPendingIce.splice(0);
@@ -938,9 +1035,64 @@ export class TransmissionEngine {
           await this._tvPc.addIceCandidate(new RTCIceCandidate(signal.candidate));
         } catch (_err) {}
       }
-    } else if (signal.type === 'tv-need-offer' && this.state?.cameraToTv && this.activeStream) {
-      await this._startTvLoopback();
     }
+  }
+
+  runDiagnostics() {
+    const relayConnected = Boolean(this.relay?.isConnected);
+    const brokerName = this.relay?.activeBrokerName || (relayConnected ? 'MQTT WSS' : 'Desconectado');
+    const roomId = this.relay?.roomId || '—';
+    const subscribedTopics = this.relay?._subscribedCamTopics
+      ? Array.from(this.relay._subscribedCamTopics)
+      : [];
+
+    const buildCamDiag = (slotId) => {
+      const code = this._slotCredentials[slotId]?.camCode || this.state?.slots?.[slotId]?.camCode || '';
+      const peer = this.phonePeers[slotId];
+      const stream = this.phoneStreams[slotId];
+      const liveTracks = stream ? stream.getVideoTracks().filter((t) => t.readyState === 'live').length : 0;
+      const d = this._slotDiagnostics[slotId] || {};
+      const st = this.state?.slots?.[slotId] || {};
+      return {
+        slotId,
+        camCode: code,
+        quality: st.quality || '1080p',
+        connected: Boolean(st.connected && liveTracks > 0),
+        iceState: peer?.iceConnectionState || d.iceState || 'idle',
+        liveTracks,
+        width: st.width || 0,
+        height: st.height || 0,
+        fps: st.fps || 0,
+        bitrateKbps: st.bitrateKbps || 0,
+        lossPct: d.lossPct || 0,
+        codecName: d.codecName || '—',
+        networkPath: d.networkPath || '—'
+      };
+    };
+
+    const cam1 = buildCamDiag('cam1');
+    const cam2 = buildCamDiag('cam2');
+    const codesDistinct = Boolean(cam1.camCode && cam2.camCode && cam1.camCode !== cam2.camCode);
+    const tvLiveTracks = this.activeStream ? this.activeStream.getVideoTracks().filter((t) => t.readyState === 'live').length : 0;
+
+    return {
+      timestamp: Date.now(),
+      codesDistinct,
+      relay: {
+        connected: relayConnected,
+        broker: brokerName,
+        roomId,
+        subscribedTopics
+      },
+      cam1,
+      cam2,
+      tvBridge: {
+        cameraToTv: Boolean(this.state?.cameraToTv),
+        iceState: this._tvPc?.iceConnectionState || 'idle',
+        hasSender: Boolean(this._tvVideoSender),
+        activeStreamLiveTracks: tvLiveTracks
+      }
+    };
   }
 
   _stopTvLoopback() {

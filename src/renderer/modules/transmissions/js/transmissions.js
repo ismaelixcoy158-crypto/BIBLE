@@ -10,11 +10,18 @@ export class TransmissionsController {
     this._selectedQrSlot = 'cam1';
     this._unsubEngine = null;
     this._unsubPreview = null;
+    this._relayStatusHandler = null;
+    this._diagOpen = false;
     this.cacheElements();
     this.init();
   }
 
   cacheElements() {
+    this.relayBadge = document.getElementById('transRelayBadge');
+    this.btnRunTransDiag = document.getElementById('btnRunTransDiag');
+    this.diagPanel = document.getElementById('transDiagPanel');
+    this.diagRows = document.getElementById('transDiagRows');
+    this.diagTimestamp = document.getElementById('transDiagTimestamp');
     this.connBadge = document.getElementById('transConnBadge');
     this.mainMonitorTitle = document.getElementById('transMainMonitorTitle');
     this.resChip = document.getElementById('transResChip');
@@ -96,11 +103,25 @@ export class TransmissionsController {
           this._unsubEngine = null;
           this._unsubPreview?.();
           this._unsubPreview = null;
+          if (this._relayStatusHandler) {
+            window.removeEventListener('cloud-relay:status', this._relayStatusHandler);
+            this._relayStatusHandler = null;
+          }
           return;
         }
         this.renderSnapshot(snapshot);
       });
     }
+
+    this._updateRelayBadge(
+      Boolean(window.cloudRemoteRelay?.isConnected),
+      window.cloudRemoteRelay?.activeBrokerName || 'Cloud Relay'
+    );
+    this._relayStatusHandler = (e) => {
+      this._updateRelayBadge(Boolean(e?.detail?.connected), e?.detail?.broker || 'Cloud Relay');
+      if (this._diagOpen) this.renderDiagnostics();
+    };
+    window.addEventListener('cloud-relay:status', this._relayStatusHandler);
 
     if (this.engine?.subscribePreviewFrames) {
       this._unsubPreview = this.engine.subscribePreviewFrames(({ slotId, url }) => {
@@ -143,6 +164,17 @@ export class TransmissionsController {
     this.btnToggleCamToTv?.addEventListener('click', async () => {
       const current = Boolean(this.engine?.state?.cameraToTv);
       await window.bibleAPI?.transmission?.setCameraToTv?.(!current);
+    });
+
+    this.btnRunTransDiag?.addEventListener('click', () => {
+      this._diagOpen = !this._diagOpen;
+      if (this.diagPanel) this.diagPanel.style.display = this._diagOpen ? 'flex' : 'none';
+      if (this.btnRunTransDiag) {
+        this.btnRunTransDiag.textContent = this._diagOpen ? 'Ocultar diagnóstico' : 'Verificar';
+      }
+      if (this._diagOpen) {
+        this.renderDiagnostics();
+      }
     });
 
     this.selTvLayout?.addEventListener('change', async () => {
@@ -450,5 +482,82 @@ export class TransmissionsController {
     }
     if (this.selDualMode && state?.dualMode) this.selDualMode.value = state.dualMode;
     if (this.selVideoCodec && state?.videoCodec) this.selVideoCodec.value = state.videoCodec;
+    if (this._diagOpen) {
+      this.renderDiagnostics();
+    }
+  }
+
+  _updateRelayBadge(connected, brokerName = 'Cloud Relay') {
+    if (!this.relayBadge) return;
+    if (connected) {
+      this.relayBadge.className = 'trans-status-pill is-live';
+      this.relayBadge.textContent = `Relay: ${brokerName || 'En línea'} ✓`;
+    } else {
+      this.relayBadge.className = 'trans-status-pill is-reconnecting';
+      this.relayBadge.textContent = 'Relay: Conectando...';
+    }
+  }
+
+  renderDiagnostics() {
+    if (!this.diagRows || !this.engine?.runDiagnostics) return;
+    const d = this.engine.runDiagnostics();
+    if (this.diagTimestamp) {
+      this.diagTimestamp.textContent = new Date(d.timestamp).toLocaleTimeString();
+    }
+
+    const fmtCam = (cam) => {
+      if (cam.connected) {
+        const res = cam.width && cam.height ? `${cam.width}×${cam.height} @ ${cam.fps || 30}fps` : 'En vivo';
+        const mbps = cam.bitrateKbps > 0 ? `${(cam.bitrateKbps / 1000).toFixed(1)} Mbps` : '—';
+        return {
+          ok: true,
+          val: `${res} · ${mbps} · ${cam.codecName || 'P2P'} · Pérdida ${cam.lossPct}% (${cam.networkPath})`
+        };
+      }
+      return {
+        ok: false,
+        val: `${cam.camCode || '—'} · ICE: ${cam.iceState} (${cam.quality})`
+      };
+    };
+
+    const c1 = fmtCam(d.cam1);
+    const c2 = fmtCam(d.cam2);
+    const items = [
+      {
+        label: 'Códigos Únicos',
+        ok: d.codesDistinct,
+        val: d.codesDistinct ? `✓ ${d.cam1.camCode} vs ${d.cam2.camCode}` : 'Falta código único'
+      },
+      {
+        label: 'Señalización MQTT',
+        ok: d.relay.connected,
+        val: d.relay.connected
+          ? `✓ ${d.relay.broker} (${d.relay.subscribedTopics.length} canales aislados)`
+          : 'Reconectando broker WSS...'
+      },
+      { label: 'Cámara 1', ok: c1.ok, val: c1.val },
+      { label: 'Cámara 2', ok: c2.ok, val: c2.val },
+      {
+        label: 'Puente TV Anti-Eco',
+        ok: !d.tvBridge.cameraToTv || ['connected', 'completed'].includes(d.tvBridge.iceState),
+        val: d.tvBridge.cameraToTv
+          ? `Al Aire · ICE: ${d.tvBridge.iceState} · Audio TV silenciado`
+          : 'En espera (TV en reposo)'
+      }
+    ];
+
+    this.diagRows.textContent = '';
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = `trans-diag-row ${item.ok ? 'is-ok' : 'is-warn'}`;
+      const lblEl = document.createElement('span');
+      lblEl.textContent = item.label;
+      const valEl = document.createElement('span');
+      valEl.className = 'trans-diag-val';
+      valEl.textContent = item.val;
+      row.appendChild(lblEl);
+      row.appendChild(valEl);
+      this.diagRows.appendChild(row);
+    }
   }
 }

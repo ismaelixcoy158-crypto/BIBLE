@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const cameraTvLayer = document.getElementById('cameraTvLayer');
   const bgScrim = document.getElementById('bgScrim');
   let camTvPc = null;
+  let lastTvNeedOfferAt = 0;
+  let tvRecoveryTimer = null;
   const rouletteLayer = document.getElementById('rouletteLayer');
   const projRouletteTitle = document.getElementById('projRouletteTitle');
   const projectionRouletteCanvas = document.getElementById('projectionRouletteCanvas');
@@ -278,7 +280,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         cameraTvLayer.volume = 0;
 
         if (!cameraTvLayer.srcObject && window.bibleAPI?.transmission?.sendTvSignal) {
-          window.bibleAPI.transmission.sendTvSignal('operator', { type: 'tv-need-offer' });
+          const now = Date.now();
+          if (now - lastTvNeedOfferAt > 1200) {
+            lastTvNeedOfferAt = now;
+            window.bibleAPI.transmission.sendTvSignal('operator', { type: 'tv-need-offer' });
+          }
         }
         if (bgAmbientLayer) bgAmbientLayer.style.display = 'none';
         if (bgLayer) bgLayer.style.display = 'none';
@@ -754,6 +760,25 @@ document.addEventListener('DOMContentLoaded', async () => {
           cameraTvLayer.onloadedmetadata = safePlay;
           if (track) track.onunmute = safePlay;
           safePlay();
+        };
+        camTvPc.oniceconnectionstatechange = () => {
+          if (!camTvPc) return;
+          const st = camTvPc.iceConnectionState;
+          if (st === 'disconnected' || st === 'failed') {
+            if (!tvRecoveryTimer && window.bibleAPI?.transmission?.sendTvSignal) {
+              tvRecoveryTimer = setTimeout(() => {
+                tvRecoveryTimer = null;
+                if (cameraTvLayer.style.display !== 'none' && (!camTvPc || ['disconnected', 'failed', 'closed'].includes(camTvPc.iceConnectionState))) {
+                  window.bibleAPI.transmission.sendTvSignal('operator', { type: 'tv-need-offer', force: true });
+                }
+              }, 900);
+            }
+          } else if (st === 'connected' || st === 'completed') {
+            if (tvRecoveryTimer) {
+              clearTimeout(tvRecoveryTimer);
+              tvRecoveryTimer = null;
+            }
+          }
         };
         camTvPc.onicecandidate = (event) => {
           if (event.candidate) {

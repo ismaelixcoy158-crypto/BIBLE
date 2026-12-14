@@ -4,6 +4,22 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.34] — 2026-12-14 (Estabilidad Reforzada + Verificación Técnica en Vivo y E2E Automática)
+
+### Correcciones Críticas de Persistencia, Puente TV y Recuperación (`transmission-service.js`, `transmission-engine.js`, `cloud-remote-relay.js`, `projection.js`, `camara.html`)
+- **Persistencia Real SQLite Corregida (`dbManager.db` + Arranque Diferido):**
+  - Corregido `getSafeDb()` para usar `dbManager.db` real (en lugar de `getDb()`, inexistente en `DatabaseManager`) y movida la lectura inicial fuera del constructor para no abrir SQLite antes de `dbManager.init()` en `main.js`.
+- **Puente Laptop → TV Recuperable y Sin Eco (`tv-need-offer`):**
+  - Corregido `handleTvSignal` para atender `tv-need-offer` aun cuando `this._tvPc` sea `null` (ej. reconexión de HDMI o apertura tardía de ventana pública), con bitrate inicial optimizado (`10 Mbps`), límite anti-rebote (`1200 ms`) y auto-recuperación de ICE en TV.
+- **Señalización Confiable `QoS 1` + Watchdog Anti-Congelamiento:**
+  - Enlaces críticos (`cam-hello`, `cam-accept`, `cam-offer`, `cam-answer`, `cam-reconnect`) enviados con **MQTT `QoS 1`** tanto en laptop como en móvil (`camara.html`), respaldo STUN ampliado (`stun.cloudflare.com`), failover de broker más rápido (`4s` / `1.2s`), auto-renegociación en móvil al caer ICE y perro guardián de `framesDecoded` en `TransmissionEngine`.
+
+### Verificabilidad Dentro de la App y Script Reproducible (`transmissions/`, `scripts/verify-transmissions.js`)
+- Agregado indicador **`Relay: EMQX / HiveMQ ✓`** (`#transRelayBadge`) y panel **`Verificar`** (`#btnRunTransDiag` + `runDiagnostics()`) que audita en vivo códigos únicos, señalización MQTT, códec, FPS, `%` pérdida, ruta LAN/STUN y puente TV.
+- Agregado comando oficial **`npm run verify:transmissions`** ([scripts/verify-transmissions.js](../../scripts/verify-transmissions.js)) con 5 fases reales en Electron/Chromium.
+
+---
+
 ## [0.2.33] — 2026-12-12 (Verificación End-to-End en Chromium, Persistencia DB en Arranque y Reconexión Segura)
 
 ### Estabilidad de Arranque y Reconexión (`transmission-service.js`, `transmission-engine.js`, `camara.html`)

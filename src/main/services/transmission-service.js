@@ -84,6 +84,9 @@ function deriveDistinctDigits(seedPin, offset) {
 function getSafeDb() {
   try {
     const dbManager = require('../../database/database.js');
+    if (dbManager && dbManager.db) {
+      return dbManager.db;
+    }
     if (dbManager && typeof dbManager.getDb === 'function') {
       return dbManager.getDb();
     }
@@ -126,8 +129,6 @@ class TransmissionService {
       routeMode: 'church-and-stream', // 'church-and-stream' | 'church-only' | 'stream-only'
       lastUpdated: Date.now()
     };
-
-    this._ensureSlotCredentials();
   }
 
   _resolveDb() {
@@ -227,6 +228,7 @@ class TransmissionService {
    * Regenera únicamente el código y PIN de Cámara 1 o Cámara 2 sin interrumpir la otra cámara.
    */
   regenerateCameraCode(slotId = 'cam1') {
+    this._ensureSlotCredentials();
     const safeSlot = VALID_SLOTS.includes(slotId) ? slotId : 'cam1';
     const otherSlot = safeSlot === 'cam1' ? 'cam2' : 'cam1';
     const prefix = safeSlot === 'cam2' ? 'CAM2' : 'CAM1';
@@ -329,6 +331,7 @@ class TransmissionService {
    * Actualiza configuración persistente de cámaras (incluyendo calidad por cámara), rotación, TV y enrutamiento.
    */
   setConfig(partial = {}) {
+    this._ensureSlotCredentials();
     if (partial.sourceMode === 'phone-qr' || partial.sourceMode === 'usb-camera') {
       this.state.sourceMode = partial.sourceMode;
     }

@@ -12,6 +12,7 @@ export class CloudRemoteRelay {
     this.pin = '1234';
     this.isConnected = false;
     this.isConnecting = false;
+    this.activeBrokerName = '';
     this.reconnectTimer = null;
     this.heartbeatTimer = null;
     this.broadcastDebounceTimer = null;
@@ -150,6 +151,7 @@ export class CloudRemoteRelay {
         onSuccess: () => {
           this.isConnected = true;
           this.isConnecting = false;
+          this.activeBrokerName = broker.name;
           this._subscribedCamTopics.clear();
           console.log(`[CloudRemoteRelay] Conectado exitosamente a ${broker.name} WSS (Sala: ${this.roomId})`);
           this.notifyStatus(true, broker.name);
@@ -417,13 +419,15 @@ export class CloudRemoteRelay {
       const topic = targetCode
         ? `bible/cam/${targetCode}/to-phone`
         : `bible/room/${this.roomId}/cam-to-phone`;
+      const criticalTypes = ['cam-accept', 'cam-answer', 'cam-offer', 'cam-reconnect', 'cam-set-quality'];
+      const qos = criticalTypes.includes(payloadObj?.type) ? 1 : 0;
       const msg = new window.Paho.MQTT.Message(JSON.stringify({
         roomId: this.roomId,
         timestamp: Date.now(),
         ...payloadObj
       }));
       msg.destinationName = topic;
-      msg.qos = 0;
+      msg.qos = qos;
       this.client.send(msg);
       return true;
     } catch (err) {

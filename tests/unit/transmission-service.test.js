@@ -206,8 +206,12 @@ describe('TransmissionService — Módulo Reutilizable de Cámara Inalámbrica y
     assert.ok(engineSrc.includes('replaceTrack(') && engineSrc.includes('broadcastTally'));
     assert.ok(engineSrc.includes('_slotCredentials') && engineSrc.includes('_resolveSignalSlot'), 'Debe aislar credenciales y tópicos MQTT por cámara');
     assert.ok(engineSrc.includes('_slotPendingIce') && engineSrc.includes('phoneDataChannels'), 'Debe encolar ICE y mantener compatibilidad DataChannel');
-    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="btnRegenCamCode"') && transHtml.includes('id="selDualMode"'));
+    assert.ok(engineSrc.includes('_slotStallCount') && engineSrc.includes('runDiagnostics()'), 'Debe detectar congelamiento de frames y exponer diagnóstico verificable');
+    assert.ok(engineSrc.indexOf("if (signal.type === 'tv-need-offer')") < engineSrc.indexOf('if (!this._tvPc) return;'), 'Debe atender tv-need-offer aunque _tvPc sea null');
+    assert.ok(transHtml.includes('id="previewSlotCam1"') && transHtml.includes('id="btnRegenCamCode"') && transHtml.includes('id="btnRunTransDiag"'));
+    assert.ok(transHtml.includes('id="transRelayBadge"') && transHtml.includes('id="transDiagPanel"'));
     assert.ok(camHtml.includes('cam-tally') && camHtml.includes('pendingIce') && camHtml.includes('previewDc'));
+    assert.ok(camHtml.includes('iceRecoveryTimer') && fs.existsSync(path.join(rootDir, 'scripts/verify-transmissions.js')));
   });
 });
 

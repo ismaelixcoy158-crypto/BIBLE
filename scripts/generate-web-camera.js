@@ -291,6 +291,7 @@ __PAHO_CODE__
       let activeDualMode = 'dual-video';
       let activeVideoCodec = 'auto';
       let lastAppliedEncodingKey = '';
+      let iceRecoveryTimer = null;
 
       function tuneSdp(sdp, codec, preset) {
         if (!sdp) return '';
@@ -602,6 +603,7 @@ __PAHO_CODE__
       function publishCamSignal(payload) {
         if (!mqttConnected || !mqtt || !channelCode) return;
         try {
+          const critical = ['cam-hello', 'cam-offer', 'cam-answer'].includes(payload?.type);
           const msg = new Paho.MQTT.Message(JSON.stringify({
             code: channelCode,
             roomId: roomId || channelCode,
@@ -613,7 +615,7 @@ __PAHO_CODE__
           msg.destinationName = usesDedicatedCamChannel()
             ? ('bible/cam/' + channelCode + '/from-phone')
             : ('bible/room/' + channelCode + '/cam-from-phone');
-          msg.qos = 0;
+          msg.qos = critical ? 1 : 0;
           mqtt.send(msg);
         } catch (_err) {}
       }
@@ -621,6 +623,7 @@ __PAHO_CODE__
       async function createAndSendOffer() {
         if (!localStream || isCreatingOffer) return;
         isCreatingOffer = true;
+        if (iceRecoveryTimer) { clearTimeout(iceRecoveryTimer); iceRecoveryTimer = null; }
         try {
           if (previewDc) { try { previewDc.close(); } catch (_err) {} previewDc = null; }
           if (pc) { try { pc.close(); } catch (_err) {} pc = null; videoSender = null; }
@@ -631,8 +634,11 @@ __PAHO_CODE__
           pc = new RTCPeerConnection({
             iceServers: [
               { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:stun1.l.google.com:19302' }
-            ]
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' },
+              { urls: 'stun:stun.cloudflare.com:3478' }
+            ],
+            iceCandidatePoolSize: 2
           });
 
           // Canal de datos rápido tipo UDP para vista previa ligera y tally instantáneo (< 5ms)
@@ -667,11 +673,21 @@ __PAHO_CODE__
 
           pc.oniceconnectionstatechange = () => {
             if (!pc) return;
-            if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+            const st = pc.iceConnectionState;
+            if (st === 'connected' || st === 'completed') {
+              if (iceRecoveryTimer) { clearTimeout(iceRecoveryTimer); iceRecoveryTimer = null; }
               setStatus('EN VIVO (' + channelCode + ')', 'live');
               applyRoleEncoding(true);
-            } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+            } else if (st === 'disconnected' || st === 'failed') {
               setStatus('Reconectando Wi-Fi...', 'warn');
+              if (!iceRecoveryTimer) {
+                iceRecoveryTimer = setTimeout(() => {
+                  iceRecoveryTimer = null;
+                  if (pc && ['disconnected', 'failed'].includes(pc.iceConnectionState) && mqttConnected) {
+                    createAndSendOffer();
+                  }
+                }, 2000);
+              }
             }
           };
 
@@ -767,12 +783,12 @@ __PAHO_CODE__
         mqtt.onConnectionLost = () => {
           mqttConnected = false;
           setStatus('Reconectando ' + channelCode + '...', 'warn');
-          setTimeout(connectMqtt, 2500);
+          setTimeout(connectMqtt, 1200);
         };
         mqtt.onMessageArrived = (msg) => handleLaptopMessage(msg.payloadString);
         mqtt.connect({
           useSSL: true,
-          timeout: 6,
+          timeout: 4,
           cleanSession: true,
           onSuccess: () => {
             mqttConnected = true;
@@ -803,7 +819,7 @@ __PAHO_CODE__
           onFailure: () => {
             mqttConnected = false;
             brokerIdx = (brokerIdx + 1) % BROKERS.length;
-            setTimeout(connectMqtt, 2500);
+            setTimeout(connectMqtt, 1200);
           }
         });
       }

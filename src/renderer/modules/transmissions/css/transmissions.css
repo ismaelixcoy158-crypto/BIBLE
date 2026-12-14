@@ -63,6 +63,70 @@
 .trans-status-pill.is-reconnecting {
   background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.45);
+  color: #f59e0b;
+}
+
+.trans-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.trans-diag-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-default);
+}
+
+.trans-diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.trans-diag-ts {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.trans-diag-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trans-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+}
+
+.trans-diag-row.is-ok {
+  border-left: 3px solid #10B981;
+}
+
+.trans-diag-row.is-warn {
+  border-left: 3px solid #F59E0B;
+}
+
+.trans-diag-val {
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: right;
+}
   color: #F59E0B;
 }
 

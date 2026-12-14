@@ -7,7 +7,9 @@
       <p>Conecta hasta 2 teléfonos sin cables en alta definición, busca el mejor ángulo en vista previa y cambia entre Cámara 1 y Cámara 2 sin cortes en la TV.</p>
     </div>
     <div class="trans-header-actions">
+      <span id="transRelayBadge" class="trans-status-pill">Relay: Verificando...</span>
       <span id="transConnBadge" class="trans-status-pill is-waiting">Esperando cámara</span>
+      <button id="btnRunTransDiag" class="btn btn-secondary btn-sm" type="button" title="Ver diagnóstico técnico en vivo de enlaces y cámaras">Verificar</button>
     </div>
   </header>
 
@@ -121,6 +123,15 @@
             <span>Espejo horizontal</span>
           </label>
         </div>
+      </div>
+
+      <!-- Panel Verificable de Diagnóstico Técnico en Vivo -->
+      <div id="transDiagPanel" class="trans-diag-panel" style="display: none;">
+        <div class="trans-diag-head">
+          <strong>Verificación Técnica en Vivo</strong>
+          <span id="transDiagTimestamp" class="trans-diag-ts">—</span>
+        </div>
+        <div id="transDiagRows" class="trans-diag-rows"></div>
       </div>
     </section>
 
