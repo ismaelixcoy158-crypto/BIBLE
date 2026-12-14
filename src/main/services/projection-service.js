@@ -20,12 +20,6 @@ class ProjectionService {
       churchIdentity: null,     // { name, logoUrl }
       isClearText: false,       // Oculta el texto pero mantiene el fondo activo
       isFrozen: false,          // Congela la emisión actual
-      cameraFeed: {             // Fuente de cámara en vivo opcional como fondo en TV
-        enabled: false,
-        layout: 'background-with-text',
-        fit: 'cover',
-        mirror: false
-      },
       lastUpdated: Date.now()
     };
   }
@@ -205,27 +199,6 @@ class ProjectionService {
     if (this.state.activeContent) {
       this.state.activeContent.fontFamily = this.state.currentFontFamily;
     }
-    this.state.lastUpdated = Date.now();
-    this.emitState();
-    return this.getState();
-  }
-
-  /**
-   * Activa, configura o desactiva el flujo de cámara en vivo en la pantalla pública (TV del templo)
-   */
-  setCameraFeed(feedConfig = {}) {
-    const prev = this.state.cameraFeed || {
-      enabled: false,
-      layout: 'background-with-text',
-      fit: 'cover',
-      mirror: false
-    };
-    this.state.cameraFeed = {
-      enabled: feedConfig.enabled !== undefined ? Boolean(feedConfig.enabled) : prev.enabled,
-      layout: feedConfig.layout === 'camera-only' ? 'camera-only' : 'background-with-text',
-      fit: feedConfig.fit === 'contain' ? 'contain' : 'cover',
-      mirror: feedConfig.mirror !== undefined ? Boolean(feedConfig.mirror) : prev.mirror
-    };
     this.state.lastUpdated = Date.now();
     this.emitState();
     return this.getState();

@@ -63,28 +63,6 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     }
   },
 
-  // Transmisiones, Cámara Inalámbrica por QR y Puente WebRTC a TV
-  transmission: {
-    getState: () => ipcRenderer.invoke('transmission:get-state'),
-    getQrInfo: (slotId = 'cam1') => ipcRenderer.invoke('transmission:get-qr-info', slotId),
-    regenerateCode: (slotId = 'cam1') => ipcRenderer.invoke('transmission:regenerate-code', slotId),
-    setConfig: (config) => ipcRenderer.invoke('transmission:set-config', config),
-    setActiveSlot: (slotId) => ipcRenderer.invoke('transmission:set-active-slot', slotId),
-    setCameraToTv: (payload) => ipcRenderer.invoke('transmission:set-camera-to-tv', payload),
-    updatePhoneTelemetry: (metrics) => ipcRenderer.invoke('transmission:update-phone-telemetry', metrics),
-    sendTvSignal: (target, signal) => ipcRenderer.invoke('transmission:tv-signal', { target, signal }),
-    onTvSignal: (callback) => {
-      const subscription = (_event, signal) => callback(signal);
-      ipcRenderer.on('transmission:tv-signal', subscription);
-      return () => ipcRenderer.removeListener('transmission:tv-signal', subscription);
-    },
-    onStateUpdate: (callback) => {
-      const subscription = (_event, state) => callback(state);
-      ipcRenderer.on('transmission:state-update', subscription);
-      return () => ipcRenderer.removeListener('transmission:state-update', subscription);
-    }
-  },
-
   // Identidad de la iglesia
   church: {
     getIdentity: () => ipcRenderer.invoke('church:get-identity'),

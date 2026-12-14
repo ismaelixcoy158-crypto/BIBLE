@@ -4,7 +4,6 @@
  */
 
 import { cloudRemoteRelay } from './cloud-remote-relay.js';
-import { transmissionEngine } from './transmission-engine.js';
 import { StartupIntroController } from './startup-intro.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -45,8 +44,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const previewTallyIndicator = document.getElementById('previewTallyIndicator');
   const clockTimeDisplay = document.getElementById('clockTimeDisplay');
   const displayModeLabel = document.getElementById('displayModeLabel');
-  const btnQuickCameraToTv = document.getElementById('btnQuickCameraToTv');
-  const txtQuickCameraToTv = document.getElementById('txtQuickCameraToTv');
   const btnTogglePublic = document.getElementById('btnTogglePublicWindow');
 
   // Botones de pánico
@@ -408,34 +405,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Inicializar Cloud Remote Relay y Motor Persistente de Transmisiones/Cámara
+  // Inicializar Cloud Remote Relay para vincular la laptop con celulares en la nube
   try {
     cloudRemoteRelay.init();
     window.cloudRemoteRelay = cloudRemoteRelay;
-    transmissionEngine.init(cloudRemoteRelay);
-    window.transmissionEngine = transmissionEngine;
   } catch (err) {
-    console.warn('[Shell] Error al inicializar Cloud Remote Relay / Transmisiones:', err);
-  }
-
-  if (btnQuickCameraToTv) {
-    btnQuickCameraToTv.addEventListener('click', async () => {
-      const current = Boolean(transmissionEngine.state?.cameraToTv);
-      await window.bibleAPI?.transmission?.setCameraToTv?.(!current);
-    });
-    transmissionEngine.subscribe((snap) => {
-      const camToTv = Boolean(snap?.state?.cameraToTv);
-      const liveCam = Boolean(snap?.activeStream);
-      btnQuickCameraToTv.style.background = camToTv ? '#EF4444' : '';
-      btnQuickCameraToTv.style.borderColor = camToTv ? '#EF4444' : (liveCam ? '#10B981' : '');
-      btnQuickCameraToTv.style.color = camToTv ? '#ffffff' : '';
-      if (txtQuickCameraToTv) {
-        const slotNum = snap?.state?.sourceMode === 'usb-camera'
-          ? 'USB'
-          : (snap?.activeSlot === 'cam2' ? 'Cám 2' : 'Cám 1');
-        txtQuickCameraToTv.textContent = camToTv ? `${slotNum} en TV (ON)` : (liveCam ? `${slotNum} Lista → TV` : 'Cámara → TV');
-      }
-    });
+    console.warn('[Shell] Error al inicializar Cloud Remote Relay:', err);
   }
 
   /**
@@ -546,20 +521,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    // Módulo 8: Transmisiones y Cámara en Vivo
-    if (moduleName === 'transmissions') {
-      try {
-        const html = await window.bibleAPI.system.getModuleHtml('transmissions');
-        workspaceContainer.innerHTML = html;
-        const { TransmissionsController } = await import('../../modules/transmissions/js/transmissions.js');
-        new TransmissionsController();
-        return;
-      } catch (err) {
-        console.error('[Shell] Error al cargar módulo de Transmisiones:', err);
-      }
-    }
-
-    // Módulo 9: Control Remoto (Púlpito y Multimedia por Wi-Fi)
+    // Módulo 8: Control Remoto (Púlpito y Multimedia por Wi-Fi)
     if (moduleName === 'control') {
       try {
         const html = await window.bibleAPI.system.getModuleHtml('control');

@@ -15,7 +15,6 @@ const RouletteRepository = require('../../database/repositories/roulette.reposit
 const windowManager = require('../windows/window-manager.js');
 const { getAppInfo } = require('../services/app-info-service.js');
 const { defaultUpdater } = require('../services/app-updater-service.js');
-const transmissionService = require('../services/transmission-service.js');
 
 /**
  * Registra todos los manejadores IPC con validación estricta de parámetros
@@ -29,7 +28,6 @@ function registerIpcHandlers() {
   // Sincronizar identidad inicial con el servicio de proyección
   try {
     projectionService.setChurchIdentity(churchService.getIdentity());
-    transmissionService.setWindowProvider(() => windowManager.getWindows());
   } catch (err) {
     console.warn('[IPC] No se pudo cargar identidad inicial para proyección:', err);
   }
@@ -168,52 +166,8 @@ function registerIpcHandlers() {
     return defaultUpdater.relaunchApp();
   });
 
-  // --- 3B. TRANSMISIONES EN VIVO Y CÁMARA INALÁMBRICA ---
-  ipcMain.handle('transmission:get-state', async () => {
-    return transmissionService.getState();
-  });
-
-  ipcMain.handle('transmission:get-qr-info', async (_event, slotId = 'cam1') => {
-    return transmissionService.getPhoneQrInfo(slotId);
-  });
-
-  ipcMain.handle('transmission:regenerate-code', async (_event, slotId = 'cam1') => {
-    return transmissionService.regenerateCameraCode(slotId);
-  });
-
-  ipcMain.handle('transmission:set-config', async (_event, config) => {
-    return transmissionService.setConfig(config || {});
-  });
-
-  ipcMain.handle('transmission:set-active-slot', async (_event, slotId) => {
-    return transmissionService.setActiveSlot(slotId);
-  });
-
-  ipcMain.handle('transmission:set-camera-to-tv', async (_event, payload) => {
-    if (typeof payload === 'boolean') {
-      return transmissionService.setCameraToTv(payload);
-    }
-    const { enabled, ...rest } = payload || {};
-    return transmissionService.setCameraToTv(Boolean(enabled), rest);
-  });
-
-  ipcMain.handle('transmission:update-phone-telemetry', async (_event, metrics) => {
-    return transmissionService.updatePhoneTelemetry(metrics || {}, metrics?.slot || null);
-  });
-
-  ipcMain.handle('transmission:tv-signal', async (_event, envelope) => {
-    if (!envelope || typeof envelope !== 'object') return false;
-    const { operatorWindow, publicWindow } = windowManager.getWindows();
-    const targetWindow = envelope.target === 'operator' ? operatorWindow : publicWindow;
-    if (targetWindow && !targetWindow.isDestroyed()) {
-      targetWindow.webContents.send('transmission:tv-signal', envelope.signal);
-      return true;
-    }
-    return false;
-  });
-
   ipcMain.handle('system:get-module-html', async (_event, moduleName) => {
-    const validModules = ['church-identity', 'bible', 'choruses', 'preaching', 'spots', 'roulette', 'countdown', 'control', 'transmissions'];
+    const validModules = ['church-identity', 'bible', 'choruses', 'preaching', 'spots', 'roulette', 'countdown', 'control'];
     if (!validModules.includes(moduleName)) return '<p>Módulo no válido</p>';
     const filePath = path.join(__dirname, `../../renderer/modules/${moduleName}/${moduleName}.html`);
     const fs = require('fs');

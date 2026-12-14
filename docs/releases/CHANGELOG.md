@@ -4,6 +4,16 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.36] — 2026-12-14 (Retiro del Módulo de Transmisiones y Enfoque en Módulos Principales)
+
+### Limpieza Arquitectónica (`shell.*`, `projection.*`, `cloud-remote-relay.js`, `register-ipc-handlers.js`, `preload.js`, `firebase.json`)
+- **Eliminación completa del módulo de Transmisiones y Cámara en Vivo:**
+  - Removidos el servicio de principal ([transmission-service.js](../../src/main/services/transmission-service.js)), el motor WebRTC persistente (`transmission-engine.js`), la vista/controlador (`src/renderer/modules/transmissions/`), el botón rápido **Cámara → TV** en la barra superior, el acceso lateral **Transmisiones**, los canales IPC `transmission:*` / `window.bibleAPI.transmission`, la capa `#cameraTvLayer` de `projection.*`, las reglas `/camara` de `firebase.json` y el cliente web `docs/camara.html`.
+- **Conservación íntegra del sistema principal:**
+  - Se mantienen intactos todos los módulos estables de IMA: **Biblia**, **Coritos**, **Predicación**, **Spots y Videos**, **Ruleta Dinámica**, **Cuenta Regresiva**, **Control Remoto (`docs/index.html` / `/remote`)**, **Identidad de Iglesia**, **Actualizador integrado** e **Introducción Startup IXCOY**.
+
+---
+
 ## [0.2.35] — 2026-12-14 (Optimización de Espacio y Pantalla Completa en Transmisiones y Móvil)
 
 ### Optimización de Pantalla y Cero Desbordamientos (`transmissions.css`, `transmissions.html`, `camara.html`)

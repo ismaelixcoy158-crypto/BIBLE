@@ -28,14 +28,6 @@
     ],
     "rewrites": [
       {
-        "source": "/camara/**",
-        "destination": "/camara.html"
-      },
-      {
-        "source": "/camara",
-        "destination": "/camara.html"
-      },
-      {
         "source": "/remote/**",
         "destination": "/remote/index.html"
       },

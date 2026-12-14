@@ -12,15 +12,11 @@ export class CloudRemoteRelay {
     this.pin = '1234';
     this.isConnected = false;
     this.isConnecting = false;
-    this.activeBrokerName = '';
     this.reconnectTimer = null;
     this.heartbeatTimer = null;
     this.broadcastDebounceTimer = null;
     this.lastClientActivityAt = 0;
     this.lastState = null;
-    this._camSignalHandlers = new Set();
-    this.cameraCodes = { cam1: '', cam2: '' };
-    this._subscribedCamTopics = new Set();
 
     // Brokers públicos de alta disponibilidad WSS (HTTPS WebSockets)
     // Prioridad EMQX (conexión ultrarrápida sin problemas de enrutamiento IPv6)
@@ -58,27 +54,6 @@ export class CloudRemoteRelay {
     } catch (err) {
       console.warn('[CloudRemoteRelay] Error al consultar status inicial:', err);
       this.roomId = 'BIB-7842';
-    }
-
-    try {
-      const transState = await window.bibleAPI?.transmission?.getState?.();
-      if (transState?.slots) {
-        this.cameraCodes = {
-          cam1: String(transState.slots.cam1?.camCode || '').trim().toUpperCase(),
-          cam2: String(transState.slots.cam2?.camCode || '').trim().toUpperCase()
-        };
-      }
-    } catch (_err) {}
-
-    if (window.bibleAPI?.transmission?.onStateUpdate) {
-      window.bibleAPI.transmission.onStateUpdate((nextState) => {
-        const c1 = String(nextState?.slots?.cam1?.camCode || '').trim().toUpperCase();
-        const c2 = String(nextState?.slots?.cam2?.camCode || '').trim().toUpperCase();
-        if (c1 !== this.cameraCodes.cam1 || c2 !== this.cameraCodes.cam2) {
-          this.cameraCodes = { cam1: c1, cam2: c2 };
-          this.subscribeCameraChannels();
-        }
-      });
     }
 
     // Escuchar actualizaciones de PIN o Sala en caliente
@@ -127,19 +102,11 @@ export class CloudRemoteRelay {
         console.warn(`[CloudRemoteRelay] Conexión perdida con ${broker.name}:`, resp.errorMessage);
         this.isConnected = false;
         this.isConnecting = false;
-        this._subscribedCamTopics.clear();
         this.notifyStatus(false);
         this.scheduleReconnect();
       };
 
       this.client.onMessageArrived = (msg) => {
-        const dest = String(msg?.destinationName || '');
-        const camFromTopic = `bible/room/${this.roomId}/cam-from-phone`;
-        const dedicatedMatch = dest.match(/^bible\/cam\/([^/]+)\/from-phone$/);
-        if (dest === camFromTopic || dedicatedMatch) {
-          this.handleIncomingCameraSignal(msg.payloadString, dedicatedMatch ? dedicatedMatch[1] : '');
-          return;
-        }
         this.handleIncomingCommand(msg.payloadString);
       };
 
@@ -151,17 +118,12 @@ export class CloudRemoteRelay {
         onSuccess: () => {
           this.isConnected = true;
           this.isConnecting = false;
-          this.activeBrokerName = broker.name;
-          this._subscribedCamTopics.clear();
           console.log(`[CloudRemoteRelay] Conectado exitosamente a ${broker.name} WSS (Sala: ${this.roomId})`);
           this.notifyStatus(true, broker.name);
 
-          // Suscribirse a órdenes remotas y canales independientes de cada cámara
+          // Suscribirse a órdenes remotas para esta sala
           const cmdTopic = `bible/room/${this.roomId}/cmd`;
-          const camFromTopic = `bible/room/${this.roomId}/cam-from-phone`;
           this.client.subscribe(cmdTopic, { qos: 0 });
-          this.client.subscribe(camFromTopic, { qos: 0 });
-          this.subscribeCameraChannels();
 
           // Anunciar presencia inmediata de la laptop en la sala
           this.publishResponse({
@@ -371,68 +333,6 @@ export class CloudRemoteRelay {
       this.client.send(msg);
     } catch (err) {
       console.warn('[CloudRemoteRelay] Error al publicar respuesta:', err);
-    }
-  }
-
-  subscribeCameraChannels() {
-    if (!this.isConnected || !this.client) return;
-    for (const key of ['cam1', 'cam2']) {
-      const code = String(this.cameraCodes[key] || '').trim().toUpperCase();
-      if (!code) continue;
-      const topic = `bible/cam/${code}/from-phone`;
-      if (this._subscribedCamTopics.has(topic)) continue;
-      try {
-        this.client.subscribe(topic, { qos: 0 });
-        this._subscribedCamTopics.add(topic);
-      } catch (_err) {}
-    }
-  }
-
-  onCameraSignal(handler) {
-    if (typeof handler !== 'function') return () => {};
-    this._camSignalHandlers.add(handler);
-    return () => this._camSignalHandlers.delete(handler);
-  }
-
-  handleIncomingCameraSignal(rawPayload, topicCode = '') {
-    let data = null;
-    try {
-      data = JSON.parse(rawPayload);
-    } catch (_err) {
-      return;
-    }
-    if (!data || !data.type) return;
-    const enriched = topicCode ? { ...data, _topicCode: topicCode.toUpperCase() } : data;
-    this._camSignalHandlers.forEach((cb) => {
-      try {
-        cb(enriched);
-      } catch (err) {
-        console.warn('[CloudRemoteRelay] Error en handler de cámara:', err);
-      }
-    });
-  }
-
-  sendCameraSignal(payloadObj) {
-    if (!this.isConnected || !this.client || !this.roomId) return false;
-    try {
-      const targetCode = String(payloadObj?.targetCode || '').trim().toUpperCase();
-      const topic = targetCode
-        ? `bible/cam/${targetCode}/to-phone`
-        : `bible/room/${this.roomId}/cam-to-phone`;
-      const criticalTypes = ['cam-accept', 'cam-answer', 'cam-offer', 'cam-reconnect', 'cam-set-quality'];
-      const qos = criticalTypes.includes(payloadObj?.type) ? 1 : 0;
-      const msg = new window.Paho.MQTT.Message(JSON.stringify({
-        roomId: this.roomId,
-        timestamp: Date.now(),
-        ...payloadObj
-      }));
-      msg.destinationName = topic;
-      msg.qos = qos;
-      this.client.send(msg);
-      return true;
-    } catch (err) {
-      console.warn('[CloudRemoteRelay] Error al publicar señal de cámara:', err);
-      return false;
     }
   }
 
