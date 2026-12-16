@@ -206,13 +206,26 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         },
         appendChild(child) {
           if (child?.tagName === 'FRAGMENT' && Array.isArray(child._children)) {
+            child._children.forEach((c) => { if (c) c._parent = this; });
             this._children.push(...child._children);
             return child;
           }
+          if (child) child._parent = this;
           this._children.push(child);
           return child;
         },
-        remove() { },
+        prepend(child) {
+          if (child) child._parent = this;
+          this._children.unshift(child);
+          return child;
+        },
+        remove() {
+          if (this._parent && Array.isArray(this._parent._children)) {
+            const idx = this._parent._children.indexOf(this);
+            if (idx >= 0) this._parent._children.splice(idx, 1);
+            this._parent = null;
+          }
+        },
         setAttribute(k, v) {
           this._attrs = this._attrs || {};
           this._attrs[k] = String(v);
@@ -237,6 +250,9 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         if (sel === '.category-tab-btn') return collectByClass(el, 'category-tab-btn');
         if (sel === '.pick-chorus-item') return collectByClass(el, 'pick-chorus-item');
         if (sel === '.btn-chorus-favorite') return collectByClass(el, 'btn-chorus-favorite');
+        if (sel === '.online-loading-status') return collectByClass(el, 'online-loading-status');
+        if (sel === '.online-results-header') return collectByClass(el, 'online-results-header');
+        if (sel === '.online-item-card') return collectByClass(el, 'online-item-card');
         return [];
       };
       el.querySelector = (sel) => {
@@ -960,6 +976,151 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       repo.setFavorite(1, false);
       if (persistedOnline?.id) repo.delete(persistedOnline.id);
     }
+  });
+
+  await t.test('ChorusesRepository.searchOnline corrige faltas ortográficas, busca fragmentos en paralelo y cachea resultados', async () => {
+    // 1. Corrección fonética instantánea en español (< 2ms offline)
+    const typo1 = repo.suggestCorrectedOnlineQuery('ermoso erres');
+    assert.equal(typo1.changed, true);
+    assert.equal(typo1.corrected, 'hermoso eres');
+
+    const typo2 = repo.suggestCorrectedOnlineQuery('alavansa corason');
+    assert.equal(typo2.changed, true);
+    assert.equal(typo2.corrected, 'alabanza corazon');
+
+    // 2. Búsqueda paralela con mock de fetch: título con falta de ortografía + fragmento sin título + caché
+    const originalFetch = globalThis.fetch;
+    const requestedUrls = [];
+    const makeJsonRes = (data) => ({
+      ok: true,
+      json: async () => data,
+      text: async () => JSON.stringify(data)
+    });
+
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      requestedUrls.push(s);
+
+      if (s.includes('lrclib.net/api/search?q=')) {
+        if (s.includes(encodeURIComponent('hermoso eres'))) {
+          return makeJsonRes([
+            {
+              trackName: 'Hermoso Eres',
+              artistName: 'Marcos Witt',
+              albumName: 'Adoremos',
+              plainLyrics: 'Hermoso eres, mi Señor\nEn mi corazón hay una canción\nPara mi Rey y mi Señor'
+            }
+          ]);
+        }
+        return makeJsonRes([]);
+      }
+
+      if (s.includes('genius.com/api/search/multi')) {
+        if (s.includes(encodeURIComponent('algo esta cayendo')) || s.includes('demuestra%20mi%20pasion')) {
+          return makeJsonRes({
+            response: {
+              sections: [
+                {
+                  type: 'lyric',
+                  hits: [
+                    {
+                      result: {
+                        title: 'Algo Está Cayendo Aquí (En Vivo)',
+                        primary_artist: { name: 'José Luis Reyes' },
+                        path: ''
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          });
+        }
+        return makeJsonRes({ response: { sections: [] } });
+      }
+
+      if (s.includes('itunes.apple.com/search')) {
+        return makeJsonRes({ results: [] });
+      }
+
+      if (s.includes('lrclib.net/api/search?track_name=') && s.includes(encodeURIComponent('Algo Está Cayendo Aquí'))) {
+        // Verifica que limpió el ruido "(En Vivo)" antes de consultar LRCLIB
+        assert.equal(s.includes('En%20Vivo'), false, 'Debe limpiar sufijos (En Vivo) al hidratar letras');
+        return makeJsonRes([
+          {
+            trackName: 'Algo Está Cayendo Aquí (En Vivo)',
+            artistName: 'José Luis Reyes',
+            plainLyrics: 'Algo está cayendo aquí\nQue demuestra mi pasión\nMis manos levantaré'
+          }
+        ]);
+      }
+
+      return { ok: false, json: async () => null, text: async () => '' };
+    };
+
+    try {
+      // A) Consulta con faltas de ortografía ("ermoso erres") encuentra "Hermoso Eres" y resalta coincidencia
+      const resTypo = await repo.searchOnline('ermoso erres');
+      assert.ok(resTypo.length >= 1, 'Debe hallar resultado web pese a errores ortográficos ("ermoso erres")');
+      assert.equal(resTypo[0].title, 'Hermoso Eres');
+      assert.ok(resTypo[0].match_snippet.includes('<mark class="search-match">'), 'Debe resaltar fragmento coincidente');
+
+      // B) Repetición de misma consulta retorna instantáneo desde caché RAM sin nuevas llamadas HTTP
+      const countAfterFirst = requestedUrls.length;
+      const resCached = await repo.searchOnline('ermoso erres');
+      assert.equal(requestedUrls.length, countAfterFirst, 'Consulta repetida debe salir de caché sin llamadas HTTP');
+      assert.equal(resCached[0].title, 'Hermoso Eres');
+
+      // C) Búsqueda únicamente por fragmento de la letra sin saber el título
+      const resFragment = await repo.searchOnline('demuestra mi pasion');
+      assert.ok(resFragment.some((r) => r.title.includes('Algo Está Cayendo Aquí')), 'Debe resolver el título real a partir del fragmento en Genius');
+      assert.ok(resFragment[0].match_snippet.includes('<mark class="search-match">'), 'Debe saltar y resaltar el fragmento en el snippet');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  await t.test('ChorusesController mantiene sugerencias web visibles sin parpadear mientras el usuario sigue escribiendo', async () => {
+    // 1. Caso sin resultados locales (búsqueda web pura)
+    const liveNoLocal = createMockChorusesController({
+      searchSpontaneous: async () => [],
+      searchOnline: async (q) => ([
+        {
+          title: q === 'way maker' ? 'Way Maker Exact' : 'Way Maker Draft',
+          artist: 'Sinach',
+          lyrics: 'Aquí estás te vemos mover',
+          slides: ['Aquí estás te vemos mover'],
+          match_snippet: 'Aquí estás',
+          isOnline: true
+        }
+      ])
+    });
+
+    await liveNoLocal.ctrl.executeChorusSearch('way mak', ++liveNoLocal.ctrl.searchRequestSeq, { immediateOnline: true });
+    assert.equal(liveNoLocal.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1);
+
+    await liveNoLocal.ctrl.executeChorusSearch('way make', ++liveNoLocal.ctrl.searchRequestSeq, { immediateOnline: false });
+    assert.equal(liveNoLocal.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1, 'Debe conservar tarjeta web previa sin pantalla en blanco');
+    assert.ok(liveNoLocal.ctrl.chorusesList.querySelectorAll('.online-loading-status').length >= 1, 'Debe mostrar barra discreta de actualización');
+
+    // 2. Caso mixto con coincidencias parciales locales + resultados web previos mientras sigue tecleando
+    const liveMixed = createMockChorusesController({
+      searchOnline: async () => ([
+        {
+          title: 'Way Maker Mix',
+          artist: 'Sinach',
+          lyrics: 'Aquí estás',
+          slides: ['Aquí estás'],
+          match_snippet: 'Aquí estás',
+          isOnline: true
+        }
+      ])
+    });
+
+    await liveMixed.ctrl.executeChorusSearch('algo esta', ++liveMixed.ctrl.searchRequestSeq, { immediateOnline: true });
+    assert.equal(liveMixed.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1);
+    await liveMixed.ctrl.executeChorusSearch('algo esta c', ++liveMixed.ctrl.searchRequestSeq, { immediateOnline: false });
+    assert.equal(liveMixed.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1, 'Debe preservar opciones web debajo al actualizar coincidencias locales');
   });
 });
 

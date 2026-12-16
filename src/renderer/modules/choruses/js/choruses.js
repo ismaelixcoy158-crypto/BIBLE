@@ -40,6 +40,7 @@ export class ChorusesController {
     this.lastLocalSearchResults = [];
     this.pendingOnlineSearch = null;
     this.completedOnlineQuery = null;
+    this.lastOnlineResultsCache = null;
     this.pickSearchSeq = 0;
     this.pickLastQuery = null;
     this.pickLastLocalList = [];
@@ -647,7 +648,7 @@ export class ChorusesController {
    * Actualiza visualmente el buffer al instante (0ms) y agenda la búsqueda con debounce
    * para evitar trabas o respuestas desordenadas al escribir rápido.
    */
-  scheduleChorusSearch(delayMs = 75, { showFloatingHud = true } = {}) {
+  scheduleChorusSearch(delayMs = 45, { showFloatingHud = true } = {}) {
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.autoOnlineSearchTimer);
     this.autoOnlineSearchTimer = null;
@@ -714,9 +715,18 @@ export class ChorusesController {
     this.lastMatchChorus = this.searchResultsItems[0] || null;
 
     const canSearchOnline = !isFavoritesTab && clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const prevOnline = canSearchOnline ? this.lastOnlineResultsCache : null;
+    const canKeepPrevWebVisible = Boolean(
+      prevOnline?.list?.length > 0 &&
+      prevOnline.query &&
+      (clean.startsWith(prevOnline.query) || prevOnline.query.startsWith(clean))
+    );
 
     if (isPlaylistTab && localList.length > 0) {
       this.renderPlaylistSearchResults(localList);
+      if (canKeepPrevWebVisible) {
+        this.renderOnlineSectionInMainList(prevOnline.list, clean, localList, isPlaylistTab, { prioritizeOnline: false, isProvisional: prevOnline.query !== clean });
+      }
     } else if (isFavoritesTab) {
       this.renderChorusesList(localList, { favoritesMode: true, query: clean });
       if (this.chorusCountHeader) {
@@ -731,18 +741,47 @@ export class ChorusesController {
         this.chorusCountHeader.textContent = `Coros (${localList.length})`;
       }
       this.updateSearchKeyboardSelection(0);
-    } else if (canSearchOnline) {
-      this.cancelPendingListRender();
-      if (this.chorusesList) {
-        this.chorusesList.innerHTML = `
-          <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
-            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${this.escapeHtml(clean)}" en Internet...</div>
-            <div style="font-size: 11px;">Consultando alabanzas en línea automáticamente...</div>
-          </div>
-        `;
+      if (canKeepPrevWebVisible) {
+        this.renderOnlineSectionInMainList(prevOnline.list, clean, localList, isPlaylistTab, { prioritizeOnline: false, isProvisional: prevOnline.query !== clean });
       }
-      if (this.chorusCountHeader) {
-        this.chorusCountHeader.textContent = 'Buscando web...';
+    } else if (canSearchOnline) {
+      if (canKeepPrevWebVisible && prevOnline.query === clean) {
+        this.renderOnlineSectionInMainList(prevOnline.list, clean, localList, isPlaylistTab, { prioritizeOnline: false });
+        this.completedOnlineQuery = clean;
+      } else if (canKeepPrevWebVisible) {
+        if ((this.chorusesList?.querySelectorAll?.('.online-item-card') || []).length === 0) {
+          this.renderOnlineSectionInMainList(prevOnline.list, clean, localList, isPlaylistTab, { prioritizeOnline: false, isProvisional: true });
+        }
+        const existingStatus = this.chorusesList?.querySelectorAll?.('.online-loading-status')?.[0] || this.chorusesList?.querySelector?.('.online-loading-status');
+        if (existingStatus) {
+          existingStatus.textContent = `Actualizando opciones para "${clean}"...`;
+        } else if (this.chorusesList) {
+          const updatingBar = document.createElement('div');
+          updatingBar.className = 'online-loading-status';
+          updatingBar.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--accent-primary); text-align: center; background: rgba(37,99,235,0.06); border-bottom: 1px solid var(--border-default);';
+          updatingBar.textContent = `Actualizando opciones para "${clean}"...`;
+          if (this.chorusesList.prepend) {
+            this.chorusesList.prepend(updatingBar);
+          } else {
+            this.chorusesList.appendChild(updatingBar);
+          }
+        }
+        if (this.chorusCountHeader) {
+          this.chorusCountHeader.textContent = `Internet (${prevOnline.list.length})...`;
+        }
+      } else {
+        this.cancelPendingListRender();
+        if (this.chorusesList) {
+          this.chorusesList.innerHTML = `
+            <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+              <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${this.escapeHtml(clean)}" en Internet...</div>
+              <div style="font-size: 11px;">Buscando por título, fragmento o fonética...</div>
+            </div>
+          `;
+        }
+        if (this.chorusCountHeader) {
+          this.chorusCountHeader.textContent = 'Buscando web...';
+        }
       }
     } else if (isPlaylistTab) {
       this.renderPlaylistSearchResults([]);
@@ -759,12 +798,12 @@ export class ChorusesController {
         : (canSearchOnline ? 'Buscando en Internet...' : 'Sin coincidencias');
     }
 
-    // Búsqueda automática y directa en Internet (sin requerir botones ni banners)
-    if (canSearchOnline) {
+    // Búsqueda automática y directa en Internet mientras escribe (sin requerir botones)
+    if (canSearchOnline && !(this.lastOnlineResultsCache?.query === clean && !immediateOnline)) {
       if (immediateOnline && !strongLocal) {
         await this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab, { prioritizeOnline: true });
       } else {
-        const onlineDelay = localList.length === 0 ? 120 : (strongLocal ? 280 : 140);
+        const onlineDelay = localList.length === 0 ? 85 : (strongLocal ? 175 : 95);
         this.autoOnlineSearchTimer = setTimeout(() => {
           this.autoOnlineSearchTimer = null;
           this.fetchAndAppendOnlineResults(clean, reqId, localList, isPlaylistTab, {
@@ -772,6 +811,48 @@ export class ChorusesController {
           });
         }, onlineDelay);
       }
+    }
+  }
+
+  renderOnlineSectionInMainList(onlineList, query, localList = [], isPlaylistTab = false, { prioritizeOnline = false, isProvisional = false } = {}) {
+    if (!this.chorusesList) return;
+
+    this.chorusesList.querySelectorAll?.('.online-loading-status')?.forEach?.((el) => el.remove?.());
+    this.chorusesList.querySelectorAll?.('.online-results-header')?.forEach?.((el) => el.remove?.());
+    if (localList.length > 0) {
+      this.chorusesList.querySelectorAll?.('.online-item-card')?.forEach?.((el) => el.remove?.());
+    } else {
+      this.cancelPendingListRender();
+      this.chorusesList.innerHTML = '';
+    }
+
+    const infoHeader = document.createElement('div');
+    infoHeader.className = 'online-results-header';
+    infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); margin-top: 4px;';
+    infoHeader.innerHTML = `
+      <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+        <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span>Encontrados en Internet:</span>
+      </span>
+      <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
+    `;
+    this.chorusesList.appendChild(infoHeader);
+
+    const isRepMode = isPlaylistTab && Boolean(this.activePlaylistId);
+    onlineList.forEach((c) => {
+      this.chorusesList.appendChild(this.buildOnlineChorusCardElement(c, { isRepMode }));
+    });
+
+    this.searchResultsItems = [...localList, ...onlineList];
+    if (this.chorusCountHeader && !isPlaylistTab) {
+      this.chorusCountHeader.textContent = localList.length > 0
+        ? `Coros (${localList.length} + ${onlineList.length} web)`
+        : `Internet (${onlineList.length})`;
+    }
+
+    if (!isProvisional && (localList.length === 0 || prioritizeOnline)) {
+      this.updateSearchKeyboardSelection(localList.length);
+      this.selectOnlineChorus(onlineList[0]);
     }
   }
 
@@ -806,6 +887,7 @@ export class ChorusesController {
         this.completedOnlineQuery = query;
 
         if (onlineList.length === 0) {
+          this.lastOnlineResultsCache = null;
           if (localList.length === 0) {
             this.cancelPendingListRender();
             this.chorusesList.innerHTML = `
@@ -823,38 +905,8 @@ export class ChorusesController {
           return [];
         }
 
-        if (localList.length === 0) {
-          this.cancelPendingListRender();
-          this.chorusesList.innerHTML = '';
-        }
-
-        const infoHeader = document.createElement('div');
-        infoHeader.style.cssText = 'padding: 6px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border-default); display: flex; justify-content: space-between; align-items: center; background: rgba(37,99,235,0.08); margin-top: 4px;';
-        infoHeader.innerHTML = `
-          <span style="color: var(--accent-primary); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
-            <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span>Encontrados en Internet:</span>
-          </span>
-          <span style="font-weight: 700; color: var(--text-primary);">${onlineList.length} cantos</span>
-        `;
-        this.chorusesList.appendChild(infoHeader);
-
-        const isRepMode = isPlaylistTab && Boolean(this.activePlaylistId);
-        onlineList.forEach((c) => {
-          this.chorusesList.appendChild(this.buildOnlineChorusCardElement(c, { isRepMode }));
-        });
-
-        this.searchResultsItems = [...localList, ...onlineList];
-        if (this.chorusCountHeader && !isPlaylistTab) {
-          this.chorusCountHeader.textContent = localList.length > 0
-            ? `Coros (${localList.length} + ${onlineList.length} web)`
-            : `Internet (${onlineList.length})`;
-        }
-
-        if (localList.length === 0 || prioritizeOnline) {
-          this.updateSearchKeyboardSelection(localList.length);
-          this.selectOnlineChorus(onlineList[0]);
-        }
+        this.lastOnlineResultsCache = { query, list: onlineList };
+        this.renderOnlineSectionInMainList(onlineList, query, localList, isPlaylistTab, { prioritizeOnline });
         return onlineList;
       } catch {
         statusFooter?.remove?.();
@@ -1067,6 +1119,7 @@ export class ChorusesController {
     this.lastLocalSearchResults = [];
     this.pendingOnlineSearch = null;
     this.completedOnlineQuery = null;
+    this.lastOnlineResultsCache = null;
     this.hideHUD();
     this.searchResultsItems = [];
     this.activeSearchIndex = 0;
@@ -1174,6 +1227,7 @@ export class ChorusesController {
     this.lastLocalSearchResults = [];
     this.pendingOnlineSearch = null;
     this.completedOnlineQuery = null;
+    this.lastOnlineResultsCache = null;
     this.searchResultsItems = [];
     this.activeSearchIndex = 0;
     this.hideHUD();
@@ -2150,7 +2204,7 @@ export class ChorusesController {
         if (immediateOnline && !strongLocal) {
           await this.appendPickModalOnlineResults(q, pickReqId, localList);
         } else {
-          const delayMs = localList.length === 0 ? 120 : (strongLocal ? 280 : 140);
+          const delayMs = localList.length === 0 ? 85 : (strongLocal ? 175 : 95);
           this.pickOnlineSearchTimer = setTimeout(() => {
             this.pickOnlineSearchTimer = null;
             this.appendPickModalOnlineResults(q, pickReqId, localList);
@@ -2902,7 +2956,7 @@ export class ChorusesController {
     // 1. Modo Espontáneo: Búsqueda reactiva fluida (Local + Internet directo sin botones)
     this.searchInput?.addEventListener('input', () => {
       this.quickBuffer = this.searchInput.value;
-      this.scheduleChorusSearch(75, { showFloatingHud: false });
+      this.scheduleChorusSearch(45, { showFloatingHud: false });
     });
 
     this.btnClearSearch?.addEventListener('click', async () => {
@@ -3198,7 +3252,7 @@ export class ChorusesController {
           if (/^[a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ ]$/.test(e.key)) {
             e.preventDefault();
             this.quickBuffer = (this.quickBuffer || '') + e.key;
-            this.scheduleChorusSearch(75, { showFloatingHud: true });
+            this.scheduleChorusSearch(45, { showFloatingHud: true });
             return;
           }
         }

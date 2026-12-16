@@ -4,6 +4,17 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.38] — 2026-12-16 (Búsqueda Web de Coros Ultra-Rápida, Fragmentos y Tolerancia Ortográfica)
+
+### Motor de Búsqueda Web en Coritos (`choruses.repository.js`, `choruses.js`)
+- **Búsqueda en Paralelo, Caché en RAM y Tolerancia a Errores (`ChorusesRepository.searchOnline`):**
+  - Agregada corrección ortográfica/fonética previa (`suggestCorrectedOnlineQuery` + `ensureOnlineLexicon`) que corrige errores frecuentes (`ermoso erres`, `alavansa corason`, `espritu`) conservando intactas palabras válidas fuera del vocabulario local.
+  - Descubrimiento paralelo con timeouts acotados (`fetchLrclibSearch`, `fetchGeniusCandidates`, `fetchItunesCandidates`, `fetchLetrasFallback`) e hidratación concurrente (`hydrateCandidateTrack` vía LRCLIB, `lyrics.ovh` y extracción HTML en Genius) para encontrar alabanzas aunque solo se escriba un **fragmento de la letra** o el **título aproximado**.
+  - Agregado ranking unificado por coincidencia de título o fragmento (`scoreAndFormatOnlineResults` + `match_snippet` resaltado) y caché en RAM (`10 min`, 100 consultas) con deduplicación `_onlineInFlight`.
+- **Escritura Fluida en Vivo sin Parpadeos (`ChorusesController`):**
+  - Reducidos los retardos de entrada (`45 ms` local y `85–175 ms` web en buscador principal, HUD rápido y selector `#pickChorusModal`).
+  - Renderizado continuo con `renderOnlineSectionInMainList` y `lastOnlineResultsCache` que mantiene visibles los resultados web previos bajo `.online-loading-status` mientras llegan las nuevas sugerencias al seguir escribiendo.
+
 ## [0.2.37] — 2026-12-16 (Sección de Coros Favoritos con Corazón ♥ y Búsqueda Dedicada)
 
 ### Favoritos en Coritos (`017_chorus_favorites.sql`, `choruses.repository.js`, `choruses/`)
