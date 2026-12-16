@@ -4,6 +4,19 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.37] — 2026-12-16 (Sección de Coros Favoritos con Corazón ♥ y Búsqueda Dedicada)
+
+### Favoritos en Coritos (`017_chorus_favorites.sql`, `choruses.repository.js`, `choruses/`)
+- **Botón de Corazón ♥ al Buscar y Visualizar Coros:**
+  - Agregado el botón interactivo **♥ / Favorito** tanto en cada tarjeta de coro (resultados locales, resultados de Internet y listas de repertorio) como en el encabezado de vista previa (`#btnToggleFavoriteCurrentChorus`).
+  - Si el operador pulsa el corazón ♥ sobre un canto encontrado en **Internet**, IMA lo guarda automáticamente en la biblioteca SQLite (`is_favorite = 1`) sin duplicados.
+- **Nueva Pestaña y Buscador Exclusivo «Favoritos» (`#tabCatFavorites`):**
+  - Agregada la sección **`Favoritos`** con contador en vivo (`#favoritesCountPill`), persistencia en SQLite (`is_favorite`) y búsqueda rápida dentro de esa misma sección (`favoritesOnly: true`) usando FTS5, `LIKE` e intuición fonética/ortográfica sin mezclar resultados externos ni eliminar coros de la biblioteca al desmarcar el corazón.
+  - Mejorado el ajuste del encabezado de detalle en Coritos (`.detail-header` con altura adaptable y contraste por variables `--text-primary`).
+- **Pruebas y Documentación:** ampliada la suite en `tests/unit/choruses-repository.test.js` y actualizado [docs/modules/03-choruses.md](../modules/03-choruses.md).
+
+---
+
 ## [0.2.36] — 2026-12-14 (Retiro del Módulo de Transmisiones y Enfoque en Módulos Principales)
 
 ### Limpieza Arquitectónica (`shell.*`, `projection.*`, `cloud-remote-relay.js`, `register-ipc-handlers.js`, `preload.js`, `firebase.json`)

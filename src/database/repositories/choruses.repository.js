@@ -62,7 +62,8 @@ class ChorusesRepository {
   getAll(categoryId = null) {
     let sql = `
       SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name, 
-             cat.color as category_color, c.background, c.updated_at
+             cat.color as category_color, c.background, c.updated_at,
+             COALESCE(c.is_favorite, 0) as is_favorite
       FROM choruses c
       LEFT JOIN chorus_categories cat ON cat.id = c.category_id
     `;
@@ -78,11 +79,66 @@ class ChorusesRepository {
   }
 
   /**
+   * Obtiene únicamente los coros marcados como favoritos
+   */
+  getFavorites() {
+    return this.db.prepare(`
+      SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
+             cat.color as category_color, c.background, c.updated_at,
+             COALESCE(c.is_favorite, 0) as is_favorite
+      FROM choruses c
+      LEFT JOIN chorus_categories cat ON cat.id = c.category_id
+      WHERE COALESCE(c.is_favorite, 0) = 1
+      ORDER BY c.title COLLATE NOCASE ASC
+    `).all();
+  }
+
+  /**
+   * Establece explícitamente si un coro pertenece a Favoritos
+   */
+  setFavorite(id, isFavorite = true) {
+    const chId = parseInt(id, 10);
+    if (!Number.isInteger(chId) || chId <= 0) {
+      throw new Error('Identificador de coro inválido');
+    }
+    const current = this.getById(chId);
+    if (!current) throw new Error('Corito no encontrado');
+
+    const flag = isFavorite ? 1 : 0;
+    this.db.prepare(`
+      UPDATE choruses
+      SET is_favorite = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(flag, chId);
+
+    if (this._searchIndexCache?.entries) {
+      const cached = this._searchIndexCache.entries.find((e) => e?.row?.id === chId);
+      if (cached) cached.row.is_favorite = flag;
+    }
+
+    return this.getById(chId);
+  }
+
+  /**
+   * Alterna el estado de favorito de un coro
+   */
+  toggleFavorite(id) {
+    const chId = parseInt(id, 10);
+    if (!Number.isInteger(chId) || chId <= 0) {
+      throw new Error('Identificador de coro inválido');
+    }
+    const current = this.getById(chId);
+    if (!current) throw new Error('Corito no encontrado');
+    return this.setFavorite(chId, !current.is_favorite);
+  }
+
+  /**
    * Obtiene un corito por ID junto con sus diapositivas calculadas
    */
   getById(id) {
     const chorus = this.db.prepare(`
-      SELECT c.*, cat.name as category_name, cat.color as category_color
+      SELECT c.*, COALESCE(c.is_favorite, 0) as is_favorite,
+             cat.name as category_name, cat.color as category_color
       FROM choruses c
       LEFT JOIN chorus_categories cat ON cat.id = c.category_id
       WHERE c.id = ?
@@ -103,6 +159,7 @@ class ChorusesRepository {
 
     return {
       ...chorus,
+      is_favorite: chorus.is_favorite ? 1 : 0,
       slides
     };
   }
@@ -117,7 +174,7 @@ class ChorusesRepository {
 
     const rows = this.db.prepare(`
       SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
-             cat.color as category_color, c.background
+             cat.color as category_color, c.background, COALESCE(c.is_favorite, 0) as is_favorite
       FROM choruses c
       LEFT JOIN chorus_categories cat ON cat.id = c.category_id
       ORDER BY c.title COLLATE NOCASE ASC
@@ -228,27 +285,35 @@ class ChorusesRepository {
 
   /**
    * Búsqueda en Modo Espontáneo en tiempo real (FTS5 + Tildes + Intuición Ortográfica y Fonética)
+   * Acepta { favoritesOnly: true } para buscar únicamente dentro de los coros guardados en Favoritos.
    */
-  searchSpontaneous(queryText, limit = 50) {
+  searchSpontaneous(queryText, limit = 50, options = {}) {
+    const favoritesOnly = Boolean(options?.favoritesOnly);
     const clean = (queryText || '').trim();
-    if (!clean) return this.getAll().slice(0, limit);
+    if (!clean) {
+      return (favoritesOnly ? this.getFavorites() : this.getAll()).slice(0, limit);
+    }
 
     const words = normalizeSpanishText(clean).split(' ').filter(Boolean);
-    if (words.length === 0) return this.getAll().slice(0, limit);
+    if (words.length === 0) {
+      return (favoritesOnly ? this.getFavorites() : this.getAll()).slice(0, limit);
+    }
 
     const meaningfulWords = words.filter((w) => w.length > 2 || !SPANISH_STOPWORDS.has(w));
     const searchWords = meaningfulWords.length > 0 ? meaningfulWords : words;
     const phraseNorm = words.join(' ');
     const queryPhonetics = searchWords.map((w) => phoneticSpanish(w)).filter(Boolean);
+    const favFilterClause = favoritesOnly ? 'AND COALESCE(c.is_favorite, 0) = 1' : '';
 
     const sqlFTS = `
       SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name, 
-             cat.color as category_color, c.background,
+             cat.color as category_color, c.background, COALESCE(c.is_favorite, 0) as is_favorite,
              snippet(choruses_fts, 1, '<mark class="search-match">', '</mark>', '...', 12) as match_snippet
       FROM choruses_fts
       JOIN choruses c ON c.id = choruses_fts.rowid
       LEFT JOIN chorus_categories cat ON cat.id = c.category_id
       WHERE choruses_fts MATCH ?
+      ${favFilterClause}
       ORDER BY bm25(choruses_fts, 10.0, 1.0) ASC
       LIMIT ?
     `;
@@ -282,10 +347,11 @@ class ChorusesRepository {
       try {
         const likeRows = this.db.prepare(`
           SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
-                 cat.color as category_color, c.background
+                 cat.color as category_color, c.background, COALESCE(c.is_favorite, 0) as is_favorite
           FROM choruses c
           LEFT JOIN chorus_categories cat ON cat.id = c.category_id
           WHERE ${likeConditions}
+          ${favFilterClause}
           ORDER BY
             CASE WHEN c.title LIKE ? THEN 1 ELSE 2 END,
             c.title ASC
@@ -374,6 +440,7 @@ class ChorusesRepository {
     const rankedFuzzy = [];
     for (const [idx, rec] of candidateMap.entries()) {
       if (seenIds.has(entries[idx].row.id)) continue;
+      if (favoritesOnly && !entries[idx].row.is_favorite) continue;
       if (rec.matchedMask.size < minTokensMatched) continue;
       const entry = entries[idx];
       let finalScore = rec.score + rec.matchedMask.size * 2;
@@ -387,6 +454,7 @@ class ChorusesRepository {
     if (rankedFuzzy.length === 0 && queryPhonetics.length >= 2 && collected.length === 0) {
       for (const [idx, rec] of candidateMap.entries()) {
         if (seenIds.has(entries[idx].row.id)) continue;
+        if (favoritesOnly && !entries[idx].row.is_favorite) continue;
         if (rec.score >= 2.5) {
           rankedFuzzy.push({ entry: entries[idx], finalScore: rec.score });
         }
@@ -409,9 +477,10 @@ class ChorusesRepository {
   /**
    * Crea un nuevo corito (opcionalmente reutiliza uno existente por título si returnExisting=true)
    */
-  create({ title, lyrics, category_id = 1, background = null, custom_slides = null, returnExisting = false }) {
+  create({ title, lyrics, category_id = 1, background = null, custom_slides = null, is_favorite = 0, returnExisting = false }) {
     const trimmedTitle = (title || '').trim();
     const trimmedLyrics = (lyrics || '').trim();
+    const favFlag = is_favorite ? 1 : 0;
 
     if (!trimmedTitle) throw new Error('El título del corito es obligatorio');
     if (!trimmedLyrics) throw new Error('La letra del corito es obligatoria');
@@ -421,6 +490,9 @@ class ChorusesRepository {
     ).get(trimmedTitle);
     if (existing) {
       if (returnExisting) {
+        if (favFlag === 1) {
+          return this.setFavorite(existing.id, true);
+        }
         return this.getById(existing.id);
       }
       throw new Error(`Ya existe un coro con el título "${trimmedTitle}".`);
@@ -440,9 +512,9 @@ class ChorusesRepository {
     const slidesJson = custom_slides ? JSON.stringify(custom_slides) : null;
 
     const info = this.db.prepare(`
-      INSERT INTO choruses (title, lyrics, category_id, background, custom_slides_json)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(trimmedTitle, trimmedLyrics, safeCategoryId, background, slidesJson);
+      INSERT INTO choruses (title, lyrics, category_id, background, custom_slides_json, is_favorite)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(trimmedTitle, trimmedLyrics, safeCategoryId, background, slidesJson, favFlag);
 
     this._searchIndexCache = null;
     return this.getById(Number(info.lastInsertRowid));
@@ -505,6 +577,7 @@ class ChorusesRepository {
   getPlaylistItems(playlistId) {
     return this.db.prepare(`
       SELECT pi.position, c.id, c.title, c.lyrics, c.background,
+             COALESCE(c.is_favorite, 0) as is_favorite,
              cat.name as category_name, cat.color as category_color
       FROM chorus_playlist_items pi
       JOIN choruses c ON c.id = pi.chorus_id

@@ -213,6 +213,10 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
           return child;
         },
         remove() { },
+        setAttribute(k, v) {
+          this._attrs = this._attrs || {};
+          this._attrs[k] = String(v);
+        },
         addEventListener(type, fn) { this._listeners[type] = fn; },
         click() { return this._listeners.click?.({ stopPropagation() { }, preventDefault() { } }); },
         closest: () => null,
@@ -232,10 +236,65 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         if (sel === '.slide-card') return collectByClass(el, 'slide-card');
         if (sel === '.category-tab-btn') return collectByClass(el, 'category-tab-btn');
         if (sel === '.pick-chorus-item') return collectByClass(el, 'pick-chorus-item');
+        if (sel === '.btn-chorus-favorite') return collectByClass(el, 'btn-chorus-favorite');
         return [];
       };
       el.querySelector = (sel) => {
         if (!sel) return null;
+        if (sel === '#favoritesCountPill') return el._pill || (el._pill = makeEl('span'));
+        if (sel === '.chorus-card-header') {
+          let hdr = collectByClass(el, 'chorus-card-header')[0];
+          if (!hdr) {
+            hdr = makeEl('div');
+            hdr.className = 'chorus-card-header';
+            el._children.push(hdr);
+          }
+          return hdr;
+        }
+        if (sel === '.chorus-card-actions' || sel === '.playlist-search-card-actions' || sel === '.repertoire-card-actions') {
+          const cls = sel.slice(1);
+          let box = collectByClass(el, cls)[0];
+          if (!box) {
+            box = makeEl('div');
+            box.className = cls;
+            if (el.innerHTML.includes('btn-save-online')) {
+              const btnSave = makeEl('button');
+              btnSave.className = 'btn btn-sm btn-primary btn-save-online';
+              btnSave.textContent = el.innerHTML.includes('+ Añadir y Guardar') ? '+ Añadir y Guardar' : 'Guardar';
+              box._children.push(btnSave);
+            }
+            if (el.innerHTML.includes('btn-quick-add-rep')) {
+              const btnRep = makeEl('button');
+              btnRep.className = 'btn btn-sm btn-quick-add-rep';
+              box._children.push(btnRep);
+            }
+            if (el.innerHTML.includes('btn-reorder-up')) {
+              const btnUp = makeEl('button');
+              btnUp.className = 'btn-reorder-up';
+              box._children.push(btnUp);
+            }
+            el._children.push(box);
+          }
+          box.insertBefore = (newNode, refNode) => {
+            const idx = box._children.indexOf(refNode);
+            if (idx >= 0) box._children.splice(idx, 0, newNode);
+            else box._children.push(newNode);
+            return newNode;
+          };
+          return box;
+        }
+        if (sel === '.btn-chorus-favorite') {
+          return collectByClass(el, 'btn-chorus-favorite')[0] || null;
+        }
+        if (sel === '.btn-save-online') {
+          return collectByClass(el, 'btn-save-online')[0] || null;
+        }
+        if (sel === '.btn-quick-add-rep') {
+          return collectByClass(el, 'btn-quick-add-rep')[0] || null;
+        }
+        if (sel === '.btn-reorder-up') {
+          return collectByClass(el, 'btn-reorder-up')[0] || null;
+        }
         if (sel === '.btn-add-pick, .btn-remove-pick') {
           const existing = collectByClass(el, 'btn-add-pick')[0] || collectByClass(el, 'btn-remove-pick')[0];
           if (existing) return existing;
@@ -300,6 +359,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     const projectedPayloads = [];
     const playlistAdds = [];
     const createdChoruses = [];
+    const searchOptionsSeen = [];
+    const favoriteCalls = [];
 
     const context = {
       ProjectionToolbarController: class { },
@@ -316,7 +377,16 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         addEventListener() { },
         bibleAPI: {
           choruses: {
-            searchSpontaneous: searchSpontaneous || (async (q) => (q === 'way maker' ? [] : mockResults)),
+            searchSpontaneous: (q, lim, opts) => {
+              searchOptionsSeen.push({ q, lim, opts });
+              if (searchSpontaneous) return searchSpontaneous(q, lim, opts);
+              if (opts?.favoritesOnly) {
+                return mockResults.filter((r) => r.is_favorite && (
+                  !q || r.title.toLowerCase().includes(q.toLowerCase()) || r.lyrics.toLowerCase().includes(q.toLowerCase())
+                ));
+              }
+              return q === 'way maker' ? [] : mockResults;
+            },
             searchOnline: async (q) => {
               onlineCalls += 1;
               lastOnlineQuery = q;
@@ -331,8 +401,22 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
               getAllCalls += 1;
               return mockResults;
             },
+            getFavorites: async () => mockResults.filter((r) => Boolean(r.is_favorite)),
+            setFavorite: async (id, fav) => {
+              favoriteCalls.push({ id, isFavorite: fav });
+              const found = mockResults.find((r) => r.id === id) || createdChoruses.find((r) => r.id === id);
+              if (found) found.is_favorite = fav ? 1 : 0;
+              return found ? { ...found, slides: [found.lyrics] } : null;
+            },
+            toggleFavorite: async (id) => {
+              const found = mockResults.find((r) => r.id === id) || createdChoruses.find((r) => r.id === id);
+              const nextFav = found ? !found.is_favorite : true;
+              favoriteCalls.push({ id, isFavorite: nextFav });
+              if (found) found.is_favorite = nextFav ? 1 : 0;
+              return found ? { ...found, slides: [found.lyrics] } : null;
+            },
             getById: async (id) => {
-              const found = mockResults.find((r) => r.id === id);
+              const found = mockResults.find((r) => r.id === id) || createdChoruses.find((r) => r.id === id);
               return found ? { ...found, slides: [found.lyrics] } : null;
             },
             projectSlide: async (payload) => {
@@ -340,7 +424,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
               if (projectSlide) return projectSlide(payload);
             },
             create: async (item) => {
-              const created = { id: 900 + createdChoruses.length, ...item };
+              const created = { id: 900 + createdChoruses.length, is_favorite: item.is_favorite ? 1 : 0, ...item };
               createdChoruses.push(created);
               return created;
             },
@@ -405,6 +489,11 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.pickLastQuery = null;
     ctrl.pickLastLocalList = [];
     ctrl.categoryTabsContainer = makeEl('div');
+    ctrl.favoritesCountPill = makeEl('span');
+    ctrl.btnToggleFavoriteCurrent = makeEl('button');
+    ctrl.labelFavoriteCurrent = makeEl('span');
+    ctrl.favoriteChoruses = [];
+    ctrl.favoritesLoaded = false;
     ctrl.chorusesLoaded = false;
     ctrl.renderListSeq = 0;
     ctrl.renderRafId = null;
@@ -428,7 +517,9 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         lastOnlineQuery,
         projectedPayloads,
         playlistAdds,
-        createdChoruses
+        createdChoruses,
+        searchOptionsSeen,
+        favoriteCalls
       })
     };
   };
@@ -560,18 +651,21 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(modalCtrl.getStats().playlistAdds.length, 1, 'Segundo Enter debe añadir el canto al repertorio');
   });
 
-  await t.test('ChorusesController simplifica secciones a solo Coros y Repertorio y optimiza caché/renderizado', async () => {
+  await t.test('ChorusesController organiza secciones en Coros, Favoritos y Repertorio y optimiza caché/renderizado', async () => {
     const htmlSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/choruses.html'), 'utf8');
     assert.equal(htmlSource.includes('editChorusCategorySelect'), false, 'Modal de coros no debe mostrar selector de categoría/secciones');
     assert.match(htmlSource, /id="tabCatAll"[\s\S]*?>[\s\S]*?<span>Coros<\/span>/);
+    assert.match(htmlSource, /id="tabCatFavorites"[\s\S]*?>[\s\S]*?<span>Favoritos<\/span>/);
     assert.match(htmlSource, /id="tabCatPlaylists"[\s\S]*?>[\s\S]*?<span>Repertorio<\/span>/);
+    assert.match(htmlSource, /id="btnToggleFavoriteCurrentChorus"/);
 
     const opt = createMockChorusesController();
     opt.ctrl.loadCategories();
     const tabs = opt.ctrl.categoryTabsContainer.querySelectorAll('.category-tab-btn');
-    assert.equal(tabs.length, 2, 'Solo deben existir 2 pestañas: Coros y Repertorio');
+    assert.equal(tabs.length, 3, 'Deben existir las 3 pestañas: Coros, Favoritos y Repertorio');
     assert.equal(tabs[0].dataset.cat, '');
-    assert.equal(tabs[1].dataset.cat, 'playlist');
+    assert.equal(tabs[1].dataset.cat, 'favorites');
+    assert.equal(tabs[2].dataset.cat, 'playlist');
     assert.equal(opt.getStats().getCategoriesCalls, 0, 'No debe consultar categorías por IPC al iniciar');
 
     // Caché en memoria en loadChoruses() para no reconsultar SQLite entre cambios de vista
@@ -740,6 +834,132 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.ok(repo.getById(savedId), 'Los coros deben seguir intactos en la biblioteca tras borrar el repertorio');
 
     repo.delete(savedId);
+  });
+
+  await t.test('ChorusesRepository y ChorusesController gestionan Coros Favoritos con corazón ♥ y búsqueda filtrada dentro de Favoritos', async () => {
+    const ipcSource = fs.readFileSync(path.join(__dirname, '../../src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preloadSource = fs.readFileSync(path.join(__dirname, '../../src/preload/preload.js'), 'utf8');
+    assert.ok(ipcSource.includes("'choruses:get-favorites'") && ipcSource.includes("'choruses:toggle-favorite'"));
+    assert.ok(preloadSource.includes('getFavorites:') && preloadSource.includes('toggleFavorite:'));
+
+    // 1. Nivel SQLite/Repository: marcar, alternar, buscar solo en Favoritos (FTS5 + LIKE + fonética) y crear directo como favorito
+    const customFav = repo.create({
+      title: 'Sublime Gracia Eterna',
+      lyrics: 'Sublime gracia del Señor que a un pecador salvó',
+      category_id: 2,
+      is_favorite: 1
+    });
+    const nonFav = repo.create({
+      title: 'Sublime Poder Celestial',
+      lyrics: 'Gracia infinita en el altar',
+      category_id: 1
+    });
+
+    try {
+      assert.equal(customFav.is_favorite, 1);
+      assert.equal(nonFav.is_favorite, 0);
+
+      // Marcar coro 1 ("Alabaré a mi Señor") con toggleFavorite
+      const toggledOn = repo.toggleFavorite(1);
+      assert.equal(toggledOn.is_favorite, 1);
+
+      const allFavs = repo.getFavorites();
+      assert.ok(allFavs.some((c) => c.id === 1), 'Coro 1 debe aparecer en getFavorites()');
+      assert.ok(allFavs.some((c) => c.id === customFav.id), 'Coro creado como favorito debe aparecer en getFavorites()');
+      assert.equal(allFavs.some((c) => c.id === nonFav.id), false, 'Coro sin marcar no debe entrar en getFavorites()');
+
+      // Búsqueda dentro de Favoritos: "sublime" solo retorna customFav y excluye nonFav
+      const favSearchExact = repo.searchSpontaneous('sublime', 20, { favoritesOnly: true });
+      assert.ok(favSearchExact.some((c) => c.id === customFav.id));
+      assert.equal(favSearchExact.some((c) => c.id === nonFav.id), false, 'favoritesOnly no debe filtrar coros no favoritos');
+
+      // Búsqueda fonética/tipográfica dentro de Favoritos: "suvlyme etrna" -> customFav
+      const favSearchFuzzy = repo.searchSpontaneous('suvlyme etrna', 20, { favoritesOnly: true });
+      assert.ok(favSearchFuzzy.some((c) => c.id === customFav.id), 'Debe tolerar errores tipográficos buscando dentro de Favoritos');
+      assert.equal(favSearchFuzzy.some((c) => c.id === nonFav.id), false);
+
+      // Quitar de favoritos conserva el coro intacto en la biblioteca
+      const toggledOff = repo.toggleFavorite(1);
+      assert.equal(toggledOff.is_favorite, 0);
+      assert.ok(repo.getById(1), 'Quitar de favoritos no debe borrar el coro de la biblioteca');
+    } finally {
+      repo.setFavorite(1, false);
+      repo.delete(customFav.id);
+      repo.delete(nonFav.id);
+    }
+
+    // 2. Nivel UI/Controller: corazón en tarjetas locales/web, guardado automático desde Internet y sección Favoritos buscable
+    const favCtrl = createMockChorusesController({
+      chorusesApiOverrides: {
+        getAll: async () => repo.getAll(null),
+        getById: async (id) => repo.getById(id),
+        getFavorites: async () => repo.getFavorites(),
+        setFavorite: async (id, fav) => repo.setFavorite(id, fav),
+        toggleFavorite: async (id) => repo.toggleFavorite(id),
+        searchSpontaneous: async (q, lim, opts) => repo.searchSpontaneous(q, lim, opts),
+        create: async (data) => repo.create(data)
+      }
+    });
+    const realFavsLoad = favCtrl.ChorusesController.prototype.loadFavoriteChoruses.bind(favCtrl.ctrl);
+    const realSwitchTab = favCtrl.ChorusesController.prototype.switchChorusCategoryTab.bind(favCtrl.ctrl);
+    favCtrl.ctrl.loadChoruses = favCtrl.ChorusesController.prototype.loadChoruses.bind(favCtrl.ctrl);
+    favCtrl.ctrl.loadFavoriteChoruses = realFavsLoad;
+    favCtrl.ctrl.switchChorusCategoryTab = realSwitchTab;
+    favCtrl.ctrl.loadCategories();
+
+    // Buscar "way maker" -> corazón en tarjeta web la guarda directamente en SQLite como favorito
+    await favCtrl.ctrl.executeChorusSearch('way maker', ++favCtrl.ctrl.searchRequestSeq, { immediateOnline: true });
+    const onlineCard = favCtrl.ctrl.chorusesList.querySelector('.online-item-card');
+    const onlineHeartBtn = onlineCard?.querySelector('.btn-chorus-favorite');
+    assert.ok(onlineHeartBtn, 'La tarjeta de búsqueda en Internet debe incluir botón de corazón');
+
+    await onlineHeartBtn.click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const persistedOnline = repo.getAll().find((c) => c.title === 'Way Maker (Sinach)');
+    assert.ok(persistedOnline, 'Pulsar corazón sobre resultado web debe guardarlo en SQLite');
+    assert.equal(persistedOnline.is_favorite, 1, 'Resultado web guardado por corazón debe quedar marcado como favorito');
+    assert.equal(onlineHeartBtn.classList.contains('is-favorite'), true);
+
+    try {
+      // Marcar también el coro local #1 ("Alabaré a mi Señor") con botón de corazón de tarjeta local
+      await favCtrl.ctrl.switchChorusCategoryTab('');
+      const localCards = favCtrl.ctrl.chorusesList.querySelectorAll('.chorus-item-card');
+      const card1 = localCards.find((el) => Number(el.dataset.id) === 1);
+      const localHeart1 = card1?.querySelector('.btn-chorus-favorite');
+      assert.ok(localHeart1, 'Tarjeta local debe incluir botón corazón');
+      await localHeart1.click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(repo.getById(1).is_favorite, 1);
+
+      // Entrar a la sección "Favoritos"
+      await favCtrl.ctrl.switchChorusCategoryTab('favorites');
+      const favCardsAll = favCtrl.ctrl.chorusesList.querySelectorAll('.chorus-item-card');
+      assert.equal(favCardsAll.length, 2, 'La sección Favoritos debe mostrar únicamente los 2 coros guardados');
+
+      // Buscar dentro de la sección Favoritos: "sinach" encuentra Way Maker sin consultar Internet
+      const onlineCallsBeforeFavSearch = favCtrl.getStats().onlineCalls;
+      await favCtrl.ctrl.executeChorusSearch('sinach', ++favCtrl.ctrl.searchRequestSeq, { immediateOnline: true });
+      assert.equal(favCtrl.getStats().onlineCalls, onlineCallsBeforeFavSearch, 'Buscar dentro de Favoritos NO debe consultar Internet');
+      const favFilteredCards = favCtrl.ctrl.chorusesList.querySelectorAll('.chorus-item-card');
+      assert.equal(favFilteredCards.length, 1);
+      assert.equal(Number(favFilteredCards[0].dataset.id), persistedOnline.id);
+
+      // Al limpiar búsqueda (Esc / Supr) estando en Favoritos, permanece en Favoritos mostrando los 2
+      await favCtrl.ctrl.resetChorusSearchView({ preserveSelection: true });
+      assert.equal(favCtrl.ctrl.currentCategoryFilter, 'favorites');
+      assert.equal(favCtrl.ctrl.chorusesList.querySelectorAll('.chorus-item-card').length, 2);
+
+      // Quitar un favorito estando dentro de Favoritos lo retira de esa vista pero conserva el coro en la biblioteca
+      const heartInFav = favCtrl.ctrl.chorusesList.querySelector('.btn-chorus-favorite');
+      await heartInFav.click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(favCtrl.ctrl.chorusesList.querySelectorAll('.chorus-item-card').length, 1);
+      assert.ok(repo.getById(1), 'Quitar de Favoritos debe mantener el coro disponible en Coros');
+    } finally {
+      repo.setFavorite(1, false);
+      if (persistedOnline?.id) repo.delete(persistedOnline.id);
+    }
   });
 });
 

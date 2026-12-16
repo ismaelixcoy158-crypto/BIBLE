@@ -289,8 +289,20 @@ function registerIpcHandlers() {
     return chorusesRepo.getAllCategories();
   });
 
-  ipcMain.handle('choruses:search-spontaneous', async (_event, { query, limit }) => {
-    return chorusesRepo.searchSpontaneous(query, limit);
+  ipcMain.handle('choruses:search-spontaneous', async (_event, { query, limit, favoritesOnly }) => {
+    return chorusesRepo.searchSpontaneous(query, limit, { favoritesOnly: Boolean(favoritesOnly) });
+  });
+
+  ipcMain.handle('choruses:get-favorites', async () => {
+    return chorusesRepo.getFavorites();
+  });
+
+  ipcMain.handle('choruses:set-favorite', async (_event, { id, isFavorite }) => {
+    return chorusesRepo.setFavorite(id, Boolean(isFavorite));
+  });
+
+  ipcMain.handle('choruses:toggle-favorite', async (_event, id) => {
+    return chorusesRepo.toggleFavorite(id);
   });
 
   ipcMain.handle('choruses:search-online', async (_event, query) => {

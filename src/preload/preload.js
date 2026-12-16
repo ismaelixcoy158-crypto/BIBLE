@@ -93,7 +93,11 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getAll: (categoryId) => ipcRenderer.invoke('choruses:get-all', categoryId),
     getById: (id) => ipcRenderer.invoke('choruses:get-by-id', id),
     getCategories: () => ipcRenderer.invoke('choruses:get-categories'),
-    searchSpontaneous: (query, limit = 30) => ipcRenderer.invoke('choruses:search-spontaneous', { query, limit }),
+    searchSpontaneous: (query, limit = 30, options = {}) =>
+      ipcRenderer.invoke('choruses:search-spontaneous', { query, limit, favoritesOnly: Boolean(options?.favoritesOnly) }),
+    getFavorites: () => ipcRenderer.invoke('choruses:get-favorites'),
+    setFavorite: (id, isFavorite) => ipcRenderer.invoke('choruses:set-favorite', { id, isFavorite }),
+    toggleFavorite: (id) => ipcRenderer.invoke('choruses:toggle-favorite', id),
     searchOnline: (query) => ipcRenderer.invoke('choruses:search-online', query),
     create: (data) => ipcRenderer.invoke('choruses:create', data),
     update: (id, data) => ipcRenderer.invoke('choruses:update', { id, data }),

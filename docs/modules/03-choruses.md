@@ -4,8 +4,12 @@
 Adaptar el sistema **IMA** a la dinámica viva, rápida y espontánea de los cultos pentecostales.
 Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Coritos Pentecostales* y *Coros de Adoración*), crear repertorios para el culto y, sobre todo, **localizar y proyectar en segundos un corito espontáneo** cuando la congregación o un hermano comienza a cantar sin previo aviso, sin que la congregación vea búsquedas ni errores en pantalla.
 
-## 2. Vista Simplificada: Coros y Repertorio
-- **Dos pestañas directas y sin secciones intermedias:** La barra superior (`#categoryFilterTabs`) se simplifica a únicamente **`Coros`** (biblioteca completa unificada) y **`Repertorio`** (listas/repositorios de culto), eliminando las pestañas por categoría y la consulta extra al iniciar.
+## 2. Vista Simplificada: Coros, Favoritos y Repertorio
+- **Tres pestañas directas y sin secciones intermedias:** La barra superior (`#categoryFilterTabs`) organiza el módulo en **`Coros`** (biblioteca completa unificada), **`Favoritos`** (coros guardados con el corazón ♥ y contador `#favoritesCountPill`) y **`Repertorio`** (listas/repositorios de culto).
+- **Coros Favoritos con Corazón ♥ (`017_chorus_favorites.sql`):**
+  - Cada tarjeta de coro (local, búsqueda web o repertorio) y el encabezado de detalle (`#btnToggleFavoriteCurrentChorus`) incluyen el botón **corazón / Favorito** para guardar o quitar de Favoritos en un clic (`choruses:toggle-favorite`).
+  - Al pulsar ♥ sobre un resultado encontrado en **Internet**, IMA lo guarda automáticamente en SQLite con `is_favorite = 1` sin duplicados.
+  - Al entrar a la sección **`Favoritos`**, la barra de búsqueda y el teclado rápido filtran exclusivamente entre los **coros guardados como favoritos** (`favoritesOnly: true` con FTS5, `LIKE` e intuición fonética), sin mezclar resultados externos ni borrar el coro de la biblioteca general si se desmarca el corazón.
 - **Optimización de carga y renderizado (`ChorusesController`):** Caché en memoria de `choruses.getAll()` entre cambios de pestaña o limpiezas de búsqueda (`forceRefresh` al crear/editar/eliminar), tarjetas ligeras sin etiquetas de sección y renderizado progresivo por lotes mediante `DocumentFragment` + `requestAnimationFrame`.
 
 ## 3. Modo Espontáneo (Búsqueda Instantánea, Fonética y Borrado Inteligente)

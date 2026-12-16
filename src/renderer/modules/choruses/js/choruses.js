@@ -54,6 +54,11 @@ export class ChorusesController {
     this.btnOpenModal = document.getElementById('btnOpenNewChorusModal');
     this.btnEdit = document.getElementById('btnEditCurrentChorus');
     this.btnDelete = document.getElementById('btnDeleteCurrentChorus');
+    this.btnToggleFavoriteCurrent = document.getElementById('btnToggleFavoriteCurrentChorus');
+    this.labelFavoriteCurrent = document.getElementById('labelFavoriteCurrentChorus');
+    this.favoritesCountPill = document.getElementById('favoritesCountPill');
+    this.favoriteChoruses = [];
+    this.favoritesLoaded = false;
 
     // Elementos de la Barra Inferior Estandarizada
     this.liveStatusBadge = document.getElementById('liveStatusBadgeChoruses');
@@ -272,6 +277,214 @@ export class ChorusesController {
   }
 
   /**
+   * Icono SVG estándar de corazón reutilizable para tarjetas y vista de detalle
+   */
+  getHeartSvgMarkup(extraClass = 'icon-heart') {
+    return `<svg class="icon icon-xs ${extraClass}" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`;
+  }
+
+  applyFavoriteButtonVisual(btn, isFavorite) {
+    if (!btn) return;
+    const active = Boolean(isFavorite);
+    btn.classList?.toggle?.('is-favorite', active);
+    if (btn.dataset) btn.dataset.favorite = active ? '1' : '0';
+    btn.title = active ? 'Quitar de Coros Favoritos' : 'Guardar en Coros Favoritos';
+    btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+  }
+
+  buildCardFavoriteButton(chorusItem, { onOnlinePersisted = null } = {}) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-chorus-favorite';
+    if (chorusItem?.id && btn.dataset) {
+      btn.dataset.chorusId = String(chorusItem.id);
+    }
+    btn.innerHTML = this.getHeartSvgMarkup();
+    this.applyFavoriteButtonVisual(btn, Boolean(chorusItem?.is_favorite));
+
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await this.toggleFavoriteForItem(chorusItem, btn, { onOnlinePersisted });
+    });
+    return btn;
+  }
+
+  updateFavoriteCountPill(explicitCount = null) {
+    let count = 0;
+    if (typeof explicitCount === 'number' && !Number.isNaN(explicitCount)) {
+      count = Math.max(0, explicitCount);
+    } else if (this.favoritesLoaded && Array.isArray(this.favoriteChoruses)) {
+      count = this.favoriteChoruses.length;
+    } else if (Array.isArray(this.choruses)) {
+      count = this.choruses.filter((c) => Boolean(c?.is_favorite)).length;
+    }
+
+    const pill = this.favoritesCountPill || this.categoryTabsContainer?.querySelector?.('#favoritesCountPill');
+    if (pill) {
+      pill.textContent = String(count);
+      if (pill.style) {
+        pill.style.display = count > 0 ? 'inline-flex' : 'none';
+      }
+    }
+  }
+
+  syncDetailFavoriteButton() {
+    if (!this.btnToggleFavoriteCurrent) return;
+    const isFav = Boolean(this.currentChorus?.is_favorite);
+    this.btnToggleFavoriteCurrent.disabled = !this.currentChorus;
+    this.applyFavoriteButtonVisual(this.btnToggleFavoriteCurrent, isFav);
+    if (this.labelFavoriteCurrent) {
+      this.labelFavoriteCurrent.textContent = 'Favorito';
+    }
+  }
+
+  syncFavoriteFlagAcrossCaches(chorusId, isFav, savedRecord = null) {
+    const numericId = parseInt(chorusId, 10);
+    if (!Number.isInteger(numericId) || numericId <= 0) return;
+    const flag = isFav ? 1 : 0;
+
+    const patchList = (list) => {
+      if (!Array.isArray(list)) return null;
+      const found = list.find((c) => c && parseInt(c.id, 10) === numericId);
+      if (found) found.is_favorite = flag;
+      return found || null;
+    };
+
+    const fromAll = patchList(this.choruses);
+    patchList(this.playlistItems);
+    patchList(this.searchResultsItems);
+    patchList(this.lastLocalSearchResults);
+
+    if (this.currentChorus && parseInt(this.currentChorus.id, 10) === numericId) {
+      this.currentChorus.is_favorite = flag;
+    }
+
+    if (Array.isArray(this.favoriteChoruses)) {
+      if (flag === 1) {
+        const alreadyFav = this.favoriteChoruses.some((c) => parseInt(c.id, 10) === numericId);
+        if (!alreadyFav) {
+          const itemToAdd = savedRecord || fromAll || (this.currentChorus?.id === numericId ? { ...this.currentChorus } : null);
+          if (itemToAdd) {
+            this.favoriteChoruses.push({ ...itemToAdd, is_favorite: 1 });
+            this.favoriteChoruses.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'es', { sensitivity: 'base' }));
+          }
+        } else {
+          patchList(this.favoriteChoruses);
+        }
+      } else {
+        this.favoriteChoruses = this.favoriteChoruses.filter((c) => parseInt(c.id, 10) !== numericId);
+      }
+    }
+
+    const listCards = this.chorusesList?.querySelectorAll?.('.chorus-item-card') || [];
+    listCards.forEach((card) => {
+      if (parseInt(card.dataset?.id, 10) === numericId) {
+        const favBtn = card.querySelector?.('.btn-chorus-favorite');
+        if (favBtn) this.applyFavoriteButtonVisual(favBtn, Boolean(flag));
+      }
+    });
+
+    this.updateFavoriteCountPill();
+  }
+
+  /**
+   * Guarda o quita un coro (local o recién hallado en Internet) de Coros Favoritos.
+   */
+  async toggleFavoriteForItem(item, sourceBtn = null, { onOnlinePersisted = null } = {}) {
+    const target = item || this.currentChorus;
+    if (!target) return null;
+
+    try {
+      let updated = null;
+
+      if (!target.id) {
+        const fullTitle = target.artist && !String(target.title || '').includes(`(${target.artist})`)
+          ? `${target.title} (${target.artist})`
+          : target.title;
+        const fallbackLyrics = (
+          target.lyrics ||
+          (Array.isArray(target.slides) ? target.slides.join('\n\n') : '') ||
+          fullTitle ||
+          ''
+        ).trim();
+
+        const saved = await window.bibleAPI.choruses.create({
+          title: fullTitle,
+          lyrics: fallbackLyrics,
+          category_id: 1,
+          is_favorite: 1,
+          returnExisting: true
+        });
+        if (!saved?.id) {
+          throw new Error('No se pudo guardar el canto en la biblioteca.');
+        }
+
+        const isFav = saved.is_favorite !== undefined ? Boolean(saved.is_favorite) : true;
+        updated = isFav
+          ? { ...saved, is_favorite: 1 }
+          : await window.bibleAPI.choruses.setFavorite(saved.id, true);
+
+        target.id = updated.id;
+        target.isOnline = false;
+        target.is_favorite = 1;
+        this.chorusesLoaded = false;
+
+        if (this.currentChorus === target || (!this.currentChorus?.id && this.normalizeTitleKey(this.currentChorus?.title) === this.normalizeTitleKey(fullTitle))) {
+          this.currentChorus = {
+            ...updated,
+            is_favorite: 1,
+            slides: target.slides?.length ? target.slides : (updated.slides || [])
+          };
+          if (this.detailCategory && this.currentCategoryFilter !== 'playlist') {
+            this.detailCategory.textContent = this.currentCategoryFilter === 'favorites' ? 'Favorito' : 'Coro';
+          }
+        }
+
+        if (sourceBtn) {
+          if (sourceBtn.dataset) sourceBtn.dataset.chorusId = String(updated.id);
+          this.applyFavoriteButtonVisual(sourceBtn, true);
+        }
+        if (typeof onOnlinePersisted === 'function') {
+          onOnlinePersisted(updated);
+        }
+        this.syncFavoriteFlagAcrossCaches(updated.id, true, updated);
+        this.syncDetailFavoriteButton();
+        return updated;
+      }
+
+      if (typeof window.bibleAPI?.choruses?.toggleFavorite === 'function') {
+        updated = await window.bibleAPI.choruses.toggleFavorite(target.id);
+      } else if (typeof window.bibleAPI?.choruses?.setFavorite === 'function') {
+        updated = await window.bibleAPI.choruses.setFavorite(target.id, !target.is_favorite);
+      }
+
+      const isFav = updated ? Boolean(updated.is_favorite) : !target.is_favorite;
+      target.is_favorite = isFav ? 1 : 0;
+
+      if (sourceBtn) {
+        this.applyFavoriteButtonVisual(sourceBtn, isFav);
+      }
+      this.syncFavoriteFlagAcrossCaches(target.id, isFav, updated || target);
+      this.syncDetailFavoriteButton();
+
+      if (this.currentCategoryFilter === 'favorites') {
+        const activeQuery = (this.activeSearchQuery || '').trim();
+        if (activeQuery) {
+          await this.executeChorusSearch(activeQuery, ++this.searchRequestSeq);
+        } else {
+          await this.loadFavoriteChoruses({ preserveSelection: this.currentChorus?.id !== target.id || isFav });
+        }
+      }
+
+      return updated || { ...target, is_favorite: isFav ? 1 : 0 };
+    } catch (err) {
+      console.error('[ChorusesController] Error al actualizar favorito:', err);
+      alert('Error al actualizar favorito: ' + err.message);
+      return null;
+    }
+  }
+
+  /**
    * Crea una tarjeta interactiva reutilizable para resultados encontrados en Internet
    */
   buildOnlineChorusCardElement(chorusItem, { isRepMode = false } = {}) {
@@ -284,14 +497,36 @@ export class ChorusesController {
           <span class="chorus-card-title">${chorusItem.title}</span>
           <span class="search-internet-badge"><svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> ${chorusItem.artist || 'Internet'}</span>
         </div>
-        <button class="btn btn-sm btn-primary btn-save-online" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;">
-          ${isRepMode ? '+ Añadir y Guardar' : 'Guardar'}
-        </button>
+        <div class="chorus-card-actions" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+          <button class="btn btn-sm btn-primary btn-save-online" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;">
+            ${isRepMode ? '+ Añadir y Guardar' : 'Guardar'}
+          </button>
+        </div>
       </div>
       <div class="chorus-card-snippet">${chorusItem.match_snippet || ''}</div>
     `;
 
     const btnSave = card.querySelector('.btn-save-online');
+    const markOnlineCardSaved = () => {
+      if (btnSave) {
+        btnSave.textContent = 'Guardado';
+        btnSave.disabled = true;
+        btnSave.classList?.remove?.('btn-primary');
+        btnSave.classList?.add?.('btn-secondary');
+      }
+      card.classList?.add?.('picked');
+    };
+
+    const actionsWrap = card.querySelector('.chorus-card-actions') || card.querySelector('.chorus-card-header');
+    const favBtn = this.buildCardFavoriteButton(chorusItem, {
+      onOnlinePersisted: () => markOnlineCardSaved()
+    });
+    if (actionsWrap && btnSave && actionsWrap === card.querySelector('.chorus-card-actions')) {
+      actionsWrap.insertBefore(favBtn, btnSave);
+    } else {
+      actionsWrap?.appendChild?.(favBtn);
+    }
+
     const doSave = async () => {
       if (!btnSave || btnSave.disabled) return;
       try {
@@ -305,6 +540,10 @@ export class ChorusesController {
           returnExisting: true
         });
         this.chorusesLoaded = false;
+        chorusItem.id = saved.id;
+        chorusItem.is_favorite = saved.is_favorite ? 1 : 0;
+        this.applyFavoriteButtonVisual(favBtn, Boolean(saved.is_favorite));
+        if (favBtn.dataset) favBtn.dataset.chorusId = String(saved.id);
 
         if (isRepMode && this.activePlaylistId) {
           await window.bibleAPI.choruses.addToPlaylist(this.activePlaylistId, saved.id);
@@ -456,8 +695,11 @@ export class ChorusesController {
     }
 
     const isPlaylistTab = this.currentCategoryFilter === 'playlist';
-    const limit = isPlaylistTab ? 40 : 50;
-    const localResults = await window.bibleAPI.choruses.searchSpontaneous(clean, limit);
+    const isFavoritesTab = this.currentCategoryFilter === 'favorites';
+    const limit = isPlaylistTab ? 40 : (isFavoritesTab ? 80 : 50);
+    const localResults = isFavoritesTab
+      ? await window.bibleAPI.choruses.searchSpontaneous(clean, limit, { favoritesOnly: true })
+      : await window.bibleAPI.choruses.searchSpontaneous(clean, limit);
 
     if (reqId !== this.searchRequestSeq || this.isOnlineSearching) {
       return;
@@ -471,10 +713,18 @@ export class ChorusesController {
     this.activeSearchIndex = 0;
     this.lastMatchChorus = this.searchResultsItems[0] || null;
 
-    const canSearchOnline = clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const canSearchOnline = !isFavoritesTab && clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
 
     if (isPlaylistTab && localList.length > 0) {
       this.renderPlaylistSearchResults(localList);
+    } else if (isFavoritesTab) {
+      this.renderChorusesList(localList, { favoritesMode: true, query: clean });
+      if (this.chorusCountHeader) {
+        this.chorusCountHeader.textContent = `Favoritos (${localList.length})`;
+      }
+      if (localList.length > 0) {
+        this.updateSearchKeyboardSelection(0);
+      }
     } else if (localList.length > 0) {
       this.renderChorusesList(localList);
       if (this.chorusCountHeader) {
@@ -634,7 +884,9 @@ export class ChorusesController {
     clearTimeout(this.searchDebounceTimer);
     if (!clean) return { executedOnlineNow: false };
 
-    const canSearchOnline = clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const canSearchOnline = this.currentCategoryFilter !== 'favorites' &&
+      clean.length >= 3 &&
+      typeof window.bibleAPI?.choruses?.searchOnline === 'function';
 
     if (
       this.pendingOnlineSearch &&
@@ -795,6 +1047,16 @@ export class ChorusesController {
     return true;
   }
 
+  async reloadActiveTabList({ preserveSelection = true, forceRefresh = false } = {}) {
+    if (this.currentCategoryFilter === 'playlist') {
+      await this.loadPlaylistItems(this.activePlaylistId, { preserveSelection });
+    } else if (this.currentCategoryFilter === 'favorites') {
+      await this.loadFavoriteChoruses({ preserveSelection, forceRefresh });
+    } else {
+      await this.loadChoruses(null, { preserveSelection, forceRefresh });
+    }
+  }
+
   async resetChorusSearchView({ preserveSelection = true } = {}) {
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.autoOnlineSearchTimer);
@@ -812,11 +1074,7 @@ export class ChorusesController {
     if (this.searchInput) this.searchInput.value = '';
     this.syncSearchControlsUI('');
 
-    if (this.currentCategoryFilter === 'playlist') {
-      await this.loadPlaylistItems(this.activePlaylistId, { preserveSelection });
-    } else {
-      await this.loadChoruses(null, { preserveSelection });
-    }
+    await this.reloadActiveTabList({ preserveSelection });
   }
 
   async updateHUD() {
@@ -837,7 +1095,7 @@ export class ChorusesController {
   }
 
   /**
-   * Configura las 2 pestañas simplificadas del módulo: Coros y Repertorio.
+   * Configura las 3 pestañas principales del módulo: Coros, Favoritos y Repertorio.
    */
   loadCategories() {
     if (!this.categoryTabsContainer) return;
@@ -847,7 +1105,7 @@ export class ChorusesController {
     // Pestaña principal "Coros" (biblioteca completa unificada)
     const btnAll = document.createElement('button');
     btnAll.id = 'tabCatAll';
-    btnAll.className = `category-tab-btn tab-btn ${this.currentCategoryFilter !== 'playlist' ? 'active' : ''}`;
+    btnAll.className = `category-tab-btn tab-btn ${(this.currentCategoryFilter !== 'playlist' && this.currentCategoryFilter !== 'favorites') ? 'active' : ''}`;
     btnAll.dataset.cat = '';
     btnAll.innerHTML = `
       <svg class="icon icon-xs" viewBox="0 0 24 24">
@@ -858,6 +1116,20 @@ export class ChorusesController {
       <span>Coros</span>
     `;
     this.categoryTabsContainer.appendChild(btnAll);
+
+    // Pestaña "Favoritos" (coros guardados con el corazón)
+    const btnFavorites = document.createElement('button');
+    btnFavorites.id = 'tabCatFavorites';
+    btnFavorites.className = `category-tab-btn tab-btn ${this.currentCategoryFilter === 'favorites' ? 'active' : ''}`;
+    btnFavorites.dataset.cat = 'favorites';
+    btnFavorites.title = 'Coros guardados como favoritos';
+    btnFavorites.innerHTML = `
+      ${this.getHeartSvgMarkup('icon-heart-tab')}
+      <span>Favoritos</span>
+      <span id="favoritesCountPill" class="tab-count-pill" style="display: none;">0</span>
+    `;
+    this.categoryTabsContainer.appendChild(btnFavorites);
+    this.favoritesCountPill = btnFavorites.querySelector('#favoritesCountPill');
 
     // Pestaña "Repertorio" (listas / repositorios de culto)
     const btnPlaylist = document.createElement('button');
@@ -876,17 +1148,45 @@ export class ChorusesController {
     const tabBtns = this.categoryTabsContainer.querySelectorAll('.category-tab-btn');
     tabBtns.forEach(btn => {
       btn.addEventListener('click', async () => {
-        tabBtns.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const cat = btn.dataset.cat || '';
-        this.currentCategoryFilter = cat;
-        if (cat === 'playlist') {
-          await this.loadPlaylists();
-        } else {
-          await this.loadChoruses(null);
-        }
+        await this.switchChorusCategoryTab(btn.dataset.cat || '');
       });
     });
+  }
+
+  async switchChorusCategoryTab(cat = '') {
+    this.currentCategoryFilter = cat;
+    const tabBtns = this.categoryTabsContainer?.querySelectorAll('.category-tab-btn') || [];
+    tabBtns.forEach((b) => b.classList.toggle('active', (b.dataset?.cat || '') === cat));
+
+    if (this.searchInput) {
+      this.searchInput.placeholder = cat === 'favorites'
+        ? 'Buscar en tus coros favoritos... (Supr / Esc limpia)'
+        : 'Buscar corito por título o letra... (Supr / Esc limpia)';
+    }
+
+    clearTimeout(this.searchDebounceTimer);
+    clearTimeout(this.autoOnlineSearchTimer);
+    this.autoOnlineSearchTimer = null;
+    this.searchRequestSeq += 1;
+    this.isOnlineSearching = false;
+    this.quickBuffer = '';
+    this.activeSearchQuery = '';
+    this.lastLocalSearchResults = [];
+    this.pendingOnlineSearch = null;
+    this.completedOnlineQuery = null;
+    this.searchResultsItems = [];
+    this.activeSearchIndex = 0;
+    this.hideHUD();
+    if (this.searchInput) this.searchInput.value = '';
+    this.syncSearchControlsUI('');
+
+    if (cat === 'playlist') {
+      await this.loadPlaylists();
+    } else if (cat === 'favorites') {
+      await this.loadFavoriteChoruses({ preserveSelection: false, forceRefresh: true });
+    } else {
+      await this.loadChoruses(null);
+    }
   }
 
   async loadChoruses(categoryId = null, { preserveSelection = false, forceRefresh = false } = {}) {
@@ -902,12 +1202,43 @@ export class ChorusesController {
       if (this.chorusCountHeader) {
         this.chorusCountHeader.textContent = `Coros (${this.choruses.length})`;
       }
+      this.updateFavoriteCountPill();
       if (this.choruses.length > 0 && (!preserveSelection || !this.currentChorus)) {
         await this.selectChorus(this.choruses[0].id);
       }
       this.syncRepertoireContextButtons();
+      this.syncDetailFavoriteButton();
     } catch (err) {
       console.error('[ChorusesController] Error al cargar coros:', err);
+    }
+  }
+
+  async loadFavoriteChoruses({ preserveSelection = false, forceRefresh = true } = {}) {
+    try {
+      if (this.repertoireControlBar) {
+        this.repertoireControlBar.style.display = 'none';
+      }
+      if (forceRefresh || !this.favoritesLoaded) {
+        if (typeof window.bibleAPI?.choruses?.getFavorites === 'function') {
+          this.favoriteChoruses = await window.bibleAPI.choruses.getFavorites();
+        } else {
+          this.favoriteChoruses = (this.choruses || []).filter((c) => Boolean(c?.is_favorite));
+        }
+        this.favoritesLoaded = true;
+      }
+      const list = Array.isArray(this.favoriteChoruses) ? this.favoriteChoruses : [];
+      this.renderChorusesList(list, { favoritesMode: true });
+      if (this.chorusCountHeader) {
+        this.chorusCountHeader.textContent = `Favoritos (${list.length})`;
+      }
+      this.updateFavoriteCountPill(list.length);
+      if (list.length > 0 && (!preserveSelection || !this.currentChorus || !list.some((c) => c.id === this.currentChorus.id))) {
+        await this.selectChorus(list[0].id);
+      }
+      this.syncRepertoireContextButtons();
+      this.syncDetailFavoriteButton();
+    } catch (err) {
+      console.error('[ChorusesController] Error al cargar coros favoritos:', err);
     }
   }
 
@@ -1048,7 +1379,7 @@ export class ChorusesController {
             <span class="repertoire-item-pos">#${index + 1}</span>
             <span class="chorus-card-title">${item.title}</span>
           </div>
-          <div style="display: flex; align-items: center; gap: 2px; margin-left: auto;">
+          <div style="display: flex; align-items: center; gap: 2px; margin-left: auto;" class="repertoire-card-actions">
             <button class="btn-reorder-repertoire btn-reorder-up" title="Mover hacia arriba" ${index === 0 ? 'disabled' : ''}>
               <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>
             </button>
@@ -1063,7 +1394,14 @@ export class ChorusesController {
         <div class="chorus-card-snippet">${previewText}</div>
       `;
 
+      const repActions = card.querySelector('.repertoire-card-actions');
+      const favBtn = this.buildCardFavoriteButton(item);
       const btnUp = card.querySelector('.btn-reorder-up');
+      if (repActions && btnUp) {
+        repActions.insertBefore(favBtn, btnUp);
+      } else {
+        repActions?.appendChild?.(favBtn);
+      }
       btnUp?.addEventListener('click', async (e) => {
         e.stopPropagation();
         if (index > 0) {
@@ -1258,6 +1596,9 @@ export class ChorusesController {
         this.currentCategoryFilter = 'playlist';
         const tabBtns = this.categoryTabsContainer?.querySelectorAll('.category-tab-btn');
         tabBtns?.forEach(b => b.classList.toggle('active', b.dataset.cat === 'playlist'));
+        if (this.searchInput) {
+          this.searchInput.placeholder = 'Buscar corito por título o letra... (Supr / Esc limpia)';
+        }
         if (this.repertoireControlBar) {
           this.repertoireControlBar.style.display = 'flex';
         }
@@ -1361,8 +1702,9 @@ export class ChorusesController {
     };
 
     if (this.detailCategory && this.currentCategoryFilter !== 'playlist') {
-      this.detailCategory.textContent = 'Coro';
+      this.detailCategory.textContent = this.currentCategoryFilter === 'favorites' ? 'Favorito' : 'Coro';
     }
+    this.syncDetailFavoriteButton();
 
     // Sincronizar tarjeta web visible en la lista para evitar duplicados o estados desactualizados
     const cards = Array.from(this.chorusesList?.querySelectorAll?.('.online-item-card') || []);
@@ -1566,6 +1908,9 @@ export class ChorusesController {
     this.currentCategoryFilter = 'playlist';
     const tabBtns = this.categoryTabsContainer?.querySelectorAll('.category-tab-btn');
     tabBtns?.forEach(b => b.classList.toggle('active', b.dataset.cat === 'playlist'));
+    if (this.searchInput) {
+      this.searchInput.placeholder = 'Buscar corito por título o letra... (Supr / Esc limpia)';
+    }
     if (this.repertoireControlBar) {
       this.repertoireControlBar.style.display = 'flex';
     }
@@ -2157,6 +2502,7 @@ export class ChorusesController {
 
     this.renderSlides(item.slides || []);
     this.syncRepertoireContextButtons();
+    this.syncDetailFavoriteButton();
   }
 
   renderPlaylistSearchResults(results) {
@@ -2195,14 +2541,20 @@ export class ChorusesController {
           <div style="display: flex; align-items: center; min-width: 0; gap: 6px; flex: 1;">
             <span class="chorus-card-title">${c.title}</span>
           </div>
-          <button class="btn btn-sm ${isAlreadyAdded ? 'btn-danger-soft' : 'btn-primary'} btn-quick-add-rep" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;">
-            ${isAlreadyAdded ? 'Quitar' : '+ Añadir'}
-          </button>
+          <div class="playlist-search-card-actions" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+            <button class="btn btn-sm ${isAlreadyAdded ? 'btn-danger-soft' : 'btn-primary'} btn-quick-add-rep" style="font-size: 10px; padding: 2px 7px; flex-shrink: 0;">
+              ${isAlreadyAdded ? 'Quitar' : '+ Añadir'}
+            </button>
+          </div>
         </div>
         <div class="chorus-card-snippet">${c.match_snippet || previewText}</div>
       `;
 
       const btnAdd = card.querySelector('.btn-quick-add-rep');
+      const repSearchActions = card.querySelector('.playlist-search-card-actions');
+      if (repSearchActions) {
+        repSearchActions.insertBefore(this.buildCardFavoriteButton(c), btnAdd);
+      }
       let addedNow = isAlreadyAdded;
       btnAdd?.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -2253,21 +2605,40 @@ export class ChorusesController {
       <div class="chorus-card-snippet">${previewText}</div>
     `;
 
+    const header = card.querySelector('.chorus-card-header');
+    header?.appendChild?.(this.buildCardFavoriteButton(c));
+
     card.addEventListener('click', () => this.selectChorus(c.id));
     return card;
   }
 
-  renderChorusesList(list) {
+  renderChorusesList(list, { favoritesMode = false, query = '' } = {}) {
     this.cancelPendingListRender();
     const renderSeq = this.renderListSeq;
     this.chorusesList.innerHTML = '';
 
     if (!list || !list.length) {
-      this.chorusesList.innerHTML = `
-        <div style="padding: 20px; color: var(--text-muted); text-align: center; font-size: 13px;">
-          No se encontraron coros coincidentes.
-        </div>
-      `;
+      if (favoritesMode && !query) {
+        this.chorusesList.innerHTML = `
+          <div class="favorites-empty-state" style="padding: 28px 16px; color: var(--text-muted); text-align: center; font-size: 13px; line-height: 1.6;">
+            <svg class="icon" style="width: 30px; height: 30px; margin-bottom: 8px; color: #F43F5E; opacity: 0.85;" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">Aún no tienes coros favoritos</div>
+            <p style="margin: 0 0 12px 0; font-size: 12px;">Toca el corazón ♥ en cualquier coro al buscar para guardarlo y encontrarlo rápido aquí.</p>
+            <button id="btnGoToAllChoruses" class="btn btn-sm btn-primary" style="margin: 0 auto;">Explorar Coros</button>
+          </div>
+        `;
+        const goBtn = this.chorusesList.querySelector?.('#btnGoToAllChoruses') || document.getElementById('btnGoToAllChoruses');
+        goBtn?.addEventListener?.('click', () => this.switchChorusCategoryTab(''));
+      } else {
+        const emptyMsg = favoritesMode && query
+          ? `No se encontraron coros favoritos para "<strong>${this.escapeHtml(query)}</strong>".`
+          : 'No se encontraron coros coincidentes.';
+        this.chorusesList.innerHTML = `
+          <div style="padding: 20px; color: var(--text-muted); text-align: center; font-size: 13px;">
+            ${emptyMsg}
+          </div>
+        `;
+      }
       return;
     }
 
@@ -2320,10 +2691,15 @@ export class ChorusesController {
       });
 
       this.detailTitle.textContent = detailed.title;
-      this.detailCategory.textContent = this.currentCategoryFilter === 'playlist' ? 'Repertorio' : 'Coro';
+      if (this.detailCategory) {
+        this.detailCategory.textContent = this.currentCategoryFilter === 'playlist'
+          ? 'Repertorio'
+          : (this.currentCategoryFilter === 'favorites' ? 'Favorito' : 'Coro');
+      }
 
       this.renderSlides(detailed.slides || []);
       this.syncRepertoireContextButtons();
+      this.syncDetailFavoriteButton();
     } catch (err) {
       console.error('[ChorusesController] Error al seleccionar corito:', err);
     }
@@ -2492,8 +2868,9 @@ export class ChorusesController {
         });
       }
       this.chorusesLoaded = false;
+      this.favoritesLoaded = false;
       this.closeModal();
-      await this.loadChoruses(null, { forceRefresh: true, preserveSelection: Boolean(savedItem?.id) });
+      await this.reloadActiveTabList({ preserveSelection: Boolean(savedItem?.id), forceRefresh: true });
       if (savedItem?.id) {
         await this.selectChorus(savedItem.id);
       }
@@ -2513,7 +2890,9 @@ export class ChorusesController {
     try {
       await window.bibleAPI.choruses.delete(this.currentChorus.id);
       this.chorusesLoaded = false;
-      await this.loadChoruses(null, { forceRefresh: true });
+      this.favoritesLoaded = false;
+      this.currentChorus = null;
+      await this.reloadActiveTabList({ preserveSelection: false, forceRefresh: true });
     } catch (err) {
       alert(err.message);
     }
@@ -2593,7 +2972,10 @@ export class ChorusesController {
       }
     });
 
-    // 6. Modal CRUD de Coritos
+    // 6. Modal CRUD de Coritos y Botón Favorito en Detalle
+    this.btnToggleFavoriteCurrent?.addEventListener('click', () => {
+      this.toggleFavoriteForItem(this.currentChorus, this.btnToggleFavoriteCurrent);
+    });
     this.btnOpenModal?.addEventListener('click', () => this.openCreateModal());
     this.btnEdit?.addEventListener('click', () => this.openEditModal());
     this.btnDelete?.addEventListener('click', () => this.deleteCurrentChorus());
