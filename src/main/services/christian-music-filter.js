@@ -73,7 +73,11 @@ const CHRISTIAN_FAMOUS_TITLES_AND_FRAGMENTS = [
   'cadenas se rompen', 'rompe las cadenas', 'la bondad de dios',
   'gracia sublime', 'dios de pactos', 'dios imparable', 'dios incomparable',
   'hermoso eres', 'levantare mis manos', 'el espiritu de dios esta en este lugar',
-  'cuando pienso en tu amor', 'vencere', 'way maker', 'holy forever'
+  'el espiritu de dios esta en este lugar',
+  'cuando pienso en tu amor', 'vencere', 'way maker', 'holy forever',
+  'porque me amaste tanto', 'por que me amaste tanto', 'si yo no lo merezco',
+  'con cuerdas de amor', 'me abrazaste cuando mas lo necesitaba',
+  'aunque la higuera no florezca', 'cuerdas de amor', 'por que me amaste'
 ];
 
 const CHRISTIAN_ARTISTS_AND_MINISTRIES = [
@@ -90,6 +94,9 @@ const CHRISTIAN_ARTISTS_AND_MINISTRIES = [
   'abraham velazquez', 'nancy amancio', 'fernel monroy', 'julissa',
   'samuel hernandez', 'pablo olivares', 'rescate', 'marco barrientos',
   'miguel cassina', 'jose luis reyes', 'daniel calveti', 'coalo zamorano',
+  'john eli', 'jonh eli', 'yamilka', 'samu robles', 'isaac la voz',
+  'karina moreno', 'jacobo reynoso', 'wayner rodriguez', 'jjared worship',
+  'nuevo pacto san salvador', 'enoc parra', 'wilson camey', 'mike fabiel',
   'martin valverde', 'hermana glenda', 'athenas', 'majo solis', 'erick porta',
   'conquistando fronteras', 'esperanza de vida', 'su presencia', 'vino nuevo',
   'casa de adoracion', 'fuego liquido', 'kairoi', 'aline barros',
@@ -106,43 +113,43 @@ const CHRISTIAN_ARTISTS_AND_MINISTRIES = [
 ];
 
 const CHRISTIAN_WORSHIP_VOCABULARY = [
-  'abrazame', 'abreme', 'abres', 'abierto', 'abiertos', 'acercarme', 'aceite',
+  'abrazame', 'abrazaste', 'abreme', 'abres', 'abierto', 'abiertos', 'acercarme', 'acercaste', 'aceite',
   'adorador', 'adoradores', 'adorarte', 'aguilas', 'alas', 'alba', 'alabanza',
   'alabanzas', 'alabaremos', 'alabarte', 'alabastro', 'alegria', 'alfarero',
   'alianza', 'aliento', 'alma', 'alto', 'altura', 'alzar', 'alzo', 'ama',
-  'amabas', 'amado', 'amarte', 'amparo', 'angeles', 'anhelo', 'arcangel',
-  'arrodillo', 'baluarte', 'barca', 'barro', 'bendecirte', 'bienvenido',
+  'amabas', 'amado', 'amarte', 'amaste', 'amparo', 'angeles', 'anhelo', 'arcangel',
+  'arrodillo', 'ataste', 'baluarte', 'barca', 'barro', 'bendecirte', 'bienvenido',
   'bodas', 'bondad', 'brisa', 'buscarte', 'cadenas', 'cambia', 'cambiame',
   'caminar', 'camino', 'cancion', 'cansado', 'cantan', 'cantare', 'cantaremos',
   'cantarte', 'canto', 'castillo', 'cayendo', 'cayeron', 'cielo', 'cielos',
   'clama', 'claman', 'clamo', 'clemencia', 'collados', 'compasion', 'compasivo',
   'confianza', 'confio', 'conocerte', 'conmigo', 'consejero', 'consolador',
-  'corazon', 'corona', 'cosecha', 'creacion', 'creador', 'creo', 'cuan',
-  'cuan grande', 'danza', 'danzar', 'debo', 'dejaste', 'derrama', 'descanso',
-  'desciende', 'desierto', 'despiertanos', 'digna', 'dignidad', 'digno',
-  'dulce', 'ejercito', 'entono', 'entrega', 'entrego', 'entronado', 'enviame',
+  'corazon', 'corona', 'corrientes', 'cosecha', 'creacion', 'creador', 'creo', 'cuan',
+  'cuan grande', 'cuerdas', 'danza', 'danzar', 'debo', 'dejaste', 'derrama', 'descanso',
+  'desciende', 'desierto', 'despertar', 'despiertanos', 'digna', 'dignidad', 'digno',
+  'dulce', 'ejercito', 'elegiste', 'entono', 'entrega', 'entregaste', 'entrego', 'entronado', 'enviame',
   'envianos', 'escondite', 'escucha', 'escudo', 'escritura', 'esperanza',
   'espero', 'espinas', 'esposo', 'estrellas', 'eterna', 'eternamente',
-  'eternidad', 'eterno', 'exaltaremos', 'exaltarte', 'fe', 'fidelidad', 'fiel',
+  'eternidad', 'eterno', 'exaltaremos', 'exaltarte', 'fe', 'fidelidad', 'fiel', 'florezca',
   'fortaleceme', 'fortaleza', 'fuego', 'fuente', 'fuerte', 'fruto', 'generacion',
   'gigante', 'gigantes', 'gimo', 'gobierna', 'gozo', 'gracia', 'grande',
   'grandioso', 'gratitud', 'guerrero', 'guiame', 'habita', 'hermoso',
-  'hermosura', 'hijo', 'hijos', 'holocausto', 'honda', 'honra', 'humildad',
+  'hermosura', 'higuera', 'hijo', 'hijos', 'holocausto', 'honda', 'honra', 'humildad',
   'humillarme', 'humillo', 'imparable', 'incienso', 'incomparable', 'infinito',
   'inmortal', 'intimidad', 'jamas', 'juez', 'justicia', 'lampara', 'latido',
   'lavame', 'leal', 'leon', 'levantame', 'levantar', 'levantare', 'levantaremos',
   'levantaste', 'levante', 'levanto', 'liberta', 'libertad', 'libertador',
   'libre', 'limpia', 'limpiame', 'llename', 'llena', 'llenarme', 'llevaste',
   'lluvia', 'lugar', 'luz', 'madrugada', 'maestro', 'majestuoso', 'manana',
-  'manantial', 'manos', 'manto', 'mar', 'maravilla', 'maravillas',
-  'maravilloso', 'milagro', 'milagros', 'milagroso', 'mirada', 'mirar',
+  'manantial', 'manera', 'manos', 'manto', 'mar', 'maravilla', 'maravillas',
+  'maravilloso', 'merecerlo', 'merezco', 'milagro', 'milagros', 'milagroso', 'mirada', 'mirar',
   'mirarte', 'misericordia', 'misericordioso', 'monte', 'montes', 'mora',
   'morada', 'mover', 'moverse', 'moverte', 'mueve', 'muevete', 'murallas',
-  'muro', 'muros', 'naciones', 'necesito', 'nina', 'nombre', 'novia', 'novio',
+  'muro', 'muros', 'naciones', 'necesitaba', 'necesito', 'nina', 'nombre', 'novia', 'novio',
   'nubes', 'nueva', 'nuevas', 'nuevo', 'nunca', 'obediencia', 'oceanos',
   'oceans', 'odres', 'ofrenda', 'ojos', 'olivo', 'oveja', 'pacto', 'padre',
   'palabra', 'paloma', 'palomas', 'pan', 'parar', 'paraiso', 'pasion',
-  'pastor', 'paz', 'pecado', 'pecador', 'pena', 'perdona', 'perdoname',
+  'pastor', 'paz', 'pecado', 'pecador', 'pena', 'perdona', 'perdoname', 'perdonaste',
   'perdon', 'perfume', 'piadoso', 'piedra', 'pies', 'poder', 'poderoso',
   'postrado', 'postrarme', 'precioso', 'presencia', 'primicia', 'principio',
   'principe', 'prodigio', 'profecia', 'profetico', 'promesa', 'promesas',
@@ -151,9 +158,9 @@ const CHRISTIAN_WORSHIP_VOCABULARY = [
   'rendido', 'rendirme', 'renueva', 'renuevame', 'reposo', 'rescataste',
   'respira', 'respirar', 'respiro', 'restaura', 'restaurame', 'rey', 'reyes',
   'rindo', 'rio', 'roca', 'rodillas', 'rompe', 'rompen', 'rompiste', 'rostro',
-  'sacrificio', 'salud', 'salvas', 'sanador', 'sana', 'saname', 'sanidad',
+  'sacrificio', 'salud', 'salvaste', 'salvas', 'sanador', 'sana', 'saname', 'sanaste', 'sanidad',
   'secas', 'secreto', 'sediento', 'seguir', 'seguire', 'seguirte', 'semilla',
-  'senda', 'sentir', 'sentirte', 'serafines', 'seria', 'servirte', 'siervo',
+  'senda', 'sentir', 'sentirte', 'separara', 'serafines', 'seria', 'servirte', 'siervo',
   'siempre', 'sin ti', 'sobrenatural', 'sol', 'sombra', 'sopla', 'sostienes',
   'sostieneme', 'subiendo', 'sublime', 'suena', 'sumergeme', 'suspiro',
   'tempestad', 'tempestades', 'ternura', 'testimonio', 'tierra', 'toca',
@@ -202,7 +209,10 @@ const SECULAR_BLOCKED_PHRASES = [
   'don omar', 'tego calderon', 'wisin y yandel', 'manuel turizo', 'las mananitas',
   'happy birthday', 'feliz cumpleanos', 'real madrid', 'barcelona fc',
   'el chavo del ocho', 'gta san andreas', 'free fire', 'club nocturno', 'night club',
-  'little jesus', 'jay santos', 'mambo para bailar', 'baila conmigo'
+  'little jesus', 'jay santos', 'mambo para bailar', 'baila conmigo',
+  'micro tdh', 'elena rose', 'pedro capo', 'la santa grifa', 'santa grifa',
+  'dread mar i', 'banda el recodo', 'sofia gala', 'canserbero', 'soulrap',
+  'demon slayer', 'shinobu', 'inosuke'
 ];
 
 // Artistas seculares inequívocos, vulgaridades, temas profanos o no musicales
@@ -329,6 +339,11 @@ function expandSpanishWorshipStemCandidates(token) {
   });
   if (infFromFuture.length >= 4 && infFromFuture !== t) {
     stems.push(infFromFuture);
+  }
+  const pastVerbStem = t.replace(/(?:aste|iste)$/, (sfx) => (sfx === 'aste' ? 'ar' : 'ir'));
+  if (pastVerbStem.length >= 4 && pastVerbStem !== t) {
+    stems.push(pastVerbStem);
+    stems.push(pastVerbStem.slice(0, -1));
   }
   return stems;
 }
@@ -676,7 +691,7 @@ function isVerifiedChristianSong(item) {
     return false;
   }
 
-  if (artistVerified || explicitCount >= 1) {
+  if (artistVerified || explicitCount >= 1 || (item.isGospelGenre && redFlagCount === 0)) {
     return true;
   }
 
@@ -693,7 +708,10 @@ function isVerifiedChristianSong(item) {
     'al que esta sentado en el trono', 'el senor es mi pastor',
     'en el altar de dios', 'hay una fuente en mi', 'una mirada de fe',
     'yo siento gozo en mi alma', 'si tu presencia conmigo no va',
-    'no puedo parar de alabarte', 'cuan bello es el senor'
+    'no puedo parar de alabarte', 'cuan bello es el senor',
+    'porque me amaste tanto', 'por que me amaste tanto', 'si yo no lo merezco',
+    'con cuerdas de amor', 'me abrazaste cuando mas lo necesitaba',
+    'aunque la higuera no florezca'
   ];
   for (const phrase of STRICT_DEVOTIONAL_VERIFICATION_PHRASES) {
     if (containsNormalizedPhrase(fullNorm, fullPadded, phrase)) {

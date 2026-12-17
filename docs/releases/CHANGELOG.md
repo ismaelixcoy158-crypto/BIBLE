@@ -4,6 +4,15 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.41] — 2026-12-17 (Búsqueda Real de Letras en Vivo con Letras Solr, Cláusulas y Limpieza de Artistas)
+
+### Descubrimiento Web por Fragmento y Título (`choruses.repository.js`, `christian-music-filter.js`)
+- **Índice Real de Letras Completas (`fetchLetrasSolrCandidates` + `fetchLetrasDirectSong`):**
+  - Integrado el buscador Solr de Letras.com (`solr.sscdn.co/letras/m1/`) con detección directa de género `Gospel/Religioso`, subcláusulas (`buildLyricClauseWindows`) y respaldo por títulos en YouTube (`fetchYouTubeWorshipCandidates`) cuando DuckDuckGo/Genius bloquean peticiones automatizadas.
+- **Fusión Inteligente de Versiones y Limpieza de Artistas:**
+  - `searchOnline` conserva la versión con letra más completa coincidente con el fragmento buscado (reemplazando intros habladas incompletas en LRCLIB) y evita que encabezados de sitio (`LETRAS.COM`) reemplacen el nombre real del ministerio/autor.
+  - Ampliado `christian-music-filter.js` con verbos devocionales en pretérito (`-aste` / `-iste`), términos como `amaste`, `merezco`, `cuerdas`, `higuera`, `abrazaste` y rechazo de homónimos seculares adicionales.
+
 ## [0.2.40] — 2026-12-17 (Búsqueda Ampliada por Título y Fragmentos de Letra — Local y en Internet)
 
 ### Búsqueda Unificada por Nombre y Letra (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`)

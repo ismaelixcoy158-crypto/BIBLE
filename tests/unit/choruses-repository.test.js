@@ -1324,6 +1324,60 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       } finally {
         globalThis.fetch = originalFetch;
       }
+
+      // 7. Búsqueda de fragmento con error tipográfico ("por que me amaste tanto si yo no lo mresco") vía Letras Solr + reemplazo de intro hablada
+      const typoAnalysis = repo.isChristianQuery('por que me amaste tanto si yo no lo mresco');
+      assert.equal(typoAnalysis.allowed, true);
+      assert.equal(typoAnalysis.corrected, 'por que me amaste tanto si yo no lo merezco');
+
+      globalThis.fetch = async (url) => {
+        const s = String(url);
+        if (s.includes('solr.sscdn.co/letras/m1') && (s.includes('amaste%20tanto%20merezco') || s.includes('me%20amaste%20tanto'))) {
+          return {
+            ok: true,
+            text: async () => 'LetrasSug(' + JSON.stringify({
+              response: {
+                numFound: 1,
+                docs: [{
+                  txt: 'Me Elegiste',
+                  art: 'John Eli',
+                  dns: 'john-eli',
+                  url: 'me-elegiste',
+                  g: 'Gospel/Religioso',
+                  t: '2'
+                }]
+              }
+            }) + ')'
+          };
+        }
+        if (s.includes('letras.com/john-eli/me-elegiste')) {
+          return {
+            ok: true,
+            text: async () => '<h1>Me Elegiste</h1><h2>LETRAS.COM - Letras de canciones</h2><div class="lyric-original"><p>Me elegiste, me amaste<br/>Con cuerdas de amor a ti me ataste</p><p>¿Por qué me amaste tanto?<br/>Si yo no lo merezco</p></div>'
+          };
+        }
+        if (s.includes('lrclib.net/api/search')) {
+          return {
+            ok: true,
+            json: async () => [{
+              trackName: 'Me Elegiste',
+              artistName: 'John Eli',
+              plainLyrics: 'En el año 1996 Dios intervino en mi vida'
+            }]
+          };
+        }
+        return { ok: false, json: async () => null, text: async () => '' };
+      };
+
+      try {
+        const solrRes = await repo.searchOnline('por que me amaste tanto si yo no lo mresco');
+        assert.equal(solrRes.length, 1, 'Debe fusionar LRCLIB y Letras.com sin duplicar por artista');
+        assert.equal(solrRes[0].title, 'Me Elegiste');
+        assert.equal(solrRes[0].artist, 'John Eli', 'No debe sobrescribir el artista real con LETRAS.COM');
+        assert.match(solrRes[0].lyrics, /Si yo no lo merezco/i, 'Debe preferir la letra completa que coincide con la consulta');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     } finally {
       repo.delete(scattered.id);
       repo.delete(targetByLyric.id);
