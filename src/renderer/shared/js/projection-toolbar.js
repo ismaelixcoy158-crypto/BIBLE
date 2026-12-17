@@ -52,6 +52,7 @@ export class ProjectionToolbarController {
     this.onShowTranslationChange = options.onShowTranslationChange || (() => {});
     this.onBackgroundChange = options.onBackgroundChange || (() => {});
     this.onTextColorChange = options.onTextColorChange || (() => {});
+    this.onTransitionChange = options.onTransitionChange || (() => {});
     this.onOpenShortcuts = options.onOpenShortcuts || null;
 
     // Estado interno
@@ -106,6 +107,9 @@ export class ProjectionToolbarController {
 
     // Selector de Tipografía / Tipo de Letra
     this.selectFontFamily = c.querySelector('.config-select-font, #selectFontFamily, #selectChorusFontFamily, #selectPreachingFontFamily');
+
+    // Selector de Animación entre diapositivas / versículos / estrofas
+    this.selectSlideTransition = c.querySelector('.config-select-transition, #selectSlideTransition, #selectBibleTransition, #selectChorusTransition, #selectPreachingTransition');
 
     // Controles de Tamaño de Letra Principal
     this.btnFontDec = c.querySelector('.btn-font-dec, #btnFontDec, #btnChorusFontDec, #btnPreachingFontDec');
@@ -207,6 +211,11 @@ export class ProjectionToolbarController {
       this.setFontFamily(this.selectFontFamily.value);
     });
 
+    // 8.5 Animación de transición adaptada al módulo
+    this.selectSlideTransition?.addEventListener('change', () => {
+      this.setSlideTransition(this.selectSlideTransition.value);
+    });
+
     // 9. Escuchar actualizaciones de emisión en tiempo real desde el Main Process
     if (window.bibleAPI?.projection?.onPreviewUpdate) {
       this._unsubscribePreview = window.bibleAPI.projection.onPreviewUpdate((state) => {
@@ -232,6 +241,13 @@ export class ProjectionToolbarController {
       const savedTextSize = this.getCurrentFontSize();
       if (state && state.currentFontSize === 100 && savedTextSize !== 100) {
         await this.setFontSize(savedTextSize);
+      }
+      const savedTransition = this.getCurrentSlideTransition();
+      const serviceModTransition = state?.moduleTransitions?.[this.module];
+      if (serviceModTransition) {
+        this.updateSlideTransitionUI(serviceModTransition);
+      } else if (savedTransition !== 'fade') {
+        await this.setSlideTransition(savedTransition);
       }
     } catch (err) {
       console.warn('[ProjectionToolbarController] Error al sincronizar con ProjectionService:', err);
@@ -284,6 +300,13 @@ export class ProjectionToolbarController {
     if (state.currentFontFamily) {
       this.updateFontFamilyUI(state.currentFontFamily);
     }
+
+    // 6. Animación de Transición del Módulo Activo
+    const moduleTrans = state.moduleTransitions?.[this.module]
+      || (state.activeContent?.module === this.module ? state.activeContent.slideTransition : null);
+    if (moduleTrans) {
+      this.updateSlideTransitionUI(moduleTrans);
+    }
   }
 
   getCurrentFontSize() {
@@ -308,6 +331,20 @@ export class ProjectionToolbarController {
       if (saved) return saved;
     } catch {}
     return 'sans-serif';
+  }
+
+  getCurrentSlideTransition() {
+    try {
+      const saved = localStorage.getItem(`projection_slide_transition_${this.module}`);
+      if (saved) return saved;
+    } catch {}
+    return 'fade';
+  }
+
+  updateSlideTransitionUI(transition) {
+    if (this.selectSlideTransition && transition) {
+      this.selectSlideTransition.value = transition;
+    }
   }
 
   updateFontSizeUI(size) {
@@ -381,6 +418,19 @@ export class ProjectionToolbarController {
     }
   }
 
+  async setSlideTransition(newTransition) {
+    const transition = newTransition || 'fade';
+    this.updateSlideTransitionUI(transition);
+    try {
+      localStorage.setItem(`projection_slide_transition_${this.module}`, transition);
+    } catch {}
+    if (window.bibleAPI?.projection?.updateSlideTransition) {
+      await window.bibleAPI.projection.updateSlideTransition(transition, this.module);
+    }
+    this.onTransitionChange(transition);
+    return transition;
+  }
+
   /**
    * Actualiza el badge visual de "EN AIRE"
    */
@@ -424,6 +474,10 @@ export class ProjectionToolbarController {
 
   get showTranslation() {
     return this.checkShowTranslation ? this.checkShowTranslation.checked : true;
+  }
+
+  get slideTransition() {
+    return this.selectSlideTransition ? this.selectSlideTransition.value : this.getCurrentSlideTransition();
   }
 
   /**

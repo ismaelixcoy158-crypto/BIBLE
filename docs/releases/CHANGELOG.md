@@ -4,6 +4,22 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.44] — 2026-12-17 (Animaciones Cinematográficas Recicladas y Adaptadas a Biblia, Coros, Predicación y Temas)
+
+### Reingeniería Visual Una por Una + Reciclaje en `ProjectionToolbarController`
+- **7 Animaciones Pulidas de Calidad Profesional (`projection.css` + `projection.js`):**
+  - **Desvanecer (`fade`):** disolución cruzada pura sin deformación ni escalado de letras.
+  - **Deslizar (`slide`):** adaptado por modo — empuje limpio completo (`100% ↔ 0%`) en imágenes originales y deslizamiento sereno (`±5.5vw`) con crossfade en versículos y coros.
+  - **Subir Suave (`push-up`):** elevación delicada (`±3.2vh`) para lectura bíblica, estrofas y bosquejos.
+  - **Zoom Suave (`zoom`):** acercamiento óptico sutil (`0.965 → 1.0`) sin distorsión de fuente.
+  - **Cortina (`wipe`):** nueva transición por revelado limpio con `clip-path: inset(...)` direccional.
+  - **Difuminado (`blur`):** enfoque óptico fino (`4px → 0`) sin manchas lentas.
+  - **Giro 3D (`flip`):** transición secuencial en 2 tiempos para evitar colisión de textos superpuestos.
+- **Doble Buffer Real de Texto (`#textStage` + `#contentLayerBack`) en Todos los Módulos:**
+  - Biblia (`400 ms`), Coritos (`320 ms`, más ágil al ritmo del canto) y Predicación (`460 ms`, en *Mantener Original* o *Fondo del Culto*) realizan transición cruzada limpia sin detener videos o fondos del culto ni animar ticks de cuenta regresiva.
+- **Control Reciclado y Adaptado al Tema (`ProjectionToolbarController`, `components.css`, `variables.css`):**
+  - Unificado `#selectBibleTransition`, `#selectChorusTransition` y `#selectPreachingTransition` en `ProjectionToolbarController` (`projection:update-slide-transition`), con persistencia independiente por módulo en SQLite (`settings: slide_transition_<module>`), soporte nativo `color-scheme: light/dark` para todos los temas de IMA y detección automática de dirección en versículos y diapositivas.
+
 ## [0.2.43] — 2026-12-17 (Transiciones Animadas en Diapositivas de Predicación)
 
 ### Motor de Transiciones 60 FPS para Predicación (`preaching-service.js`, `projection.js`, `projection.css`, `preaching.html`, `preaching.js`)

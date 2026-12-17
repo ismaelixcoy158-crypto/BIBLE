@@ -48,8 +48,9 @@ El operador puede corregir o eliminar cualquier búsqueda sin mover el ratón:
   - Mostrar referencia arriba (`pos-top`) o abajo (`pos-bottom`).
   - Mostrar u ocultar la etiqueta de traducción (`RV1909` / `RVG`).
   - **Tamaño independiente de Cita / Título (`Cita - 100% +`):** escala de `60%` a `260%` en tiempo real tanto en la pantalla pública (hasta 150") como en el mini-monitor de vista previa, persistido en `localStorage` y `ProjectionService.updateRefFontSize`.
-- Estilos Tipográficos:
+- Estilos Tipográficos y Transición:
   - Familia de fuentes (`Moderna Sans`, `Clásica Bíblica`, `Impacto Bold`, `Condensada`).
+  - **Animación de Transición entre Versículos (`#selectBibleTransition`):** Reutiliza `ProjectionToolbarController` con **7 animaciones refinadas + corte** (`Desvanecer`, `Deslizar`, `Subir Suave`, `Zoom Suave`, `Cortina`, `Difuminado`, `Giro 3D` y `Sin Animación`), doble buffer de texto `#contentLayerBack` + `#contentLayer` a `400 ms` sin reiniciar video/fondo, y dirección automática según orden de capítulo/versículo.
   - Tamaño ajustable del texto principal (`A- / A+`, escala de `60%` a `220%`).
   - Negrita, cursiva, mayúsculas sostenidas.
   - Color de texto y color de resaltado de referencia.

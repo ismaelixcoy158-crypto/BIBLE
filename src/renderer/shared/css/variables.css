@@ -10,6 +10,7 @@
 */
 
 :root {
+  color-scheme: light;
   /* Tipografías de precisión */
   --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-family-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -397,6 +398,7 @@
    7. DARK ELEGANT (Modo Oscuro Sofisticado — Evitando Negro Absoluto)
    ========================================================================== */
 :root[data-theme="dark-elegant"] {
+  color-scheme: dark;
   --theme-name: "Dark Elegant";
 
   /* Fondos y Superficies (Gris antracita refinado) */
@@ -457,6 +459,7 @@
    8. DARK BLUE (Modo Oscuro Azul — Deep Midnight Navy)
    ========================================================================== */
 :root[data-theme="dark-blue"] {
+  color-scheme: dark;
   --theme-name: "Dark Blue";
 
   /* Fondos y Superficies (Azul Marino Profundo Elegante) */

@@ -148,8 +148,8 @@ export class ChorusesController {
     this.toolbar = new ProjectionToolbarController({
       container: document.querySelector('.choruses-bottom-bar'),
       module: 'choruses',
-      onPrev: () => this.selectPreviousSlide(),
-      onNext: () => this.selectNextSlide(),
+      onPrev: () => this.prevSlide(),
+      onNext: () => this.nextSlide(),
       onProject: () => this.projectSelectedSlide(),
       onRefPositionChange: async () => {
         if (this.isCurrentlyProjecting) {
@@ -3061,6 +3061,9 @@ export class ChorusesController {
     const payload = {
       title: this.currentChorus.title,
       slideText,
+      chorusId: this.currentChorus.id || null,
+      slideIndex: this.selectedSlideIndex,
+      slideTransition: this.toolbar?.slideTransition || 'fade',
       refPosition: this.selectChorusRefPosition ? this.selectChorusRefPosition.value : 'top',
       background: this.bgPicker ? this.bgPicker.currentBackground : null,
       textColor: this.bgPicker ? this.bgPicker.textColor : 'white'
@@ -3241,13 +3244,8 @@ export class ChorusesController {
       }
     });
 
-    // 3. Proyectar diapositiva activa
+    // 3. Proyectar diapositiva activa (botón superior; botones inferiores los gestiona ProjectionToolbarController)
     this.btnProjectSlide?.addEventListener('click', () => this.projectSelectedSlide());
-    this.btnBottomProject?.addEventListener('click', () => this.projectSelectedSlide());
-
-    // 4. Navegación inferior
-    this.btnBottomPrev?.addEventListener('click', () => this.prevSlide());
-    this.btnBottomNext?.addEventListener('click', () => this.nextSlide());
 
     // 5. Cambio de mayúsculas
     this.checkUppercase?.addEventListener('change', async () => {

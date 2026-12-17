@@ -715,6 +715,10 @@ export class BibleController {
       refPosition: this.selectRefPos.value,
       background: this.currentBackground,
       textColor: this.textColor,
+      bookId: this.currentBook?.id || null,
+      chapter: this.currentChapter,
+      verseNumber: this.projectedReference?.startVerse || 0,
+      slideTransition: this.toolbar?.slideTransition || 'fade',
       customStyles: {
         color: this.textColor === 'black' ? '#000000' : '#FFFFFF'
       }

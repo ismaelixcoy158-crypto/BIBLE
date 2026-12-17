@@ -81,10 +81,15 @@ export class PreachingController {
         if (this.isProjecting) {
           await this.projectCurrentSlide();
         }
+      },
+      onTransitionChange: (transition) => {
+        this.slideTransition = transition || 'fade';
+        this.previewTransitionInGrid(this.slideTransition);
       }
     });
     await this.toolbar.init();
     this.bgPicker = this.toolbar.bgPicker;
+    this.slideTransition = this.toolbar?.slideTransition || this.slideTransition || 'fade';
 
     await Promise.all([
       this.loadSavedTransition(),
@@ -129,7 +134,7 @@ export class PreachingController {
     if (!activeCard || !activeCard.classList) return;
     const classes = [
       'preview-anim-fade', 'preview-anim-slide', 'preview-anim-zoom',
-      'preview-anim-push-up', 'preview-anim-blur', 'preview-anim-flip'
+      'preview-anim-push-up', 'preview-anim-wipe', 'preview-anim-blur', 'preview-anim-flip'
     ];
     activeCard.classList.remove(...classes);
     if (!transition || transition === 'none') return;
@@ -386,7 +391,7 @@ export class PreachingController {
       this.currentPreaching.id,
       this.activeSlideIndex,
       this.currentRenderMode,
-      this.slideTransition || 'fade'
+      this.toolbar?.slideTransition || this.slideTransition || 'fade'
     );
 
     this.isProjecting = true;
@@ -490,10 +495,7 @@ export class PreachingController {
       }
     });
 
-    // Barra inferior
-    this.btnBottomPrev?.addEventListener('click', () => this.prev());
-    this.btnBottomNext?.addEventListener('click', () => this.next());
-    this.btnBottomProject?.addEventListener('click', () => this.projectCurrentSlide());
+    // Barra inferior gestionada por ProjectionToolbarController (onPrev, onNext, onProject)
 
     // Buscador
     this.inputSearch?.addEventListener('input', () => {
@@ -506,12 +508,9 @@ export class PreachingController {
       this.inputSearch?.focus();
     });
 
-    // Alternancia de modo: Original vs Fondo del Culto y selector de animación
+    // Alternancia de modo: Original vs Fondo del Culto (selector de animación gestionado por ProjectionToolbarController)
     this.btnModeOriginal?.addEventListener('click', () => this.switchRenderMode('original'));
     this.btnModeChurchBg?.addEventListener('click', () => this.switchRenderMode('church_bg'));
-    this.selectTransition?.addEventListener('change', () => {
-      this.updateSlideTransition(this.selectTransition.value);
-    });
 
     // Botón de alternancia rápida a la Biblia
     this.btnSwitchBible?.addEventListener('click', () => {

@@ -17,12 +17,20 @@
     <video id="bgVideoLayer" class="projection-background-video" loop muted playsinline preload="auto" webkit-playsinline style="display: none;"></video>
     <div id="bgScrim" class="projection-scrim"></div>
 
-    <!-- Capa de Contenido -->
-    <main id="contentLayer" class="projection-content">
-      <div id="refTop" class="projection-reference pos-top" style="display: none;"></div>
-      <div id="mainText" class="projection-text"></div>
-      <div id="refBottom" class="projection-reference pos-bottom" style="display: none;"></div>
-    </main>
+    <!-- Escenario de Contenido de Texto con Doble Buffer (Biblia, Coritos y Predicación) -->
+    <div id="textStage" class="projection-text-stage">
+      <div id="contentLayerBack" class="projection-content projection-content-back" style="display: none;" aria-hidden="true">
+        <div id="refTopBack" class="projection-reference pos-top" style="display: none;"></div>
+        <div id="mainTextBack" class="projection-text"></div>
+        <div id="refBottomBack" class="projection-reference pos-bottom" style="display: none;"></div>
+      </div>
+
+      <main id="contentLayer" class="projection-content">
+        <div id="refTop" class="projection-reference pos-top" style="display: none;"></div>
+        <div id="mainText" class="projection-text"></div>
+        <div id="refBottom" class="projection-reference pos-bottom" style="display: none;"></div>
+      </main>
+    </div>
 
     <!-- Capa de Diapositiva del Predicador (Fiel al 100% con Colores, Fondos, Gráficos Originales y Transiciones 60 FPS) -->
     <div id="slideLayer" class="projection-slide-layer" style="display: none;">

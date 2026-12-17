@@ -46,8 +46,9 @@ Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Cori
 - **Guardado automático desde Internet:** Al pulsar `+ Repertorio` sobre un canto web aún no guardado (`id = null`), `ensureCurrentChorusPersisted()` lo guarda automáticamente en SQLite reutilizando coincidencias existentes por título (`returnExisting: true`, evitando errores `UNIQUE` o `NOT NULL`), crea el repertorio del día si aún no existía ninguno y añade el canto mediante `addCurrentChorusToPlaylistAndSync()`.
 - Selección en un solo clic del siguiente corito planificado.
 
-## 6. Fondos y Personalización
+## 6. Fondos, Animaciones y Personalización
 - 5 fondos predeterminados incluidos.
 - Asignación de fondo individual por corito o uso del fondo global.
+- **Animación Ágil entre Estrofas (`#selectChorusTransition`):** Recicla `ProjectionToolbarController` con ritmo adaptado a coritos (`320 ms`) y doble buffer de texto `#contentLayerBack` + `#contentLayer` con dirección automática por índice de diapositiva.
 - Persistencia completa en SQLite.
 

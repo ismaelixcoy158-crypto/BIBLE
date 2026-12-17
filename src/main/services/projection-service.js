@@ -1,12 +1,17 @@
+const VALID_SLIDE_TRANSITIONS = ['fade', 'slide', 'push-up', 'zoom', 'wipe', 'blur', 'flip', 'none'];
+const VALID_TRANSITION_MODULES = ['bible', 'choruses', 'preaching'];
+
 /**
  * BIBLE — ProjectionService
  * Máquina de estados centralizada e independiente para la proyección pública.
- * Administra el contenido activo, modos de pánico (Negro, Logo, Borrar Texto) y congelamiento.
+ * Administra el contenido activo, transiciones animadas adaptadas por módulo, modos de pánico y congelamiento.
  */
 class ProjectionService {
   constructor() {
+    this.db = null;
     this.operatorWindow = null;
     this.publicWindow = null;
+    this._slideChangeSeq = 0;
 
     this.state = {
       activeContent: null,      // { module, title, text, reference, background, customStyles, meta }
@@ -15,6 +20,12 @@ class ProjectionService {
       currentFontSize: 100,     // Escala de tamaño de letra principal en porcentaje (60% - 220%)
       currentRefFontSize: 100,  // Escala de tamaño de cita o título en porcentaje (60% - 260%)
       currentFontFamily: 'sans-serif', // Tipografía ('sans-serif', 'serif', 'bold', 'condensed')
+      currentSlideTransition: 'fade',
+      moduleTransitions: {
+        bible: 'fade',
+        choruses: 'fade',
+        preaching: 'fade'
+      },
       isBlackout: false,        // Pantalla a negro
       isLogo: false,            // Logotipo de la iglesia / fondo institucional
       churchIdentity: null,     // { name, logoUrl }
@@ -22,6 +33,138 @@ class ProjectionService {
       isFrozen: false,          // Congela la emisión actual
       lastUpdated: Date.now()
     };
+  }
+
+  static normalizeSlideTransition(value) {
+    const clean = String(value || '').trim().toLowerCase();
+    return VALID_SLIDE_TRANSITIONS.includes(clean) ? clean : 'fade';
+  }
+
+  /**
+   * Conecta SQLite opcionalmente para persistir transiciones por módulo
+   */
+  setDatabase(db) {
+    if (!db || typeof db.prepare !== 'function') return;
+    this.db = db;
+
+    for (const mod of VALID_TRANSITION_MODULES) {
+      try {
+        const key = `slide_transition_${mod}`;
+        let row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+        if (!row && mod === 'preaching') {
+          row = this.db.prepare("SELECT value FROM settings WHERE key = 'preaching_slide_transition'").get();
+        }
+        if (row && row.value) {
+          this.state.moduleTransitions[mod] = ProjectionService.normalizeSlideTransition(row.value);
+        }
+      } catch (err) {
+        console.warn(`[ProjectionService] Error cargando transición para ${mod}:`, err.message);
+      }
+    }
+    const activeMod = this.state.activeContent?.module;
+    if (activeMod && this.state.moduleTransitions[activeMod]) {
+      this.state.currentSlideTransition = this.state.moduleTransitions[activeMod];
+    }
+  }
+
+  getSlideTransition(moduleName = null) {
+    if (moduleName && VALID_TRANSITION_MODULES.includes(moduleName)) {
+      return this.state.moduleTransitions[moduleName] || 'fade';
+    }
+    return this.state.currentSlideTransition || 'fade';
+  }
+
+  updateSlideTransition(transition, moduleName = null) {
+    const normalized = ProjectionService.normalizeSlideTransition(transition);
+    const targetMod = moduleName && VALID_TRANSITION_MODULES.includes(moduleName) ? moduleName : null;
+
+    if (targetMod) {
+      this.state.moduleTransitions = {
+        ...this.state.moduleTransitions,
+        [targetMod]: normalized
+      };
+      if (this.db && typeof this.db.prepare === 'function') {
+        try {
+          this.db.prepare(`
+            INSERT INTO settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+          `).run(`slide_transition_${targetMod}`, normalized);
+          if (targetMod === 'preaching') {
+            this.db.prepare(`
+              INSERT INTO settings (key, value) VALUES ('preaching_slide_transition', ?)
+              ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            `).run(normalized);
+          }
+        } catch (err) {
+          console.warn('[ProjectionService] Error guardando transición en SQLite:', err.message);
+        }
+      }
+    }
+
+    if (!targetMod || this.state.activeContent?.module === targetMod) {
+      this.state.currentSlideTransition = normalized;
+      if (this.state.activeContent && (!targetMod || this.state.activeContent.module === targetMod)) {
+        this.state.activeContent.slideTransition = normalized;
+      }
+    }
+
+    this.state.lastUpdated = Date.now();
+    this.emitState();
+    return this.getState();
+  }
+
+  getState() {
+    return {
+      ...this.state,
+      moduleTransitions: { ...this.state.moduleTransitions }
+    };
+  }
+
+  computeTransitionDirection(prevContent, payload) {
+    if (payload.transitionDirection === 1 || payload.transitionDirection === -1) {
+      return payload.transitionDirection;
+    }
+    if (!prevContent || prevContent.module !== payload.module) {
+      return 1;
+    }
+    const mod = payload.module;
+    if (mod === 'preaching') {
+      if (
+        prevContent.preachingId !== undefined &&
+        prevContent.preachingId === payload.preachingId &&
+        typeof payload.slideIndex === 'number' &&
+        typeof prevContent.slideIndex === 'number' &&
+        payload.slideIndex < prevContent.slideIndex
+      ) {
+        return -1;
+      }
+      return 1;
+    }
+    if (mod === 'choruses') {
+      if (
+        prevContent.title === payload.title &&
+        typeof payload.slideIndex === 'number' &&
+        typeof prevContent.slideIndex === 'number' &&
+        payload.slideIndex < prevContent.slideIndex
+      ) {
+        return -1;
+      }
+      return 1;
+    }
+    if (mod === 'bible') {
+      if (prevContent.bookId && payload.bookId && prevContent.bookId === payload.bookId) {
+        const prevChap = Number(prevContent.chapter || 0);
+        const nextChap = Number(payload.chapter || 0);
+        if (nextChap < prevChap) return -1;
+        if (nextChap === prevChap) {
+          const prevV = Number(prevContent.verseNumber || 0);
+          const nextV = Number(payload.verseNumber || 0);
+          if (nextV > 0 && prevV > 0 && nextV < prevV) return -1;
+        }
+      }
+      return 1;
+    }
+    return 1;
   }
 
   /**
@@ -54,6 +197,8 @@ class ProjectionService {
    * @param {Object} payload Contenido a proyectar
    */
   project(payload) {
+    const prevContent = this.state.activeContent;
+
     // Si el payload trae un fondo explícito, actualizamos el fondo global del servicio
     if (payload.background) {
       this.state.currentBackground = payload.background;
@@ -94,9 +239,45 @@ class ProjectionService {
       payload.fontFamily = this.state.currentFontFamily;
     }
 
+    // Transición adaptativa por módulo (Biblia, Coritos, Predicación) y dirección automática
+    const mod = payload.module || 'bible';
+    const resolvedTransition = payload.slideTransition
+      ? ProjectionService.normalizeSlideTransition(payload.slideTransition)
+      : this.getSlideTransition(mod);
+    if (VALID_TRANSITION_MODULES.includes(mod)) {
+      if (payload.slideTransition) {
+        this.state.moduleTransitions[mod] = resolvedTransition;
+      }
+      this.state.currentSlideTransition = resolvedTransition;
+    }
+    const transitionDirection = this.computeTransitionDirection(prevContent, payload);
+
+    let slideChangeToken = payload.slideChangeToken;
+    if (slideChangeToken === undefined) {
+      const changedSlide = !prevContent ||
+        prevContent.module !== mod ||
+        prevContent.slideUrl !== payload.slideUrl ||
+        prevContent.renderMode !== payload.renderMode ||
+        prevContent.slideIndex !== payload.slideIndex ||
+        prevContent.text !== payload.text ||
+        prevContent.reference !== payload.reference ||
+        prevContent.title !== payload.title;
+      if (changedSlide) {
+        this._slideChangeSeq += 1;
+      }
+      slideChangeToken = this._slideChangeSeq;
+    } else if (typeof slideChangeToken === 'number' && slideChangeToken > this._slideChangeSeq) {
+      this._slideChangeSeq = slideChangeToken;
+    }
+
     // Al proyectar nuevo contenido aprobado por el operador, desactivamos automáticamente
     // cualquier modo de pánico previo (blackout, logo, clearText) y descongelamos la emisión
-    this.state.activeContent = { ...payload };
+    this.state.activeContent = {
+      ...payload,
+      slideTransition: resolvedTransition,
+      transitionDirection,
+      slideChangeToken
+    };
     this.state.isBlackout = false;
     this.state.isLogo = false;
     this.state.isClearText = false;
@@ -256,3 +437,5 @@ class ProjectionService {
 const defaultProjectionService = new ProjectionService();
 module.exports = defaultProjectionService;
 module.exports.ProjectionService = ProjectionService;
+module.exports.VALID_SLIDE_TRANSITIONS = VALID_SLIDE_TRANSITIONS;
+module.exports.VALID_TRANSITION_MODULES = VALID_TRANSITION_MODULES;

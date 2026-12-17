@@ -228,6 +228,26 @@
         <input type="checkbox" id="checkShowTranslation" checked>
         <span id="labelShowTranslation">Versión</span>
       </label>
+
+      <span class="config-divider toolbar-divider"></span>
+
+      <!-- Selector Reutilizable de Animación de Proyección -->
+      <div class="slide-transition-picker" title="Animación al cambiar de versículo (adaptada para Biblia)">
+        <svg class="icon icon-xs" viewBox="0 0 24 24">
+          <rect width="14" height="10" x="2" y="7" rx="1.5"/>
+          <path d="M16 12h6m-3-3 3 3-3 3"/>
+        </svg>
+        <select id="selectBibleTransition" class="config-select config-select-transition" aria-label="Animación de proyección en Biblia">
+          <option value="fade">Animación: Desvanecer</option>
+          <option value="slide">Animación: Deslizar</option>
+          <option value="push-up">Animación: Subir Suave</option>
+          <option value="zoom">Animación: Zoom Suave</option>
+          <option value="wipe">Animación: Cortina</option>
+          <option value="blur">Animación: Difuminado</option>
+          <option value="flip">Animación: Giro 3D</option>
+          <option value="none">Sin Animación</option>
+        </select>
+      </div>
     </div>
 
     <div class="config-actions-right bible-actions-right">

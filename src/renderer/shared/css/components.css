@@ -343,6 +343,11 @@ kbd, .kbd-chip {
   box-shadow: 0 0 0 1px var(--border-focus);
 }
 
+.config-select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .config-select-accent {
   font-weight: 700;
   color: var(--text-primary);
@@ -429,6 +434,41 @@ kbd, .kbd-chip {
 .config-select-font {
   font-weight: 600;
   max-width: 155px;
+}
+
+/* Selector Reutilizable de Animación de Transición (Adaptado por tema y módulo) */
+.slide-transition-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 8px;
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--accent-primary);
+  box-sizing: border-box;
+  transition: all var(--transition-fast);
+}
+
+.slide-transition-picker:hover,
+.slide-transition-picker:focus-within {
+  border-color: var(--accent-primary);
+  background-color: var(--bg-surface);
+}
+
+.config-select-transition {
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 175px;
+  box-shadow: none !important;
 }
 
 /* Grupo de Botones Toggle (ej. Blanco / Negro) */

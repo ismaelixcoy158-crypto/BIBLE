@@ -6,6 +6,11 @@ import { drawRouletteWheel } from '../../shared/js/wheel-renderer.js';
  */
 document.addEventListener('DOMContentLoaded', async () => {
   const bgLayer = document.getElementById('bgLayer');
+  const textStage = document.getElementById('textStage');
+  const contentLayerBack = document.getElementById('contentLayerBack');
+  const refTopBack = document.getElementById('refTopBack');
+  const mainTextBack = document.getElementById('mainTextBack');
+  const refBottomBack = document.getElementById('refBottomBack');
   const contentLayer = document.getElementById('contentLayer');
   const refTop = document.getElementById('refTop');
   const mainText = document.getElementById('mainText');
@@ -29,6 +34,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     'slide-enter-zoom', 'slide-exit-zoom',
     'slide-enter-push-up-forward', 'slide-exit-push-up-forward',
     'slide-enter-push-up-backward', 'slide-exit-push-up-backward',
+    'slide-enter-wipe-forward', 'slide-exit-wipe-forward',
+    'slide-enter-wipe-backward', 'slide-exit-wipe-backward',
     'slide-enter-blur', 'slide-exit-blur',
     'slide-enter-flip-forward', 'slide-exit-flip-forward',
     'slide-enter-flip-backward', 'slide-exit-flip-backward'
@@ -51,6 +58,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       forward: { enter: 'slide-enter-push-up-forward', exit: 'slide-exit-push-up-forward' },
       backward: { enter: 'slide-enter-push-up-backward', exit: 'slide-exit-push-up-backward' }
     },
+    wipe: {
+      forward: { enter: 'slide-enter-wipe-forward', exit: 'slide-exit-wipe-forward' },
+      backward: { enter: 'slide-enter-wipe-backward', exit: 'slide-exit-wipe-backward' }
+    },
     blur: {
       forward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' },
       backward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' }
@@ -62,30 +73,54 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   let slideAnimToken = 0;
+  let textAnimToken = 0;
   let slideCleanupTimer = null;
   let contentSlideCleanupTimer = null;
   let lastSlideTransitionKey = null;
   let lastOriginalSlideUrl = '';
   let lastWasPreachingOriginalVisible = false;
 
+  function getModuleTransitionDurationMs(moduleName) {
+    if (moduleName === 'choruses') return 320;
+    if (moduleName === 'bible') return 400;
+    if (moduleName === 'preaching') return 460;
+    return 400;
+  }
+
+  function applyTransitionTimingForModule(moduleName, transitionName) {
+    const baseMs = getModuleTransitionDurationMs(moduleName);
+    document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
+    return transitionName === 'flip' ? Math.round(baseMs * 1.18) : baseMs;
+  }
+
   function clearSlideAnimClasses(el) {
     if (!el || !el.classList) return;
     el.classList.remove(...SLIDE_ANIMATION_CLASSES);
   }
 
-  function resetPreachingSlideTransitionState({ hideLayer = false } = {}) {
+  function hideContentLayerBack() {
+    if (contentSlideCleanupTimer) {
+      clearTimeout(contentSlideCleanupTimer);
+      contentSlideCleanupTimer = null;
+    }
+    clearSlideAnimClasses(contentLayerBack);
+    clearSlideAnimClasses(contentLayer);
+    if (contentLayerBack) {
+      contentLayerBack.style.display = 'none';
+    }
+    if (mainTextBack) mainTextBack.textContent = '';
+    if (refTopBack) refTopBack.textContent = '';
+    if (refBottomBack) refBottomBack.textContent = '';
+  }
+
+  function resetPreachingSlideTransitionState({ hideLayer = false, resetKey = true } = {}) {
     slideAnimToken += 1;
     if (slideCleanupTimer) {
       clearTimeout(slideCleanupTimer);
       slideCleanupTimer = null;
     }
-    if (contentSlideCleanupTimer) {
-      clearTimeout(contentSlideCleanupTimer);
-      contentSlideCleanupTimer = null;
-    }
     clearSlideAnimClasses(slideImg);
     clearSlideAnimClasses(slideImgBack);
-    clearSlideAnimClasses(contentLayer);
     if (slideImg) slideImg.style.opacity = '';
     if (slideImgBack) {
       slideImgBack.style.display = 'none';
@@ -94,9 +129,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (hideLayer && slideLayer) {
       slideLayer.style.display = 'none';
     }
-    lastSlideTransitionKey = null;
+    if (resetKey) {
+      lastSlideTransitionKey = null;
+    }
     lastOriginalSlideUrl = '';
     lastWasPreachingOriginalVisible = false;
+  }
+
+  function resetAllContentTransitions() {
+    textAnimToken += 1;
+    hideContentLayerBack();
+    if (textStage) textStage.style.display = 'none';
+    if (contentLayer) contentLayer.style.display = 'none';
   }
 
   function waitForImageReady(img, maxWaitMs = 55) {
@@ -121,7 +165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  async function renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction }) {
+  async function renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction, durationMs = 460 }) {
     if (!slideLayer || !slideImg) return;
     slideLayer.style.display = 'flex';
 
@@ -197,25 +241,100 @@ document.addEventListener('DOMContentLoaded', async () => {
         slideImgBack.removeAttribute('src');
       }
       slideCleanupTimer = null;
-    }, 620);
+    }, durationMs + 70);
   }
 
-  function triggerPreachingContentTransition({ shouldAnimate, transitionName, direction }) {
+  function captureContentLayerSnapshot() {
+    if (!contentLayer || contentLayer.style.display === 'none' || !mainText) return null;
+    const textVal = mainText.textContent || '';
+    const refTopVisible = refTop && refTop.style.display !== 'none' && refTop.textContent;
+    const refBottomVisible = refBottom && refBottom.style.display !== 'none' && refBottom.textContent;
+    if (!textVal.trim() && !refTopVisible && !refBottomVisible) return null;
+    return {
+      text: textVal,
+      textStyle: {
+        fontSize: mainText.style.fontSize,
+        whiteSpace: mainText.style.whiteSpace,
+        letterSpacing: mainText.style.letterSpacing,
+        lineHeight: mainText.style.lineHeight,
+        fontFamily: mainText.style.fontFamily,
+        fontVariantNumeric: mainText.style.fontVariantNumeric,
+        color: mainText.style.color
+      },
+      refTopDisplay: refTop ? refTop.style.display : 'none',
+      refTopText: refTop ? refTop.textContent : '',
+      refTopFontSize: refTop ? refTop.style.fontSize : '',
+      refTopFontFamily: refTop ? refTop.style.fontFamily : '',
+      refTopColor: refTop ? refTop.style.color : '',
+      refBottomDisplay: refBottom ? refBottom.style.display : 'none',
+      refBottomText: refBottom ? refBottom.textContent : '',
+      refBottomFontSize: refBottom ? refBottom.style.fontSize : '',
+      refBottomFontFamily: refBottom ? refBottom.style.fontFamily : '',
+      refBottomColor: refBottom ? refBottom.style.color : '',
+      isDarkText: contentLayer.classList.contains('dark-text'),
+      isCountdown: contentLayer.classList.contains('module-countdown'),
+      isFinished: contentLayer.classList.contains('finished')
+    };
+  }
+
+  function applyContentSnapshotToBack(snap) {
+    if (!snap || !contentLayerBack || !mainTextBack) return false;
+    mainTextBack.textContent = snap.text;
+    Object.assign(mainTextBack.style, snap.textStyle);
+
+    if (refTopBack) {
+      refTopBack.textContent = snap.refTopText;
+      refTopBack.style.display = snap.refTopDisplay;
+      refTopBack.style.fontSize = snap.refTopFontSize;
+      refTopBack.style.fontFamily = snap.refTopFontFamily;
+      refTopBack.style.color = snap.refTopColor;
+    }
+    if (refBottomBack) {
+      refBottomBack.textContent = snap.refBottomText;
+      refBottomBack.style.display = snap.refBottomDisplay;
+      refBottomBack.style.fontSize = snap.refBottomFontSize;
+      refBottomBack.style.fontFamily = snap.refBottomFontFamily;
+      refBottomBack.style.color = snap.refBottomColor;
+    }
+
+    contentLayerBack.classList.toggle('dark-text', snap.isDarkText);
+    contentLayerBack.classList.toggle('module-countdown', snap.isCountdown);
+    contentLayerBack.classList.toggle('finished', snap.isFinished);
+    contentLayerBack.style.display = 'flex';
+    return true;
+  }
+
+  function runContentTextTransition(outgoingSnapshot, { shouldAnimate, transitionName, direction, durationMs = 400 }) {
     if (!contentLayer) return;
+    const token = ++textAnimToken;
     if (contentSlideCleanupTimer) {
       clearTimeout(contentSlideCleanupTimer);
       contentSlideCleanupTimer = null;
     }
     clearSlideAnimClasses(contentLayer);
-    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
-    if (!shouldAnimate || !spec) return;
+    clearSlideAnimClasses(contentLayerBack);
 
-    void contentLayer.offsetWidth;
+    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
+    if (!shouldAnimate || !spec) {
+      hideContentLayerBack();
+      return;
+    }
+
+    const hasBack = applyContentSnapshotToBack(outgoingSnapshot);
+    if (!hasBack && contentLayerBack) {
+      contentLayerBack.style.display = 'none';
+    }
+
+    void (textStage || contentLayer).offsetWidth;
     contentLayer.classList.add(spec.enter);
+    if (hasBack && contentLayerBack) {
+      contentLayerBack.classList.add(spec.exit);
+    }
+
     contentSlideCleanupTimer = setTimeout(() => {
-      clearSlideAnimClasses(contentLayer);
-      contentSlideCleanupTimer = null;
-    }, 620);
+      if (token !== textAnimToken) return;
+      hideContentLayerBack();
+    }, durationMs + 70);
   }
   const bgAmbientLayer = document.getElementById('bgAmbientLayer');
   const bgVideoLayer = document.getElementById('bgVideoLayer');
@@ -463,6 +582,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 3. Manejo de Borrar Texto (Clear Text)
     if (state.isClearText) {
       contentLayer.classList.add('hidden-text');
+      hideContentLayerBack();
     } else {
       contentLayer.classList.remove('hidden-text');
     }
@@ -472,7 +592,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Manejo específico del módulo de Spots Multimedia (Videos e Imágenes)
       if (state.activeContent.module === 'spots') {
         resetPreachingSlideTransitionState({ hideLayer: true });
-        contentLayer.style.display = 'none';
+        resetAllContentTransitions();
         if (bgScrim) bgScrim.style.opacity = '0';
         mediaSpotLayer.style.display = 'flex';
 
@@ -539,7 +659,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Manejo específico del módulo de Ruleta Dinámica
       if (state.activeContent.module === 'roulette') {
         resetPreachingSlideTransitionState({ hideLayer: true });
-        contentLayer.style.display = 'none';
+        resetAllContentTransitions();
         if (bgScrim) bgScrim.style.opacity = '0.3';
 
         const wheelScale = Math.max(70, Math.min(140, Number(state.activeContent.wheelScale) || 100));
@@ -595,49 +715,45 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (projSpinAnimId) cancelAnimationFrame(projSpinAnimId);
       stopConfetti();
 
-      // Manejo del módulo de Predicaciones: Modo Original vs Fondo del Culto (con animaciones configurables)
-      if (state.activeContent.module === 'preaching') {
+      // Manejo unificado de transiciones adaptadas por módulo y modo
+      const activeMod = state.activeContent.module || 'bible';
+      const modTransitionDefault = state.moduleTransitions?.[activeMod] || state.currentSlideTransition || 'fade';
+      const transitionName = state.activeContent.slideTransition || modTransitionDefault;
+      const direction = state.activeContent.transitionDirection === -1 ? 'backward' : 'forward';
+      const durationMs = applyTransitionTimingForModule(activeMod, transitionName);
+      const isCountdownTick = activeMod === 'countdown' && !state.activeContent.countdown?.isFinished;
+      const changeToken = state.activeContent.slideChangeToken !== undefined
+        ? `tok:${state.activeContent.slideChangeToken}`
+        : `${activeMod}:${state.activeContent.preachingId || ''}:${state.activeContent.slideIndex ?? ''}:${state.activeContent.slideUrl || state.activeContent.text || ''}:${state.activeContent.reference || ''}:${state.activeContent.renderMode || ''}`;
+      const shouldAnimateChange = !isCountdownTick && !state.isClearText && changeToken !== lastSlideTransitionKey;
+      if (!isCountdownTick) {
+        lastSlideTransitionKey = changeToken;
+      }
+
+      if (activeMod === 'preaching') {
         const renderMode = state.activeContent.renderMode || 'original';
         const slideUrl = state.activeContent.slideUrl;
-        const transitionName = state.activeContent.slideTransition || 'fade';
-        const direction = state.activeContent.transitionDirection === -1 ? 'backward' : 'forward';
-        const changeToken = state.activeContent.slideChangeToken !== undefined
-          ? `tok:${state.activeContent.slideChangeToken}`
-          : `${state.activeContent.preachingId || ''}:${state.activeContent.slideIndex ?? ''}:${slideUrl || state.activeContent.text || ''}:${renderMode}`;
-        const shouldAnimate = changeToken !== lastSlideTransitionKey;
-        lastSlideTransitionKey = changeToken;
 
         if (renderMode === 'original' && slideUrl) {
-          // MODO MANTENER ORIGINAL: Proyecta la diapositiva literal del predicador con transición suave 60 FPS
-          clearSlideAnimClasses(contentLayer);
-          contentLayer.style.display = 'none';
+          // MODO MANTENER ORIGINAL: Proyecta la diapositiva literal del predicador con doble buffer 60 FPS
+          resetAllContentTransitions();
           if (bgScrim) bgScrim.style.opacity = '0';
-          renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction });
+          renderPreachingOriginalSlide(slideUrl, {
+            shouldAnimate: shouldAnimateChange,
+            transitionName,
+            direction,
+            durationMs
+          });
           return;
-        } else {
-          // MODO FONDO DEL CULTO: Oculta la imagen fija y proyecta el texto/bosquejo animado sobre el fondo del culto
-          if (slideCleanupTimer) {
-            clearTimeout(slideCleanupTimer);
-            slideCleanupTimer = null;
-          }
-          clearSlideAnimClasses(slideImg);
-          clearSlideAnimClasses(slideImgBack);
-          if (slideImgBack) {
-            slideImgBack.style.display = 'none';
-            slideImgBack.removeAttribute('src');
-          }
-          lastOriginalSlideUrl = '';
-          lastWasPreachingOriginalVisible = false;
-          if (slideLayer) slideLayer.style.display = 'none';
-          if (bgScrim) bgScrim.style.opacity = '1';
-          contentLayer.style.display = 'flex';
-          triggerPreachingContentTransition({ shouldAnimate, transitionName, direction });
         }
-      } else {
-        resetPreachingSlideTransitionState({ hideLayer: true });
-        if (bgScrim) bgScrim.style.opacity = '1';
-        contentLayer.style.display = 'flex';
       }
+
+      // MODO TEXTO ADAPTADO (Biblia, Coritos, Predicación Fondo del Culto y Cuenta Regresiva):
+      resetPreachingSlideTransitionState({ hideLayer: true, resetKey: false });
+      const outgoingTextSnapshot = shouldAnimateChange ? captureContentLayerSnapshot() : null;
+      if (textStage) textStage.style.display = 'grid';
+      if (bgScrim) bgScrim.style.opacity = '1';
+      contentLayer.style.display = 'flex';
 
       const { text, reference, refPosition = 'bottom', background, customStyles } = state.activeContent;
 
@@ -877,6 +993,17 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (refBottom) refBottom.style.fontSize = customStyles.refFontSize;
         }
       }
+
+      // Ejecutar transición cruzada de texto sobre el fondo intacto
+      runContentTextTransition(outgoingTextSnapshot, {
+        shouldAnimate: shouldAnimateChange,
+        transitionName,
+        direction,
+        durationMs
+      });
+    } else {
+      resetPreachingSlideTransitionState({ hideLayer: true });
+      resetAllContentTransitions();
     }
   }
 

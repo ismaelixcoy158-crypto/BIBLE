@@ -7,8 +7,9 @@ const PreachingRepository = require('../../database/repositories/preaching.repos
 const PresentationConverter = require('./presentation-converter.js');
 const projectionService = require('./projection-service.js');
 
-const VALID_SLIDE_TRANSITIONS = ['fade', 'slide', 'zoom', 'push-up', 'blur', 'flip', 'none'];
+const VALID_SLIDE_TRANSITIONS = projectionService.VALID_SLIDE_TRANSITIONS || ['fade', 'slide', 'push-up', 'zoom', 'wipe', 'blur', 'flip', 'none'];
 const SLIDE_TRANSITION_SETTING_KEY = 'preaching_slide_transition';
+const PROJECTION_PREACHING_TRANSITION_KEY = 'slide_transition_preaching';
 
 /**
  * BIBLE — PreachingService
@@ -30,6 +31,9 @@ class PreachingService {
   }
 
   static normalizeSlideTransition(value) {
+    if (projectionService.ProjectionService?.normalizeSlideTransition) {
+      return projectionService.ProjectionService.normalizeSlideTransition(value);
+    }
     const clean = String(value || '').trim().toLowerCase();
     return VALID_SLIDE_TRANSITIONS.includes(clean) ? clean : 'fade';
   }
@@ -49,7 +53,8 @@ class PreachingService {
       }
 
       try {
-        const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(SLIDE_TRANSITION_SETTING_KEY);
+        const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(PROJECTION_PREACHING_TRANSITION_KEY)
+          || this.db.prepare('SELECT value FROM settings WHERE key = ?').get(SLIDE_TRANSITION_SETTING_KEY);
         if (row && row.value) {
           this.slideTransition = PreachingService.normalizeSlideTransition(row.value);
         }
@@ -82,10 +87,17 @@ class PreachingService {
         INSERT INTO settings (key, value) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
       `).run(SLIDE_TRANSITION_SETTING_KEY, normalized);
+      this.db.prepare(`
+        INSERT INTO settings (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run(PROJECTION_PREACHING_TRANSITION_KEY, normalized);
     } catch (err) {
       console.warn('[PreachingService] Error guardando transición:', err.message);
     }
 
+    if (typeof projectionService.updateSlideTransition === 'function') {
+      projectionService.state.moduleTransitions.preaching = normalized;
+    }
     const activeContent = projectionService.getState().activeContent;
     if (activeContent && activeContent.module === 'preaching') {
       activeContent.slideTransition = normalized;

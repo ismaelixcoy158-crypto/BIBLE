@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     updateFontSize: (fontSize) => ipcRenderer.invoke('projection:update-font-size', fontSize),
     updateRefFontSize: (refFontSize) => ipcRenderer.invoke('projection:update-ref-font-size', refFontSize),
     updateFontFamily: (fontFamily) => ipcRenderer.invoke('projection:update-font-family', fontFamily),
+    updateSlideTransition: (transition, module = null) => ipcRenderer.invoke('projection:update-slide-transition', { transition, module }),
     getState: () => ipcRenderer.invoke('projection:get-state'),
     toggleWindow: () => ipcRenderer.invoke('projection:toggle-window'),
 

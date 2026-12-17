@@ -230,10 +230,83 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.match(projHtml, /id="slideImgBack"/);
     assert.match(preachingHtml, /id="selectPreachingTransition"/);
 
-    for (const anim of ['fade', 'slide', 'zoom', 'push-up', 'blur', 'flip']) {
+    for (const anim of ['fade', 'slide', 'push-up', 'zoom', 'wipe', 'blur', 'flip']) {
       assert.match(preachingHtml, new RegExp(`value="${anim}"`));
       assert.match(projCss, new RegExp(`slide-enter-${anim}`));
       assert.match(projJs, new RegExp(`['"]?${anim}['"]?:`));
+    }
+  });
+
+  await t.test('Transiciones se reciclan en Biblia, Coritos y Predicación y se adaptan por módulo y tema', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '../..');
+    const { DatabaseManager } = require('../../src/database/database.js');
+
+    const toolbarJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/projection-toolbar.js'), 'utf8');
+    const componentsCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/components.css'), 'utf8');
+    const variablesCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/variables.css'), 'utf8');
+    const bibleHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/bible/bible.html'), 'utf8');
+    const chorusesHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/choruses/choruses.html'), 'utf8');
+    const preachingHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/preaching.html'), 'utf8');
+    const projHtml = fs.readFileSync(path.join(root, 'src/renderer/projection/projection.html'), 'utf8');
+    const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const ipc = fs.readFileSync(path.join(root, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preload = fs.readFileSync(path.join(root, 'src/preload/preload.js'), 'utf8');
+
+    assert.match(ipc, /projection:update-slide-transition/);
+    assert.match(preload, /updateSlideTransition/);
+    assert.match(toolbarJs, /setSlideTransition/);
+    assert.match(toolbarJs, /config-select-transition/);
+    assert.match(componentsCss, /\.slide-transition-picker/);
+    assert.match(componentsCss, /\.config-select option/);
+    assert.match(variablesCss, /color-scheme:\s*dark/);
+    assert.match(bibleHtml, /id="selectBibleTransition"/);
+    assert.match(chorusesHtml, /id="selectChorusTransition"/);
+    assert.match(preachingHtml, /id="selectPreachingTransition"/);
+    assert.match(projHtml, /id="contentLayerBack"/);
+    assert.match(projJs, /captureContentLayerSnapshot/);
+    assert.match(projJs, /getModuleTransitionDurationMs/);
+
+    // Verificar persistencia independiente por módulo y dirección en ProjectionService
+    const tmpDbPath = path.join(root, `tests/fixtures/tmp_proj_trans_${Date.now()}.db`);
+    const mgr = new DatabaseManager(tmpDbPath);
+    const db = mgr.init();
+    try {
+      const s1 = new ProjectionService();
+      s1.setDatabase(db);
+      s1.updateSlideTransition('push-up', 'bible');
+      s1.updateSlideTransition('wipe', 'choruses');
+      s1.updateSlideTransition('zoom', 'preaching');
+
+      const s2 = new ProjectionService();
+      s2.setDatabase(db);
+      assert.equal(s2.getSlideTransition('bible'), 'push-up');
+      assert.equal(s2.getSlideTransition('choruses'), 'wipe');
+      assert.equal(s2.getSlideTransition('preaching'), 'zoom');
+
+      const v1 = s2.project({ module: 'bible', title: 'Juan 3:16', reference: 'Juan 3:16', text: 'V16', bookId: 43, chapter: 3, verseNumber: 16 });
+      const v2 = s2.project({ module: 'bible', title: 'Juan 3:17', reference: 'Juan 3:17', text: 'V17', bookId: 43, chapter: 3, verseNumber: 17 });
+      const vBack = s2.project({ module: 'bible', title: 'Juan 3:15', reference: 'Juan 3:15', text: 'V15', bookId: 43, chapter: 3, verseNumber: 15 });
+      assert.equal(v1.activeContent.slideTransition, 'push-up');
+      assert.equal(v2.activeContent.transitionDirection, 1);
+      assert.equal(vBack.activeContent.transitionDirection, -1);
+
+      const tokBeforeStyle = vBack.activeContent.slideChangeToken;
+      const styled = s2.updateFontSize(140);
+      assert.equal(styled.activeContent.slideChangeToken, tokBeforeStyle, 'Cambiar tamaño de letra no debe re-disparar animación');
+
+      const ch1 = s2.project({ module: 'choruses', title: 'Alabaré', reference: 'Alabaré', text: 'E1', slideIndex: 0 });
+      const ch2 = s2.project({ module: 'choruses', title: 'Alabaré', reference: 'Alabaré', text: 'E2', slideIndex: 1 });
+      const chBack = s2.project({ module: 'choruses', title: 'Alabaré', reference: 'Alabaré', text: 'E1', slideIndex: 0 });
+      assert.equal(ch1.activeContent.slideTransition, 'wipe');
+      assert.equal(ch2.activeContent.transitionDirection, 1);
+      assert.equal(chBack.activeContent.transitionDirection, -1);
+    } finally {
+      mgr.close();
+      if (fs.existsSync(tmpDbPath)) fs.unlinkSync(tmpDbPath);
+      if (fs.existsSync(`${tmpDbPath}-wal`)) fs.unlinkSync(`${tmpDbPath}-wal`);
+      if (fs.existsSync(`${tmpDbPath}-shm`)) fs.unlinkSync(`${tmpDbPath}-shm`);
     }
   });
 });

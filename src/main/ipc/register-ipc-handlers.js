@@ -25,6 +25,9 @@ function registerIpcHandlers() {
   const chorusesRepo = new ChorusesRepository(db);
   const rouletteRepo = new RouletteRepository(db);
 
+  // Conectar SQLite con ProjectionService para persistir transiciones por módulo
+  projectionService.setDatabase(db);
+
   // Sincronizar identidad inicial con el servicio de proyección
   try {
     projectionService.setChurchIdentity(churchService.getIdentity());
@@ -87,6 +90,18 @@ function registerIpcHandlers() {
 
   ipcMain.handle('projection:update-font-family', async (_event, fontFamily) => {
     return projectionService.updateFontFamily(fontFamily);
+  });
+
+  ipcMain.handle('projection:update-slide-transition', async (_event, payload) => {
+    const transition = typeof payload === 'object' ? payload?.transition : payload;
+    const moduleName = typeof payload === 'object' ? payload?.module : null;
+    if (moduleName === 'preaching') {
+      return {
+        ...projectionService.updateSlideTransition(transition, 'preaching'),
+        currentSlideTransition: preachingService.setSlideTransition(transition)
+      };
+    }
+    return projectionService.updateSlideTransition(transition, moduleName);
   });
 
   ipcMain.handle('projection:get-state', async () => {
@@ -251,7 +266,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('bible:project-verse', async (_event, payload) => {
-    const { title, text, reference, refPosition, background, customStyles } = payload;
+    const { title, text, reference, refPosition, background, customStyles, bookId, chapter, verseNumber, slideTransition } = payload || {};
     return projectionService.project({
       module: 'bible',
       title: title || reference,
@@ -259,7 +274,11 @@ function registerIpcHandlers() {
       reference,
       refPosition: refPosition || 'bottom',
       background: background || null,
-      customStyles: customStyles || null
+      customStyles: customStyles || null,
+      bookId,
+      chapter,
+      verseNumber,
+      slideTransition
     });
   });
 
@@ -326,7 +345,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('choruses:project-slide', async (_event, payload) => {
-    const { title, slideText, background, textColor, customStyles, refPosition } = payload || {};
+    const { title, slideText, background, textColor, customStyles, refPosition, chorusId, slideIndex, slideTransition } = payload || {};
     return projectionService.project({
       module: 'choruses',
       title,
@@ -335,7 +354,10 @@ function registerIpcHandlers() {
       refPosition: refPosition || 'top',
       background: background || null,
       textColor: textColor || null,
-      customStyles: customStyles || null
+      customStyles: customStyles || null,
+      chorusId,
+      slideIndex,
+      slideTransition
     });
   });
 

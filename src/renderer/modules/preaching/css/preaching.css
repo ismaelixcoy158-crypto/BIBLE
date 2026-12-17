@@ -321,28 +321,6 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-.slide-transition-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--accent-primary);
-}
-
-.config-select-transition {
-  border: none;
-  background: transparent;
-  padding: 3px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-primary);
-  cursor: pointer;
-  min-width: 0;
-}
-
 .deck-slide-card.preview-anim-fade {
   animation: prePreviewFade 360ms ease both;
 }
@@ -355,6 +333,9 @@
 .deck-slide-card.preview-anim-push-up {
   animation: prePreviewUp 360ms ease both;
 }
+.deck-slide-card.preview-anim-wipe {
+  animation: prePreviewWipe 380ms ease both;
+}
 .deck-slide-card.preview-anim-blur {
   animation: prePreviewBlur 380ms ease both;
 }
@@ -363,27 +344,31 @@
 }
 
 @keyframes prePreviewFade {
-  from { opacity: 0.35; }
+  from { opacity: 0.45; }
   to { opacity: 1; }
 }
 @keyframes prePreviewSlide {
-  from { opacity: 0.45; transform: translateX(18px); }
+  from { opacity: 0.55; transform: translateX(14px); }
   to { opacity: 1; transform: translateX(0); }
 }
 @keyframes prePreviewZoom {
-  from { opacity: 0.45; transform: scale(0.92); }
+  from { opacity: 0.55; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
 @keyframes prePreviewUp {
-  from { opacity: 0.45; transform: translateY(14px); }
+  from { opacity: 0.55; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes prePreviewWipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
 @keyframes prePreviewBlur {
-  from { opacity: 0.45; filter: blur(4px); }
+  from { opacity: 0.55; filter: blur(3px); }
   to { opacity: 1; filter: blur(0); }
 }
 @keyframes prePreviewFlip {
-  from { opacity: 0.45; transform: perspective(500px) rotateY(16deg); }
+  from { opacity: 0.45; transform: perspective(500px) rotateY(10deg); }
   to { opacity: 1; transform: perspective(500px) rotateY(0deg); }
 }
 
