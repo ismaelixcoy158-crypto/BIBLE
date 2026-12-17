@@ -340,7 +340,7 @@
   animation: prePreviewBlur 380ms ease both;
 }
 .deck-slide-card.preview-anim-flip {
-  animation: prePreviewFlip 400ms ease both;
+  animation: prePreviewFlip 480ms cubic-bezier(0.16, 0.84, 0.28, 1) both;
 }
 
 @keyframes prePreviewFade {
@@ -368,8 +368,8 @@
   to { opacity: 1; filter: blur(0); }
 }
 @keyframes prePreviewFlip {
-  from { opacity: 0.45; transform: perspective(500px) rotateY(10deg); }
-  to { opacity: 1; transform: perspective(500px) rotateY(0deg); }
+  0% { opacity: 0.25; transform: perspective(420px) scale(0.88) rotateY(65deg); }
+  100% { opacity: 1; transform: perspective(420px) scale(1) rotateY(0deg); }
 }
 
 .deck-slide-card img.deck-slide-img {

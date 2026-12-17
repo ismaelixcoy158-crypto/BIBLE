@@ -4,6 +4,16 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.45] — 2026-12-17 (Reingeniería del Giro 3D Profesional Unificado)
+
+### Mejora Integral de Animación #1: `Giro 3D` (`flip`) en Todo el Sistema (`projection.css`, `projection.js`, `preaching.css`)
+- **Rotación Espacial Real de 90°–90° con Profundidad Z Responsiva (`vw`):**
+  - Reemplazada la inclinación plana anterior (`±10°` / `1400–1600px`) por perspectiva adaptativa por ancho de pantalla (`perspective: 110vw` en `#textStage` y `145vw` en `#slideLayer`) válida desde monitores HD hasta televisores Hisense 4K de 100"–150".
+  - Configurada rotación limpia de doble fase (`0° → ±88°` saliente con retroceso `translateZ(-36vw) scale(0.76)` y sombreado sutil `brightness(0.56)` seguida de cruce exacto a `±88° → 0°` entrante) que elimina cualquier recorte en esquinas, reflejos invertidos o traslape entre diapositivas y textos.
+- **Entrada Inicial Inmediata (`slide-enter-flip-solo-*`) y Sincronización Exacta:**
+  - Agregada entrada directa (`imaFlipSoloRightIn` / `imaFlipSoloLeftIn`) al proyectar desde reposo para evitar demoras visuales al inicio de versículos, coros o diapositivas.
+  - Sincronizado `--ima-trans-flip-ms` (`640 ms` Biblia/Coros, `718 ms` Predicación) con los temporizadores de limpieza en `projection.js`, además de vista previa 3D (`prePreviewFlip`) coherente en miniaturas de Predicación.
+
 ## [0.2.44] — 2026-12-17 (Animaciones Cinematográficas Recicladas y Adaptadas a Biblia, Coros, Predicación y Temas)
 
 ### Reingeniería Visual Una por Una + Reciclaje en `ProjectionToolbarController`

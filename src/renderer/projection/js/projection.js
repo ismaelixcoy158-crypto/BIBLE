@@ -38,7 +38,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     'slide-enter-wipe-backward', 'slide-exit-wipe-backward',
     'slide-enter-blur', 'slide-exit-blur',
     'slide-enter-flip-forward', 'slide-exit-flip-forward',
-    'slide-enter-flip-backward', 'slide-exit-flip-backward'
+    'slide-enter-flip-backward', 'slide-exit-flip-backward',
+    'slide-enter-flip-solo-forward', 'slide-enter-flip-solo-backward'
   ];
 
   const SLIDE_TRANSITION_MAP = {
@@ -67,8 +68,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       backward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' }
     },
     flip: {
-      forward: { enter: 'slide-enter-flip-forward', exit: 'slide-exit-flip-forward' },
-      backward: { enter: 'slide-enter-flip-backward', exit: 'slide-exit-flip-backward' }
+      forward: {
+        enter: 'slide-enter-flip-forward',
+        enterSolo: 'slide-enter-flip-solo-forward',
+        exit: 'slide-exit-flip-forward'
+      },
+      backward: {
+        enter: 'slide-enter-flip-backward',
+        enterSolo: 'slide-enter-flip-solo-backward',
+        exit: 'slide-exit-flip-backward'
+      }
     }
   };
 
@@ -89,8 +98,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function applyTransitionTimingForModule(moduleName, transitionName) {
     const baseMs = getModuleTransitionDurationMs(moduleName);
+    const flipMs = Math.max(640, Math.round(baseMs * 1.56));
     document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
-    return transitionName === 'flip' ? Math.round(baseMs * 1.18) : baseMs;
+    document.documentElement.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
+    return transitionName === 'flip' ? flipMs : baseMs;
   }
 
   function clearSlideAnimClasses(el) {
@@ -223,8 +234,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       slideImg.style.opacity = '';
     }
 
+    const enterClass = hasOutgoingSlide ? spec.enter : (spec.enterSolo || spec.enter);
     void slideLayer.offsetWidth;
-    slideImg.classList.add(spec.enter);
+    slideImg.classList.add(enterClass);
     if (hasOutgoingSlide && slideImgBack) {
       slideImgBack.classList.add(spec.exit);
     }
@@ -325,8 +337,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       contentLayerBack.style.display = 'none';
     }
 
+    const enterClass = hasBack ? spec.enter : (spec.enterSolo || spec.enter);
     void (textStage || contentLayer).offsetWidth;
-    contentLayer.classList.add(spec.enter);
+    contentLayer.classList.add(enterClass);
     if (hasBack && contentLayerBack) {
       contentLayerBack.classList.add(spec.exit);
     }

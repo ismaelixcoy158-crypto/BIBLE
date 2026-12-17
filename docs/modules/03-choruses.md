@@ -49,6 +49,6 @@ Permite gestionar cientos de coritos (600+), organizarlos por categorías (*Cori
 ## 6. Fondos, Animaciones y Personalización
 - 5 fondos predeterminados incluidos.
 - Asignación de fondo individual por corito o uso del fondo global.
-- **Animación Ágil entre Estrofas (`#selectChorusTransition`):** Recicla `ProjectionToolbarController` con ritmo adaptado a coritos (`320 ms`) y doble buffer de texto `#contentLayerBack` + `#contentLayer` con dirección automática por índice de diapositiva.
+- **Animación Ágil entre Estrofas (`#selectChorusTransition`):** Recicla `ProjectionToolbarController` con ritmo adaptado a coritos (`320 ms` base / `640 ms` en **`Giro 3D` espacial**) y doble buffer de texto `#contentLayerBack` + `#contentLayer` con dirección automática por índice de diapositiva.
 - Persistencia completa en SQLite.
 

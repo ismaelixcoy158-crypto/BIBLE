@@ -31,7 +31,7 @@ Permitir a pastores y predicadores proyectar sus sermones y presentaciones prepa
 - Explorador e importador local de presentaciones.
 - Mosaico de diapositivas con numeración y vista previa en miniatura.
 - Controles de avance: `Flecha Derecha` (Siguiente), `Flecha Izquierda` (Anterior).
-- **Selector de Animaciones al Cambiar de Diapositiva (`#selectPreachingTransition`):** Recicla `ProjectionToolbarController` con **7 animaciones refinadas a 60 FPS** (`Desvanecer`, `Deslizar`, `Subir Suave`, `Zoom Suave`, `Cortina`, `Difuminado` y `Giro 3D` secuencial) además de `Sin Animación`. Se adapta automáticamente según el modo activo: doble buffer de imágenes (`#slideImgBack` + `#slideImg`) en *Mantener Original* y doble buffer de texto (`#contentLayerBack` + `#contentLayer`) en *Fondo del Culto*, manteniendo su ritmo propio (`460 ms`) e incluso desde Control Remoto Móvil.
+- **Selector de Animaciones al Cambiar de Diapositiva (`#selectPreachingTransition`):** Recicla `ProjectionToolbarController` con **7 animaciones a 60 FPS** (`Desvanecer`, `Deslizar`, `Subir Suave`, `Zoom Suave`, `Cortina`, `Difuminado` y **`Giro 3D` espacial `90°–90°` sin colisión ni recorte en esquinas**) además de `Sin Animación`. Se adapta automáticamente según el modo activo: doble buffer de imágenes (`#slideImgBack` + `#slideImg`) en *Mantener Original* y doble buffer de texto (`#contentLayerBack` + `#contentLayer`) en *Fondo del Culto*, manteniendo su ritmo propio (`460 ms` base / `718 ms` en Giro 3D) e incluso desde Control Remoto Móvil.
 - Indicador visual de diapositiva proyectada en vivo.
 - Pausa y reanudación de la presentación.
 
