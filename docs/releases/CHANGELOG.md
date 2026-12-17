@@ -4,6 +4,15 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.43] — 2026-12-17 (Transiciones Animadas en Diapositivas de Predicación)
+
+### Motor de Transiciones 60 FPS para Predicación (`preaching-service.js`, `projection.js`, `projection.css`, `preaching.html`, `preaching.js`)
+- **Selector con 6 Animaciones Elegibles + Corte Directo (`#selectPreachingTransition`):**
+  - El operador puede elegir entre **Desvanecer** (`fade`, por defecto), **Deslizar Lateral** (`slide`), **Zoom Suave** (`zoom`), **Subir Suave** (`push-up`), **Enfoque Difuminado** (`blur`), **Giro 3D** (`flip`) y **Sin Animación** (`none`), con persistencia en SQLite (`settings: preaching_slide_transition`) y vista previa discreta en la tarjeta activa del operador.
+- **Doble Buffer Sin Parpadeo Negro en Pantalla Pública (`#slideLayer`):**
+  - Implementado intercambio con doble imagen (`#slideImgBack` saliente + `#slideImg` entrante) y pre-decodificación GPU para transicionar suavemente en modo *Mantener Original* (Imágenes, PDF, PPTX) y animación limpia de contenido sobre *Fondo del Culto* sin interrumpir videos de fondo.
+  - Detecta dirección automática adelante (`transitionDirection: 1`) y atrás (`-1`) tanto desde teclado/ratón como desde Control Remoto Móvil (`nextSlide()` / `prevSlide()`).
+
 ## [0.2.42] — 2026-12-17 (Alabanzas Web Siempre Visibles y Exclusivas en Español)
 
 ### Idioma Español Estricto y Visibilidad Permanente de Internet (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`, `choruses.html`, `choruses.css`)

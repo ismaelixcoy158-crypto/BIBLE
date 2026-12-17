@@ -15,11 +15,13 @@ test('PreachingRepository - Presentaciones y Preservación de Diapositiva', asyn
   const db = manager.init();
   const repo = new PreachingRepository(db);
 
+  const tmpMediaDir = path.join(testDbDir, `tmp_preach_media_${Date.now()}`);
   t.after(() => {
     manager.close();
     if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
     if (fs.existsSync(`${testDbPath}-wal`)) fs.unlinkSync(`${testDbPath}-wal`);
     if (fs.existsSync(`${testDbPath}-shm`)) fs.unlinkSync(`${testDbPath}-shm`);
+    if (fs.existsSync(tmpMediaDir)) fs.rmSync(tmpMediaDir, { recursive: true, force: true });
   });
 
   await t.test('debe listar la presentación de muestra inicial enriquecida', () => {
@@ -90,5 +92,114 @@ test('PreachingRepository - Presentaciones y Preservación de Diapositiva', asyn
     repo.delete(nueva.id);
     const search = repo.getById(nueva.id);
     assert.equal(search, null);
+  });
+
+  await t.test('PreachingService debe listar 6 animaciones reales + none, persistir en settings y emitir dirección en projectSlide', () => {
+    const preachingServiceSingleton = require('../../src/main/services/preaching-service.js');
+    const projectionService = require('../../src/main/services/projection-service.js');
+    const { PreachingService, VALID_SLIDE_TRANSITIONS } = preachingServiceSingleton;
+
+    const realAnimations = VALID_SLIDE_TRANSITIONS.filter((tName) => tName !== 'none');
+    assert.ok(realAnimations.length >= 5, 'Debe incluir al menos 5 animaciones elegibles');
+    for (const anim of ['fade', 'slide', 'zoom', 'push-up', 'blur', 'flip', 'none']) {
+      assert.ok(VALID_SLIDE_TRANSITIONS.includes(anim), `Falta animación ${anim}`);
+    }
+
+    const svc = new PreachingService({ db, mediaDir: tmpMediaDir });
+    assert.equal(svc.getSlideTransition(), 'fade', 'Transición inicial por defecto debe ser fade');
+
+    assert.equal(svc.setSlideTransition('zoom'), 'zoom');
+    assert.equal(svc.getSlideTransition(), 'zoom');
+    assert.equal(svc.setSlideTransition('animacion-inexistente'), 'fade', 'Debe normalizar opciones inválidas a fade');
+
+    svc.setSlideTransition('slide');
+    const svcReloaded = new PreachingService({ db, mediaDir: tmpMediaDir });
+    assert.equal(svcReloaded.getSlideTransition(), 'slide', 'Debe persistir la animación elegida en SQLite settings');
+
+    const forwardRes = svcReloaded.projectSlide(1, 2);
+    assert.equal(forwardRes.slideTransition, 'slide');
+    assert.equal(forwardRes.transitionDirection, 1);
+
+    const activeAfterForward = projectionService.getState().activeContent;
+    assert.equal(activeAfterForward.module, 'preaching');
+    assert.equal(activeAfterForward.slideTransition, 'slide');
+    assert.equal(activeAfterForward.transitionDirection, 1);
+    const token1 = activeAfterForward.slideChangeToken;
+
+    const backwardRes = svcReloaded.prevSlide();
+    assert.equal(backwardRes.slideIndex, 1);
+    assert.equal(backwardRes.transitionDirection, -1, 'Retroceder debe invertir dirección para slide/flip/push-up');
+    assert.ok(projectionService.getState().activeContent.slideChangeToken > token1);
+  });
+
+  await t.test('PreachingController debe exponer selector de animaciones, sincronizarlo y enviarlo al proyectar', async () => {
+    const vm = require('node:vm');
+    const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/js/preaching.js'), 'utf8');
+    const scriptSource = rawSource
+      .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
+      .replace(/^export\s+class\s+PreachingController/m, 'class PreachingController');
+
+    const projectCalls = [];
+    const setTransitionCalls = [];
+    const selectEl = { value: 'fade', addEventListener() {} };
+    const cardClasses = new Set(['deck-slide-card', 'active']);
+    const fakeCard = {
+      classList: {
+        add: (...cls) => cls.forEach((c) => cardClasses.add(c)),
+        remove: (...cls) => cls.forEach((c) => cardClasses.delete(c)),
+        contains: (c) => cardClasses.has(c)
+      },
+      offsetWidth: 100
+    };
+
+    const PreachingController = vm.runInNewContext(`${scriptSource}\nPreachingController;`, {
+      document: { getElementById: () => null, querySelector: () => null },
+      window: {
+        bibleAPI: {
+          preaching: {
+            getTransition: async () => 'blur',
+            setTransition: async (val) => {
+              setTransitionCalls.push(val);
+              return val;
+            },
+            projectSlide: async (id, idx, mode, trans) => {
+              projectCalls.push({ id, idx, mode, trans });
+            }
+          }
+        }
+      },
+      localStorage: {
+        _s: new Map(),
+        getItem(k) { return this._s.has(k) ? this._s.get(k) : null; },
+        setItem(k, v) { this._s.set(k, String(v)); }
+      },
+      console
+    });
+
+    const ctrl = Object.create(PreachingController.prototype);
+    ctrl.selectTransition = selectEl;
+    ctrl.slidesContainer = {
+      querySelector: (sel) => (sel === '.deck-slide-card.active' ? fakeCard : null),
+      querySelectorAll: () => []
+    };
+    ctrl.currentPreaching = { id: 1, title: 'Sermón', slide_count: 4, slides: [] };
+    ctrl.activeSlideIndex = 1;
+    ctrl.currentRenderMode = 'original';
+    ctrl.liveStatusRef = {};
+    ctrl.liveStatusBadge = { classList: { add() {} } };
+
+    const loaded = await ctrl.loadSavedTransition();
+    assert.equal(loaded, 'blur');
+    assert.equal(selectEl.value, 'blur');
+
+    await ctrl.updateSlideTransition('flip');
+    assert.deepEqual(setTransitionCalls, ['flip']);
+    assert.equal(ctrl.slideTransition, 'flip');
+    assert.equal(selectEl.value, 'flip');
+    assert.equal(cardClasses.has('preview-anim-flip'), true);
+
+    await ctrl.projectCurrentSlide();
+    assert.equal(projectCalls.length, 1);
+    assert.deepEqual(projectCalls[0], { id: 1, idx: 1, mode: 'original', trans: 'flip' });
   });
 });

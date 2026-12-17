@@ -24,9 +24,10 @@
       <div id="refBottom" class="projection-reference pos-bottom" style="display: none;"></div>
     </main>
 
-    <!-- Capa de Diapositiva del Predicador (Fiel al 100% con Colores, Fondos y Gráficos Originales) -->
+    <!-- Capa de Diapositiva del Predicador (Fiel al 100% con Colores, Fondos, Gráficos Originales y Transiciones 60 FPS) -->
     <div id="slideLayer" class="projection-slide-layer" style="display: none;">
-      <img id="slideImg" class="projection-slide-img" alt="Diapositiva del Predicador">
+      <img id="slideImgBack" class="projection-slide-img slide-buffer-back" alt="" aria-hidden="true" style="display: none;">
+      <img id="slideImg" class="projection-slide-img slide-buffer-front" alt="Diapositiva del Predicador">
     </div>
 
     <!-- Capa de Spots Multimedia (Videos e Imágenes 4K) -->

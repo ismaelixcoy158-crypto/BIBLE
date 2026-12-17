@@ -31,6 +31,7 @@ Permitir a pastores y predicadores proyectar sus sermones y presentaciones prepa
 - Explorador e importador local de presentaciones.
 - Mosaico de diapositivas con numeración y vista previa en miniatura.
 - Controles de avance: `Flecha Derecha` (Siguiente), `Flecha Izquierda` (Anterior).
+- **Selector de Animaciones al Cambiar de Diapositiva (`#selectPreachingTransition`):** Incluye **6 animaciones fluidas a 60 FPS por GPU** (`Desvanecer`, `Deslizar Lateral` con dirección automática adelante/atrás, `Zoom Suave`, `Subir Suave`, `Enfoque Difuminado` y `Giro 3D`) además de `Sin Animación`. Funciona tanto en modo *Mantener Original* mediante doble buffer (`#slideImgBack` + `#slideImg` sin parpadeo negro) como en *Fondo del Culto*, incluso al avanzar desde el Control Remoto Móvil, y se persiste automáticamente en SQLite (`settings: preaching_slide_transition`).
 - Indicador visual de diapositiva proyectada en vivo.
 - Pausa y reanudación de la presentación.
 

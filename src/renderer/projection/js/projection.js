@@ -19,7 +19,204 @@ document.addEventListener('DOMContentLoaded', async () => {
   const spotYoutube = document.getElementById('spotYoutube');
   const spotImage = document.getElementById('spotImage');
   const slideLayer = document.getElementById('slideLayer');
+  const slideImgBack = document.getElementById('slideImgBack');
   const slideImg = document.getElementById('slideImg');
+
+  const SLIDE_ANIMATION_CLASSES = [
+    'slide-enter-fade', 'slide-exit-fade',
+    'slide-enter-slide-forward', 'slide-exit-slide-forward',
+    'slide-enter-slide-backward', 'slide-exit-slide-backward',
+    'slide-enter-zoom', 'slide-exit-zoom',
+    'slide-enter-push-up-forward', 'slide-exit-push-up-forward',
+    'slide-enter-push-up-backward', 'slide-exit-push-up-backward',
+    'slide-enter-blur', 'slide-exit-blur',
+    'slide-enter-flip-forward', 'slide-exit-flip-forward',
+    'slide-enter-flip-backward', 'slide-exit-flip-backward'
+  ];
+
+  const SLIDE_TRANSITION_MAP = {
+    fade: {
+      forward: { enter: 'slide-enter-fade', exit: 'slide-exit-fade' },
+      backward: { enter: 'slide-enter-fade', exit: 'slide-exit-fade' }
+    },
+    slide: {
+      forward: { enter: 'slide-enter-slide-forward', exit: 'slide-exit-slide-forward' },
+      backward: { enter: 'slide-enter-slide-backward', exit: 'slide-exit-slide-backward' }
+    },
+    zoom: {
+      forward: { enter: 'slide-enter-zoom', exit: 'slide-exit-zoom' },
+      backward: { enter: 'slide-enter-zoom', exit: 'slide-exit-zoom' }
+    },
+    'push-up': {
+      forward: { enter: 'slide-enter-push-up-forward', exit: 'slide-exit-push-up-forward' },
+      backward: { enter: 'slide-enter-push-up-backward', exit: 'slide-exit-push-up-backward' }
+    },
+    blur: {
+      forward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' },
+      backward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' }
+    },
+    flip: {
+      forward: { enter: 'slide-enter-flip-forward', exit: 'slide-exit-flip-forward' },
+      backward: { enter: 'slide-enter-flip-backward', exit: 'slide-exit-flip-backward' }
+    }
+  };
+
+  let slideAnimToken = 0;
+  let slideCleanupTimer = null;
+  let contentSlideCleanupTimer = null;
+  let lastSlideTransitionKey = null;
+  let lastOriginalSlideUrl = '';
+  let lastWasPreachingOriginalVisible = false;
+
+  function clearSlideAnimClasses(el) {
+    if (!el || !el.classList) return;
+    el.classList.remove(...SLIDE_ANIMATION_CLASSES);
+  }
+
+  function resetPreachingSlideTransitionState({ hideLayer = false } = {}) {
+    slideAnimToken += 1;
+    if (slideCleanupTimer) {
+      clearTimeout(slideCleanupTimer);
+      slideCleanupTimer = null;
+    }
+    if (contentSlideCleanupTimer) {
+      clearTimeout(contentSlideCleanupTimer);
+      contentSlideCleanupTimer = null;
+    }
+    clearSlideAnimClasses(slideImg);
+    clearSlideAnimClasses(slideImgBack);
+    clearSlideAnimClasses(contentLayer);
+    if (slideImg) slideImg.style.opacity = '';
+    if (slideImgBack) {
+      slideImgBack.style.display = 'none';
+      slideImgBack.removeAttribute('src');
+    }
+    if (hideLayer && slideLayer) {
+      slideLayer.style.display = 'none';
+    }
+    lastSlideTransitionKey = null;
+    lastOriginalSlideUrl = '';
+    lastWasPreachingOriginalVisible = false;
+  }
+
+  function waitForImageReady(img, maxWaitMs = 55) {
+    if (!img) return Promise.resolve();
+    if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        img.removeEventListener('load', done);
+        img.removeEventListener('error', done);
+        resolve();
+      };
+      const timer = setTimeout(done, maxWaitMs);
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+      if (typeof img.decode === 'function') {
+        img.decode().then(done).catch(() => {});
+      }
+    });
+  }
+
+  async function renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction }) {
+    if (!slideLayer || !slideImg) return;
+    slideLayer.style.display = 'flex';
+
+    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
+    if (!shouldAnimate || !spec) {
+      if (slideCleanupTimer) {
+        clearTimeout(slideCleanupTimer);
+        slideCleanupTimer = null;
+      }
+      clearSlideAnimClasses(slideImg);
+      clearSlideAnimClasses(slideImgBack);
+      slideImg.style.opacity = '';
+      if (slideImgBack) {
+        slideImgBack.style.display = 'none';
+        slideImgBack.removeAttribute('src');
+      }
+      if (slideImg.src !== slideUrl) {
+        slideImg.src = slideUrl;
+      }
+      lastOriginalSlideUrl = slideUrl;
+      lastWasPreachingOriginalVisible = true;
+      return;
+    }
+
+    const token = ++slideAnimToken;
+    if (slideCleanupTimer) {
+      clearTimeout(slideCleanupTimer);
+      slideCleanupTimer = null;
+    }
+    clearSlideAnimClasses(slideImg);
+    clearSlideAnimClasses(slideImgBack);
+
+    const hasOutgoingSlide = Boolean(
+      lastWasPreachingOriginalVisible &&
+      lastOriginalSlideUrl &&
+      lastOriginalSlideUrl !== slideUrl &&
+      slideImgBack
+    );
+
+    if (hasOutgoingSlide) {
+      if (slideImgBack.src !== lastOriginalSlideUrl) {
+        slideImgBack.src = lastOriginalSlideUrl;
+      }
+      slideImgBack.style.display = 'block';
+    } else if (slideImgBack) {
+      slideImgBack.style.display = 'none';
+    }
+
+    const changingSrc = slideImg.src !== slideUrl;
+    if (changingSrc) {
+      slideImg.style.opacity = '0';
+      slideImg.src = slideUrl;
+      await waitForImageReady(slideImg, 55);
+      if (token !== slideAnimToken) return;
+      slideImg.style.opacity = '';
+    }
+
+    void slideLayer.offsetWidth;
+    slideImg.classList.add(spec.enter);
+    if (hasOutgoingSlide && slideImgBack) {
+      slideImgBack.classList.add(spec.exit);
+    }
+
+    lastOriginalSlideUrl = slideUrl;
+    lastWasPreachingOriginalVisible = true;
+
+    slideCleanupTimer = setTimeout(() => {
+      if (token !== slideAnimToken) return;
+      clearSlideAnimClasses(slideImg);
+      clearSlideAnimClasses(slideImgBack);
+      if (slideImgBack) {
+        slideImgBack.style.display = 'none';
+        slideImgBack.removeAttribute('src');
+      }
+      slideCleanupTimer = null;
+    }, 620);
+  }
+
+  function triggerPreachingContentTransition({ shouldAnimate, transitionName, direction }) {
+    if (!contentLayer) return;
+    if (contentSlideCleanupTimer) {
+      clearTimeout(contentSlideCleanupTimer);
+      contentSlideCleanupTimer = null;
+    }
+    clearSlideAnimClasses(contentLayer);
+    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
+    if (!shouldAnimate || !spec) return;
+
+    void contentLayer.offsetWidth;
+    contentLayer.classList.add(spec.enter);
+    contentSlideCleanupTimer = setTimeout(() => {
+      clearSlideAnimClasses(contentLayer);
+      contentSlideCleanupTimer = null;
+    }, 620);
+  }
   const bgAmbientLayer = document.getElementById('bgAmbientLayer');
   const bgVideoLayer = document.getElementById('bgVideoLayer');
   const bgScrim = document.getElementById('bgScrim');
@@ -274,8 +471,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (state.activeContent) {
       // Manejo específico del módulo de Spots Multimedia (Videos e Imágenes)
       if (state.activeContent.module === 'spots') {
+        resetPreachingSlideTransitionState({ hideLayer: true });
         contentLayer.style.display = 'none';
-        if (slideLayer) slideLayer.style.display = 'none';
         if (bgScrim) bgScrim.style.opacity = '0';
         mediaSpotLayer.style.display = 'flex';
 
@@ -341,8 +538,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       // Manejo específico del módulo de Ruleta Dinámica
       if (state.activeContent.module === 'roulette') {
+        resetPreachingSlideTransitionState({ hideLayer: true });
         contentLayer.style.display = 'none';
-        if (slideLayer) slideLayer.style.display = 'none';
         if (bgScrim) bgScrim.style.opacity = '0.3';
 
         const wheelScale = Math.max(70, Math.min(140, Number(state.activeContent.wheelScale) || 100));
@@ -398,30 +595,46 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (projSpinAnimId) cancelAnimationFrame(projSpinAnimId);
       stopConfetti();
 
-      // Manejo del módulo de Predicaciones: Modo Original vs Fondo del Culto
+      // Manejo del módulo de Predicaciones: Modo Original vs Fondo del Culto (con animaciones configurables)
       if (state.activeContent.module === 'preaching') {
         const renderMode = state.activeContent.renderMode || 'original';
         const slideUrl = state.activeContent.slideUrl;
+        const transitionName = state.activeContent.slideTransition || 'fade';
+        const direction = state.activeContent.transitionDirection === -1 ? 'backward' : 'forward';
+        const changeToken = state.activeContent.slideChangeToken !== undefined
+          ? `tok:${state.activeContent.slideChangeToken}`
+          : `${state.activeContent.preachingId || ''}:${state.activeContent.slideIndex ?? ''}:${slideUrl || state.activeContent.text || ''}:${renderMode}`;
+        const shouldAnimate = changeToken !== lastSlideTransitionKey;
+        lastSlideTransitionKey = changeToken;
 
         if (renderMode === 'original' && slideUrl) {
-          // MODO MANTENER ORIGINAL: Proyecta la diapositiva literal del predicador al 100%
+          // MODO MANTENER ORIGINAL: Proyecta la diapositiva literal del predicador con transición suave 60 FPS
+          clearSlideAnimClasses(contentLayer);
           contentLayer.style.display = 'none';
-          if (slideLayer) {
-            slideLayer.style.display = 'flex';
-            if (slideImg && slideImg.src !== slideUrl) {
-              slideImg.src = slideUrl;
-            }
-          }
           if (bgScrim) bgScrim.style.opacity = '0';
+          renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction });
           return;
         } else {
-          // MODO FONDO DEL CULTO: Oculta la imagen fija y proyecta el texto/bosquejo con el fondo del culto
+          // MODO FONDO DEL CULTO: Oculta la imagen fija y proyecta el texto/bosquejo animado sobre el fondo del culto
+          if (slideCleanupTimer) {
+            clearTimeout(slideCleanupTimer);
+            slideCleanupTimer = null;
+          }
+          clearSlideAnimClasses(slideImg);
+          clearSlideAnimClasses(slideImgBack);
+          if (slideImgBack) {
+            slideImgBack.style.display = 'none';
+            slideImgBack.removeAttribute('src');
+          }
+          lastOriginalSlideUrl = '';
+          lastWasPreachingOriginalVisible = false;
           if (slideLayer) slideLayer.style.display = 'none';
           if (bgScrim) bgScrim.style.opacity = '1';
           contentLayer.style.display = 'flex';
+          triggerPreachingContentTransition({ shouldAnimate, transitionName, direction });
         }
       } else {
-        if (slideLayer) slideLayer.style.display = 'none';
+        resetPreachingSlideTransitionState({ hideLayer: true });
         if (bgScrim) bgScrim.style.opacity = '1';
         contentLayer.style.display = 'flex';
       }

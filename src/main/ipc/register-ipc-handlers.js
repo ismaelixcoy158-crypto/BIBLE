@@ -396,8 +396,16 @@ function registerIpcHandlers() {
     return preachingService.updateRenderMode(id, renderMode);
   });
 
-  ipcMain.handle('preaching:project-slide', async (_event, { preachingId, slideIndex, renderMode }) => {
-    return preachingService.projectSlide(preachingId, slideIndex, renderMode);
+  ipcMain.handle('preaching:project-slide', async (_event, { preachingId, slideIndex, renderMode, slideTransition }) => {
+    return preachingService.projectSlide(preachingId, slideIndex, renderMode, slideTransition);
+  });
+
+  ipcMain.handle('preaching:get-transition', async () => {
+    return preachingService.getSlideTransition();
+  });
+
+  ipcMain.handle('preaching:set-transition', async (_event, transition) => {
+    return preachingService.setSlideTransition(transition);
   });
 
   ipcMain.handle('preaching:resume', async () => {

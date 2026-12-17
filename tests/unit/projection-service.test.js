@@ -210,5 +210,31 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.match(chorusesHtml, /id="btnChorusRefFontInc"/);
     assert.match(preachingHtml, /id="btnPreachingRefFontInc"/);
   });
+
+  await t.test('Predicación soporta al menos 5 animaciones configurables en IPC, Preload, UI y doble buffer en Proyección', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '../..');
+
+    const ipc = fs.readFileSync(path.join(root, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const preload = fs.readFileSync(path.join(root, 'src/preload/preload.js'), 'utf8');
+    const projHtml = fs.readFileSync(path.join(root, 'src/renderer/projection/projection.html'), 'utf8');
+    const projCss = fs.readFileSync(path.join(root, 'src/renderer/projection/css/projection.css'), 'utf8');
+    const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const preachingHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/preaching.html'), 'utf8');
+
+    assert.match(ipc, /preaching:get-transition/);
+    assert.match(ipc, /preaching:set-transition/);
+    assert.match(preload, /getTransition/);
+    assert.match(preload, /setTransition/);
+    assert.match(projHtml, /id="slideImgBack"/);
+    assert.match(preachingHtml, /id="selectPreachingTransition"/);
+
+    for (const anim of ['fade', 'slide', 'zoom', 'push-up', 'blur', 'flip']) {
+      assert.match(preachingHtml, new RegExp(`value="${anim}"`));
+      assert.match(projCss, new RegExp(`slide-enter-${anim}`));
+      assert.match(projJs, new RegExp(`['"]?${anim}['"]?:`));
+    }
+  });
 });
 

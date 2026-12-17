@@ -12,6 +12,7 @@ export class PreachingController {
     this.activeSlideIndex = 0;
     this.isProjecting = false;
     this.currentRenderMode = 'original'; // 'original' | 'church_bg'
+    this.slideTransition = this.readSavedTransition();
 
     // Elementos DOM principales
     this.listContainer = document.getElementById('presentationsListContainer');
@@ -34,9 +35,10 @@ export class PreachingController {
     this.btnDelete = document.getElementById('btnDeletePreaching');
     this.btnSwitchBible = document.getElementById('btnSwitchToBible');
 
-    // Selector de modo de fondo (Original vs Fondo del Culto)
+    // Selector de modo de fondo (Original vs Fondo del Culto) y animación entre diapositivas
     this.btnModeOriginal = document.getElementById('btnModeOriginal');
     this.btnModeChurchBg = document.getElementById('btnModeChurchBg');
+    this.selectTransition = document.getElementById('selectPreachingTransition');
 
     // Elementos de la Barra Inferior Estandarizada
     this.liveStatusBadge = document.getElementById('liveStatusBadgePreaching');
@@ -84,7 +86,77 @@ export class PreachingController {
     await this.toolbar.init();
     this.bgPicker = this.toolbar.bgPicker;
 
-    await this.loadPresentations();
+    await Promise.all([
+      this.loadSavedTransition(),
+      this.loadPresentations()
+    ]);
+  }
+
+  readSavedTransition() {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+        const saved = localStorage.getItem('preaching_slide_transition');
+        if (saved) return saved;
+      }
+    } catch {}
+    return 'fade';
+  }
+
+  async loadSavedTransition() {
+    let chosen = this.readSavedTransition();
+    try {
+      if (typeof window.bibleAPI?.preaching?.getTransition === 'function') {
+        const ipcVal = await window.bibleAPI.preaching.getTransition();
+        if (ipcVal) chosen = ipcVal;
+      }
+    } catch (err) {
+      console.warn('[PreachingController] No se pudo consultar transición guardada:', err);
+    }
+    this.slideTransition = chosen || 'fade';
+    if (this.selectTransition) {
+      this.selectTransition.value = this.slideTransition;
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem('preaching_slide_transition', this.slideTransition);
+      }
+    } catch {}
+    return this.slideTransition;
+  }
+
+  previewTransitionInGrid(transition) {
+    const activeCard = this.slidesContainer?.querySelector?.('.deck-slide-card.active');
+    if (!activeCard || !activeCard.classList) return;
+    const classes = [
+      'preview-anim-fade', 'preview-anim-slide', 'preview-anim-zoom',
+      'preview-anim-push-up', 'preview-anim-blur', 'preview-anim-flip'
+    ];
+    activeCard.classList.remove(...classes);
+    if (!transition || transition === 'none') return;
+    void activeCard.offsetWidth;
+    activeCard.classList.add(`preview-anim-${transition}`);
+  }
+
+  async updateSlideTransition(newTransition) {
+    let normalized = String(newTransition || 'fade').trim() || 'fade';
+    try {
+      if (typeof window.bibleAPI?.preaching?.setTransition === 'function') {
+        normalized = await window.bibleAPI.preaching.setTransition(normalized);
+      }
+    } catch (err) {
+      console.warn('[PreachingController] Error guardando animación:', err);
+    }
+    this.slideTransition = normalized || 'fade';
+    if (this.selectTransition) {
+      this.selectTransition.value = this.slideTransition;
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem('preaching_slide_transition', this.slideTransition);
+      }
+    } catch {}
+    this.previewTransitionInGrid(this.slideTransition);
+    return this.slideTransition;
   }
 
   async loadPresentations() {
@@ -313,7 +385,8 @@ export class PreachingController {
     await window.bibleAPI.preaching.projectSlide(
       this.currentPreaching.id,
       this.activeSlideIndex,
-      this.currentRenderMode
+      this.currentRenderMode,
+      this.slideTransition || 'fade'
     );
 
     this.isProjecting = true;
@@ -433,9 +506,12 @@ export class PreachingController {
       this.inputSearch?.focus();
     });
 
-    // Alternancia de modo: Original vs Fondo del Culto
+    // Alternancia de modo: Original vs Fondo del Culto y selector de animación
     this.btnModeOriginal?.addEventListener('click', () => this.switchRenderMode('original'));
     this.btnModeChurchBg?.addEventListener('click', () => this.switchRenderMode('church_bg'));
+    this.selectTransition?.addEventListener('change', () => {
+      this.updateSlideTransition(this.selectTransition.value);
+    });
 
     // Botón de alternancia rápida a la Biblia
     this.btnSwitchBible?.addEventListener('click', () => {
