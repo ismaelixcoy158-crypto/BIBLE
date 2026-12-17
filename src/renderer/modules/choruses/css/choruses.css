@@ -95,6 +95,33 @@
   color: var(--text-muted);
 }
 
+.btn-always-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+
+.btn-always-online:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.btn-always-online.active {
+  background: var(--accent-surface);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
 /* Pestañas Principales: Coros, Favoritos y Repertorio */
 .category-filter-tabs {
   display: flex;
@@ -854,4 +881,9 @@
   border-color: var(--accent-primary);
   background: var(--accent-surface);
   box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.online-section-divider {
+  border-top: 1px solid var(--border-default);
+  margin-top: 6px;
 }

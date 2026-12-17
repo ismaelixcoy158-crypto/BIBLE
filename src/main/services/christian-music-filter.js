@@ -209,10 +209,7 @@ const SECULAR_BLOCKED_PHRASES = [
   'don omar', 'tego calderon', 'wisin y yandel', 'manuel turizo', 'las mananitas',
   'happy birthday', 'feliz cumpleanos', 'real madrid', 'barcelona fc',
   'el chavo del ocho', 'gta san andreas', 'free fire', 'club nocturno', 'night club',
-  'little jesus', 'jay santos', 'mambo para bailar', 'baila conmigo',
-  'micro tdh', 'elena rose', 'pedro capo', 'la santa grifa', 'santa grifa',
-  'dread mar i', 'banda el recodo', 'sofia gala', 'canserbero', 'soulrap',
-  'demon slayer', 'shinobu', 'inosuke'
+  'little jesus', 'jay santos', 'mambo para bailar', 'baila conmigo'
 ];
 
 // Artistas seculares inequívocos, vulgaridades, temas profanos o no musicales
@@ -413,7 +410,7 @@ function analyzeChristianQuery(rawQuery, options = {}) {
   let christianArtistMatch = false;
   for (const artistPhrase of ARTIST_PHRASES_NORM) {
     if (containsNormalizedPhrase(rawNorm, rawPadded, artistPhrase) ||
-        containsNormalizedPhrase(corrNorm, corrPadded, artistPhrase)) {
+      containsNormalizedPhrase(corrNorm, corrPadded, artistPhrase)) {
       christianArtistMatch = true;
       break;
     }
@@ -422,7 +419,7 @@ function analyzeChristianQuery(rawQuery, options = {}) {
   let famousFragmentMatch = false;
   for (const famousPhrase of FAMOUS_PHRASES_NORM) {
     if (containsNormalizedPhrase(rawNorm, rawPadded, famousPhrase) ||
-        containsNormalizedPhrase(corrNorm, corrPadded, famousPhrase)) {
+      containsNormalizedPhrase(corrNorm, corrPadded, famousPhrase)) {
       famousFragmentMatch = true;
       break;
     }
@@ -440,7 +437,7 @@ function analyzeChristianQuery(rawQuery, options = {}) {
   // Evaluar bloqueo secular duro por frases completas
   for (const secPhrase of SECULAR_PHRASES_NORM) {
     if (containsNormalizedPhrase(rawNorm, rawPadded, secPhrase) ||
-        containsNormalizedPhrase(corrNorm, corrPadded, secPhrase)) {
+      containsNormalizedPhrase(corrNorm, corrPadded, secPhrase)) {
       hardSecularBlocked = true;
       break;
     }
@@ -632,8 +629,154 @@ function scoreCandidateChristianAffinity(cand) {
  * Verifica sobre la canción ya hidratada (título + artista + álbum + letra completa)
  * que realmente pertenezca al catálogo cristiano y descarta filtraciones seculares.
  */
+const NON_LATIN_SCRIPT_REGEX = /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+const NON_SPANISH_LATIN_DIACRITICS_REGEX = /[ãõçêôàâîûèìòäöß]/i;
+const PORTUGUESE_TITLE_DIACRITICS_REGEX = /[ãõçêô]/i;
+const SPANISH_ACCENT_REGEX = /[áéíóúüñ¡¿]/gi;
+
+const FOREIGN_VERSION_TITLE_REGEX = /\b(?:english version|version en ingles|version ingles|versao(?:\s+em)?\s+portugues|portuguese version|french version|version francaise|deutsche version|italian version|ao vivo|acoustic version)\b/;
+
+const PORTUGUESE_EXCLUSIVE_TOKENS = new Set([
+  'nao', 'voce', 'voces', 'entao', 'coracao', 'cancao', 'bencao', 'graca',
+  'louvor', 'louvores', 'louvar', 'irmao', 'irmaos', 'irma', 'tambem',
+  'ainda', 'tudo', 'meu', 'meus', 'teu', 'teus', 'seu', 'seus', 'nosso',
+  'nossos', 'nossa', 'nossas', 'senhor', 'deus', 'ceu', 'ceus', 'muito',
+  'muitos', 'muita', 'muitas', 'estou', 'vem', 'quero', 'posso', 'somente',
+  'fazer', 'faz', 'minha', 'minhas', 'eles', 'elas', 'comigo', 'pra', 'pro',
+  'pela', 'pelas', 'pelos', 'sempre', 'onde', 'ninguem', 'alguem', 'quem',
+  'assim', 'agora', 'hoje', 'amanha', 'ontem', 'sao', 'teus', 'minha', 'teu'
+]);
+
+const FRENCH_EXCLUSIVE_TOKENS = new Set([
+  'dieu', 'seigneur', 'louange', 'toujours', 'jamais', 'pourquoi',
+  'avec', 'dans', 'nous', 'vous', 'suis', 'etre', 'notre', 'votre'
+]);
+
+const ITALIAN_EXCLUSIVE_TOKENS = new Set([
+  'signore', 'grazia', 'lode', 'cuore', 'perche', 'oggi',
+  'abbiamo', 'nostro', 'vostro'
+]);
+
+const GERMAN_EXCLUSIVE_TOKENS = new Set([
+  'herr', 'gott', 'danke', 'heilig', 'liebe', 'immer',
+  'nicht', 'mein', 'dein', 'unser', 'wir', 'und', 'ich'
+]);
+
+const SPANISH_LYRIC_TOKENS = new Set([
+  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al',
+  'en', 'con', 'por', 'para', 'sin', 'sobre', 'entre', 'hasta', 'desde',
+  'hacia', 'y', 'pero', 'sino', 'porque', 'que', 'quien', 'como', 'cuando',
+  'donde', 'cual', 'cuanto', 'si', 'yo', 'tu', 'usted', 'nosotros', 'ellos',
+  'ellas', 'mi', 'mis', 'tus', 'su', 'sus', 'nuestro', 'nuestra', 'nuestros',
+  'nuestras', 'te', 'se', 'nos', 'os', 'le', 'les', 'lo', 'este', 'esta',
+  'estos', 'estas', 'ese', 'esa', 'esos', 'esas', 'aquel', 'aquella', 'todo',
+  'toda', 'todos', 'todas', 'nada', 'nadie', 'algo', 'alguien', 'siempre',
+  'nunca', 'jamas', 'hoy', 'ahora', 'aqui', 'alli', 'alla', 'mas', 'muy',
+  'tan', 'tanto', 'tanta', 'es', 'son', 'soy', 'eres', 'somos', 'era', 'fue',
+  'fui', 'sera', 'ser', 'estan', 'estoy', 'estas', 'estamos', 'hay', 'tengo',
+  'tienes', 'tiene', 'tenemos', 'tienen', 'quiero', 'quieres', 'quiere',
+  'puedo', 'puedes', 'puede', 'amo', 'amas', 'ama', 'amaste', 'adoro',
+  'adoras', 'adora', 'adorare', 'vemos', 'mover', 'mereces', 'merezco',
+  'dios', 'senor', 'cristo', 'espiritu', 'gloria', 'gracia', 'amor', 'vida',
+  'rey', 'cielo', 'cielos', 'tierra', 'corazon', 'alma', 'manos', 'nombre',
+  'santo', 'santa', 'eterno', 'eterna', 'fiel', 'digno', 'digna', 'fuego',
+  'poder', 'luz', 'camino', 'verdad', 'alabanza', 'alabar', 'cantar', 'canto',
+  'cantare', 'exaltar', 'exaltare', 'bendito', 'aleluya'
+]);
+
+const ENGLISH_LYRIC_TOKENS = new Set([
+  'the', 'and', 'you', 'your', 'yours', 'youre', 'youve', 'youll', 'youd',
+  'my', 'mine', 'im', 'ive', 'ill', 'id', 'we', 'our', 'ours', 'us', 'weve',
+  'he', 'his', 'him', 'hes', 'she', 'her', 'hers', 'shes', 'they', 'their',
+  'them', 'theyre', 'this', 'that', 'thats', 'these', 'those', 'is', 'are',
+  'was', 'were', 'be', 'been', 'being', 'am', 'have', 'has', 'had', 'do',
+  'does', 'did', 'will', 'would', 'shall', 'should', 'can', 'could', 'may',
+  'might', 'must', 'not', 'dont', 'doesnt', 'didnt', 'cant', 'wont', 'isnt',
+  'arent', 'with', 'from', 'for', 'of', 'at', 'by', 'into', 'onto', 'upon',
+  'out', 'off', 'up', 'down', 'all', 'every', 'each', 'when', 'where', 'what',
+  'which', 'who', 'whom', 'whose', 'how', 'why', 'because', 'here', 'there',
+  'always', 'never', 'forever', 'forevermore', 'now', 'then', 'just', 'only',
+  'even', 'though', 'lord', 'god', 'christ', 'praise', 'worship', 'heart',
+  'love', 'life', 'grace', 'spirit', 'heaven', 'holy', 'savior', 'saviour',
+  'king', 'worthy', 'name', 'light', 'fire', 'way', 'maker', 'miracle',
+  'worker', 'promise', 'keeper', 'darkness', 'oceans', 'feet', 'faith',
+  'fail', 'beneath', 'waves', 'call', 'sovereign', 'almighty', 'throne',
+  'glory', 'blessed', 'cross', 'blood', 'mercy', 'soul', 'hands', 'sing',
+  'singing', 'higher', 'greater', 'stronger', 'hallelujah', 'its', 'oh'
+]);
+
+function tokenizePlainWords(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .match(/[a-z]{2,}/g) || [];
+}
+
+function isSpanishWorshipText(item) {
+  const rawTitle = String(item?.title || '');
+  const rawLyrics = String(item?.lyrics || '');
+  if (!rawLyrics.trim()) return false;
+
+  if (NON_LATIN_SCRIPT_REGEX.test(rawTitle) || NON_LATIN_SCRIPT_REGEX.test(rawLyrics)) {
+    return false;
+  }
+
+  if (
+    PORTUGUESE_TITLE_DIACRITICS_REGEX.test(rawTitle)
+    || NON_SPANISH_LATIN_DIACRITICS_REGEX.test(rawLyrics)
+  ) {
+    return false;
+  }
+
+  const titleNorm = rawTitle
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (FOREIGN_VERSION_TITLE_REGEX.test(titleNorm)) {
+    return false;
+  }
+
+  const titleTokens = tokenizePlainWords(rawTitle);
+  for (const tok of titleTokens) {
+    if (PORTUGUESE_EXCLUSIVE_TOKENS.has(tok)) {
+      return false;
+    }
+  }
+
+  const lyricTokens = tokenizePlainWords(rawLyrics);
+  let ptHits = 0;
+  let frHits = 0;
+  let itHits = 0;
+  let deHits = 0;
+  let spanishHits = 0;
+  let englishHits = 0;
+
+  for (const tok of lyricTokens) {
+    if (PORTUGUESE_EXCLUSIVE_TOKENS.has(tok)) ptHits += 1;
+    if (FRENCH_EXCLUSIVE_TOKENS.has(tok)) frHits += 1;
+    if (ITALIAN_EXCLUSIVE_TOKENS.has(tok)) itHits += 1;
+    if (GERMAN_EXCLUSIVE_TOKENS.has(tok)) deHits += 1;
+    if (SPANISH_LYRIC_TOKENS.has(tok)) spanishHits += 1;
+    if (ENGLISH_LYRIC_TOKENS.has(tok)) englishHits += 1;
+  }
+
+  if (ptHits >= 2 || frHits >= 2 || itHits >= 2 || deHits >= 2) {
+    return false;
+  }
+
+  const accentMatches = rawLyrics.match(SPANISH_ACCENT_REGEX);
+  const accentBonus = accentMatches ? Math.min(5, accentMatches.length) : 0;
+  const effectiveSpanishHits = spanishHits + accentBonus;
+
+  return effectiveSpanishHits >= 2 && effectiveSpanishHits >= englishHits * 1.5;
+}
+
 function isVerifiedChristianSong(item) {
   if (!item?.title || !item?.lyrics) return false;
+  if (!isSpanishWorshipText(item)) return false;
 
   const titleNorm = normalizeSpanishText(item.title);
   const artistNorm = normalizeSpanishText(item.artist || '');
@@ -727,5 +870,6 @@ module.exports = {
   stripConversationalLyricPrefix,
   analyzeChristianQuery,
   scoreCandidateChristianAffinity,
+  isSpanishWorshipText,
   isVerifiedChristianSong
 };

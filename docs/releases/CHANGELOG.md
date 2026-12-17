@@ -4,6 +4,17 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.42] — 2026-12-17 (Alabanzas Web Siempre Visibles y Exclusivas en Español)
+
+### Idioma Español Estricto y Visibilidad Permanente de Internet (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`, `choruses.html`, `choruses.css`)
+- **Filtro Estricto Exclusivo de Español (`isSpanishWorshipText`):**
+  - Verifica al pre-filtrar candidatos (`fetchLetrasSolrCandidates`, `pushCandidate`, `fetchLetrasFallback`) y al validar letras descargadas (`isVerifiedChristianSong`) que la alabanza esté cantada en español, descartando inglés, portugués (`[ãõçêôà]`, `não`, `você`, `louvor`, `coração`, artistas brasileños), francés, alemán, italiano y alfabetos no latinos.
+  - Conserva traducciones en español con título internacional/bilingüe (ej. *Way Maker* con letra *«Aquí estás, te vemos mover...»*) y expande consultas sin términos españoles con `español` / `en español` en Letras.com Solr, LRCLIB, iTunes y YouTube.
+- **Resultados de Internet Siempre Visibles con Opción `🌐 Web` (`#btnAlwaysShowOnline`):**
+  - Incorporado botón de alternancia `🌐 Web` (activado por defecto y persistente en `localStorage`) en la barra de búsqueda de Coros para controlar si siempre se muestran sugerencias de Internet junto a las referencias locales.
+  - Reorganizado `renderOnlineSectionInMainList` y `#pickChorusModal` (`appendPickModalOnlineResults`) para no enterrar los resultados web debajo de 50 referencias locales: cuando la consulta coincide parcialmente o de forma dispersa se colocan al **inicio** de la lista, y cuando hay más de 3 coincidencias locales sólidas se insertan inmediatamente **después del top 3 local** en orden sincronizado 1:1 con el teclado.
+  - Si la búsqueda coincide fuertemente con un coro local guardado y no contiene términos seculares (`local_christian_match`), también habilita la consulta web con verificación cristiana estricta en español.
+
 ## [0.2.41] — 2026-12-17 (Búsqueda Real de Letras en Vivo con Letras Solr, Cláusulas y Limpieza de Artistas)
 
 ### Descubrimiento Web por Fragmento y Título (`choruses.repository.js`, `christian-music-filter.js`)

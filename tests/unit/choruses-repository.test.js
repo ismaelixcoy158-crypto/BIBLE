@@ -252,6 +252,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
         if (sel === '.btn-chorus-favorite') return collectByClass(el, 'btn-chorus-favorite');
         if (sel === '.online-loading-status') return collectByClass(el, 'online-loading-status');
         if (sel === '.online-results-header') return collectByClass(el, 'online-results-header');
+        if (sel === '.online-section-divider') return collectByClass(el, 'online-section-divider');
+        if (sel === '.local-section-header') return collectByClass(el, 'local-section-header');
         if (sel === '.online-item-card') return collectByClass(el, 'online-item-card');
         return [];
       };
@@ -470,6 +472,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     ctrl.searchInput = makeEl('input');
     ctrl.btnClearSearch = makeEl('button');
     ctrl.hudEnterPill = makeEl('span');
+    ctrl.btnAlwaysShowOnline = makeEl('button');
+    ctrl.alwaysShowOnline = true;
     ctrl.chorusesList = makeEl('div');
     ctrl.chorusCountHeader = makeEl('span');
     ctrl.detailTitle = makeEl('h3');
@@ -643,7 +647,8 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     await Promise.all([pendingPromise, enterPromise]);
     assert.equal(fuzzyCtrl.getStats().onlineCalls, 1, 'Debe esperar la consulta online en vuelo sin duplicar');
     assert.equal(fuzzyCtrl.ctrl.searchResultsItems.length, 2);
-    assert.equal(fuzzyCtrl.ctrl.activeSearchIndex, 1, 'Debe priorizar el resultado exacto de Internet sobre el parcial difuso');
+    assert.equal(fuzzyCtrl.ctrl.searchResultsItems[0].isOnline, true, 'El resultado exacto de Internet debe colocarse arriba cuando solo hay coincidencias locales difusas');
+    assert.equal(fuzzyCtrl.ctrl.activeSearchIndex, 0, 'Debe priorizar y enfocar el resultado exacto de Internet al inicio sobre el parcial difuso');
     assert.equal(fuzzyCtrl.ctrl.currentChorus.title, 'Hermoso Eres (Marcos Witt)');
 
     // 3. Coincidencia local fuerte (todas las palabras) + Enter debe proyectar al instante sin bloquearse en red
@@ -1382,6 +1387,141 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
       repo.delete(scattered.id);
       repo.delete(targetByLyric.id);
     }
+  });
+
+  await t.test('ChorusesRepository.searchOnline filtra estrictamente alabanzas cristianas en español (rechaza inglés, portugués y otros idiomas)', async () => {
+    const { isSpanishWorshipText } = require('../../src/main/services/christian-music-filter');
+
+    assert.equal(isSpanishWorshipText({
+      title: 'No Hay Lugar Más Alto',
+      lyrics: 'A tus pies arde mi corazón, no hay lugar más alto que estar a tus pies'
+    }), true);
+    assert.equal(isSpanishWorshipText({
+      title: 'Way Maker',
+      lyrics: 'Aquí estás te vemos mover te adoraré, milagroso abres camino'
+    }), true, 'Debe aceptar títulos internacionales si la letra está en español');
+
+    assert.equal(isSpanishWorshipText({
+      title: 'Way Maker',
+      lyrics: 'You are here moving in our midst I worship You, miracle worker promise keeper'
+    }), false, 'Debe rechazar alabanzas con letra en inglés');
+    assert.equal(isSpanishWorshipText({
+      title: 'Não Há Lugar Mais Alto',
+      lyrics: 'Aos teus pés queima o meu coração, não há lugar mais alto meu Senhor'
+    }), false, 'Debe rechazar canciones en portugués');
+    assert.equal(isSpanishWorshipText({
+      title: 'Seigneur Tu Es Bon',
+      lyrics: 'Dieu tout puissant toujours je te loue avec mon coeur'
+    }), false, 'Debe rechazar francés');
+    assert.equal(isSpanishWorshipText({
+      title: 'Herr Du Bist Gut',
+      lyrics: 'Gott ich danke dir und preise deinen Namen immer'
+    }), false, 'Debe rechazar alemán');
+    assert.equal(isSpanishWorshipText({
+      title: 'Свят Господь',
+      lyrics: 'Свят Господь Бог Всемогущий'
+    }), false, 'Debe rechazar alfabetos no latinos');
+
+    const originalFetch = globalThis.fetch;
+    const requestedUrls = [];
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      requestedUrls.push(s);
+      if (s.includes('lrclib.net/api/search')) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              trackName: 'Way Maker',
+              artistName: 'Leeland',
+              plainLyrics: 'You are here moving in our midst, I worship You, You are Way Maker Miracle Worker'
+            },
+            {
+              trackName: 'Não Há Lugar Mais Alto',
+              artistName: 'Gabriela Rocha',
+              plainLyrics: 'Aos teus pés queima o meu coração, não há outro Senhor'
+            },
+            {
+              trackName: 'Way Maker (Aquí Estás)',
+              artistName: 'Priscilla Bueno',
+              plainLyrics: 'Aquí estás, te vemos mover, te adoraré Señor Jesús'
+            }
+          ]
+        };
+      }
+      if (s.includes('solr.sscdn.co/letras/m1')) {
+        return {
+          ok: true,
+          text: async () => 'LetrasSug(' + JSON.stringify({
+            response: {
+              docs: [
+                { txt: 'Não Há Lugar Mais Alto', art: 'Fernandinho', dns: 'fernandinho', url: 'nao-ha-lugar', g: 'Gospel/Religioso', t: '2' }
+              ]
+            }
+          }) + ')'
+        };
+      }
+      return { ok: false, json: async () => null, text: async () => '' };
+    };
+
+    try {
+      const langRes = await repo.searchOnline('way maker');
+      assert.equal(langRes.length, 1, 'Solo debe conservar la versión con letra en español');
+      assert.equal(langRes[0].title, 'Way Maker (Aquí Estás)');
+      assert.ok(
+        requestedUrls.some((u) => u.includes('way%20maker%20espa%C3%B1ol')),
+        'Debe reforzar búsquedas sin términos españoles añadiendo español'
+      );
+      assert.ok(
+        !requestedUrls.some((u) => u.includes('fernandinho/nao-ha-lugar')),
+        'No debe hidratar candidatos en portugués detectados desde Solr'
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  await t.test('ChorusesController mantiene opción Web siempre visible al inicio o tras top 3 referencias y permite alternarla', async () => {
+    const manyLocal = Array.from({ length: 6 }, (_, i) => ({
+      id: 100 + i,
+      title: `Amor Eterno ${i + 1}`,
+      lyrics: `Tu amor me sostiene cada día (${i + 1})`
+    }));
+
+    const { ctrl, getStats } = createMockChorusesController({
+      searchSpontaneous: async () => manyLocal,
+      searchOnline: async () => ([
+        {
+          title: 'Por Siempre Amor',
+          artist: 'Marco Barrientos',
+          lyrics: 'Por siempre tu amor cantaré Señor',
+          slides: ['Por siempre tu amor cantaré Señor'],
+          match_snippet: 'Por siempre tu amor',
+          isOnline: true
+        }
+      ])
+    });
+
+    ctrl.searchInput.value = 'amor eterno';
+    await ctrl.executeChorusSearch('amor eterno', ++ctrl.searchRequestSeq, { immediateOnline: true, awaitStrongLocalOnline: true });
+    assert.equal(ctrl.searchResultsItems.length, 7);
+    assert.equal(ctrl.searchResultsItems[0].id, 100, 'Con coincidencia local fuerte conserva el top 3 local arriba');
+    assert.equal(ctrl.searchResultsItems[3].isOnline, true, 'Con >3 referencias locales debe insertar Internet visible justo después de las primeras 3');
+
+    const domCards = ctrl.chorusesList.querySelectorAll('.chorus-item-card');
+    assert.equal(domCards.length, 7);
+    assert.equal(domCards[3].classList.contains('online-item-card'), true, 'Orden del DOM debe coincidir 1:1 con searchResultsItems');
+
+    // Al desactivar opción 🌐 Web teniendo resultados locales, deja solo las referencias locales
+    await ctrl.setAlwaysShowOnline(false);
+    assert.equal(ctrl.alwaysShowOnline, false);
+    assert.equal(ctrl.chorusesList.querySelectorAll('.online-item-card').length, 0);
+    assert.equal(getStats().onlineCalls, 1, 'No debe volver a consultar Internet con Web desactivado cuando hay locales');
+
+    // Al reactivar 🌐 Web, vuelve a mostrar resultados de Internet visibles sin requerir borrar el texto
+    await ctrl.setAlwaysShowOnline(true);
+    assert.equal(ctrl.alwaysShowOnline, true);
+    assert.equal(ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1);
   });
 });
 
