@@ -331,8 +331,11 @@ export class PreachingController {
       card.title = `${slideTitle}\n${slideSnippet}`;
 
       card.addEventListener('click', () => {
+        const wasProjecting = this.isProjecting;
         this.selectSlide(index);
-        this.projectCurrentSlide();
+        if (!wasProjecting) {
+          this.projectCurrentSlide();
+        }
       });
 
       this.slidesContainer.appendChild(card);

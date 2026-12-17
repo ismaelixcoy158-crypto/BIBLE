@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function applyTransitionTimingForModule(moduleName, transitionName) {
     const baseMs = getModuleTransitionDurationMs(moduleName);
-    const flipMs = Math.max(640, Math.round(baseMs * 1.56));
+    const flipMs = Math.min(1160, Math.max(960, Math.round(baseMs * 2.65)));
     document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
     document.documentElement.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
     return transitionName === 'flip' ? flipMs : baseMs;
@@ -132,7 +132,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     clearSlideAnimClasses(slideImg);
     clearSlideAnimClasses(slideImgBack);
-    if (slideImg) slideImg.style.opacity = '';
+    if (slideImg) {
+      slideImg.style.opacity = '';
+      slideImg.style.visibility = '';
+    }
     if (slideImgBack) {
       slideImgBack.style.display = 'none';
       slideImgBack.removeAttribute('src');
@@ -227,11 +230,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const changingSrc = slideImg.src !== slideUrl;
     if (changingSrc) {
-      slideImg.style.opacity = '0';
+      slideImg.style.visibility = 'hidden';
       slideImg.src = slideUrl;
-      await waitForImageReady(slideImg, 55);
+      await waitForImageReady(slideImg, 180);
       if (token !== slideAnimToken) return;
-      slideImg.style.opacity = '';
     }
 
     const enterClass = hasOutgoingSlide ? spec.enter : (spec.enterSolo || spec.enter);
@@ -240,6 +242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (hasOutgoingSlide && slideImgBack) {
       slideImgBack.classList.add(spec.exit);
     }
+    slideImg.style.visibility = '';
 
     lastOriginalSlideUrl = slideUrl;
     lastWasPreachingOriginalVisible = true;

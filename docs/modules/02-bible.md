@@ -50,7 +50,7 @@ El operador puede corregir o eliminar cualquier búsqueda sin mover el ratón:
   - **Tamaño independiente de Cita / Título (`Cita - 100% +`):** escala de `60%` a `260%` en tiempo real tanto en la pantalla pública (hasta 150") como en el mini-monitor de vista previa, persistido en `localStorage` y `ProjectionService.updateRefFontSize`.
 - Estilos Tipográficos y Transición:
   - Familia de fuentes (`Moderna Sans`, `Clásica Bíblica`, `Impacto Bold`, `Condensada`).
-  - **Animación de Transición entre Versículos (`#selectBibleTransition`):** Reutiliza `ProjectionToolbarController` con **7 animaciones + corte** (`Desvanecer`, `Deslizar`, `Subir Suave`, `Zoom Suave`, `Cortina`, `Difuminado`, **`Giro 3D` espacial real** y `Sin Animación`), doble buffer de texto `#contentLayerBack` + `#contentLayer` a `400 ms` base (`640 ms` en Giro 3D) sin reiniciar video/fondo, y dirección automática según orden de capítulo/versículo.
+  - **Animación de Transición entre Versículos (`#selectBibleTransition`):** Reutiliza `ProjectionToolbarController` con **7 animaciones + corte** (`Desvanecer`, `Deslizar`, `Subir Suave`, `Zoom Suave`, `Cortina`, `Difuminado`, **`Giro 3D` espacial real** y `Sin Animación`), doble buffer de texto `#contentLayerBack` + `#contentLayer` a `400 ms` base (`1060 ms` en Giro 3D GPU puro sin parpadeos) sin reiniciar video/fondo, y dirección automática según orden de capítulo/versículo.
   - Tamaño ajustable del texto principal (`A- / A+`, escala de `60%` a `220%`).
   - Negrita, cursiva, mayúsculas sostenidas.
   - Color de texto y color de resaltado de referencia.

@@ -3006,8 +3006,11 @@ export class ChorusesController {
       `;
 
       slideCard.addEventListener('click', () => {
+        const wasProjecting = this.isCurrentlyProjecting;
         this.selectSlideByIndex(index);
-        this.projectSelectedSlide();
+        if (!wasProjecting) {
+          this.projectSelectedSlide();
+        }
       });
 
       this.slidesContainer.appendChild(slideCard);

@@ -4,6 +4,15 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.46] — 2026-12-17 (Fluidez 60 FPS en GPU y Cero Parpadeo en Giro 3D)
+
+### Corrección de Parpadeo, Doble Emisión por Clic y Ritmo en `Giro 3D` (`projection.css`, `projection.js`, `preaching.js`, `choruses.js`, `bible.js`)
+- **Eliminación del Parpadeo por Doble Envío al Hacer Clic (`preaching.js`, `choruses.js`, `bible.js`):**
+  - Al hacer clic en una diapositiva o versículo mientras ya se estaba proyectando en vivo, `selectSlide` / `selectSlideByIndex` ya emitía la proyección y el listener del clic volvía a emitirla segundos milisegundos después (`slideChangeToken` incremental), cancelando su propia animación y generando un parpadeo instantáneo. Ahora cada clic normal o doble clic emite una única transición limpia.
+- **Animación GPU Pura a 60 FPS (`transform` + `opacity` desacoplados, cero `filter:`):**
+  - Eliminado `filter: brightness(...)` de los `@keyframes` de `Giro 3D` (que forzaba re-rasterización por cuadro) y separados `transform` (`imaFlip*Transform`) de `opacity` (`imaFlipOutOpacity` / `imaFlipInOpacity`) para conservar una curva angular ininterrumpida sin destellos negros intermedios ni texto fantasma traslúcido.
+  - Ampliado el tiempo real del giro a **`960 ms`** (Coros), **`1060 ms`** (Biblia) y **`1160 ms`** (Predicación) con par de arranque inmediato (`cubic-bezier(0.40, 0.16, 0.74, 0.56)`), y bloqueado visualmente el buffer entrante con `visibility: hidden` hasta completar `waitForImageReady(..., 180)`.
+
 ## [0.2.45] — 2026-12-17 (Reingeniería del Giro 3D Profesional Unificado)
 
 ### Mejora Integral de Animación #1: `Giro 3D` (`flip`) en Todo el Sistema (`projection.css`, `projection.js`, `preaching.css`)

@@ -309,5 +309,24 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
       if (fs.existsSync(`${tmpDbPath}-shm`)) fs.unlinkSync(`${tmpDbPath}-shm`);
     }
   });
+
+  test('Giro 3D usa animaciones GPU puras (>=960ms) sin filter ni doble emisión por clic', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '../..');
+    const projCss = fs.readFileSync(path.join(root, 'src/renderer/projection/css/projection.css'), 'utf8');
+    const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const preachingJs = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/js/preaching.js'), 'utf8');
+    const chorusesJs = fs.readFileSync(path.join(root, 'src/renderer/modules/choruses/js/choruses.js'), 'utf8');
+    const bibleJs = fs.readFileSync(path.join(root, 'src/renderer/modules/bible/js/bible.js'), 'utf8');
+
+    assert.match(projCss, /imaFlipLeftOutTransform/);
+    assert.match(projCss, /imaFlipRightInTransform/);
+    assert.doesNotMatch(projCss.slice(projCss.indexOf('/* 7. Giro 3D')), /filter:\s*brightness/);
+    assert.match(projJs, /Math\.max\(960,/);
+    assert.match(preachingJs, /if\s*\(!wasProjecting\)/);
+    assert.match(chorusesJs, /if\s*\(!wasProjecting\)/);
+    assert.match(bibleJs, /if\s*\(!wasProjecting\)/);
+  });
 });
 

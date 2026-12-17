@@ -526,8 +526,11 @@ export class BibleController {
 
       card.addEventListener('dblclick', () => {
         this.selectedRange = null;
+        const wasProjecting = this.isCurrentlyProjecting;
         this.selectVerseByIndex(index);
-        this.projectSelectedVerse();
+        if (!wasProjecting) {
+          this.projectSelectedVerse();
+        }
       });
 
       this.versesContainer.appendChild(card);
