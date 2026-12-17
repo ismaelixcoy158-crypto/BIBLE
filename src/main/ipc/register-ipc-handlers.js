@@ -305,6 +305,10 @@ function registerIpcHandlers() {
     return chorusesRepo.toggleFavorite(id);
   });
 
+  ipcMain.handle('choruses:is-christian-query', async (_event, query) => {
+    return chorusesRepo.isChristianQuery(query);
+  });
+
   ipcMain.handle('choruses:search-online', async (_event, query) => {
     return await chorusesRepo.searchOnline(query);
   });

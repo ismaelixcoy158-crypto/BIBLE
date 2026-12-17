@@ -155,7 +155,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     }
   });
 
-  const createMockChorusesController = ({ searchSpontaneous, searchOnline, projectSlide, chorusesApiOverrides } = {}) => {
+  const createMockChorusesController = ({ searchSpontaneous, searchOnline, isChristianQuery, projectSlide, chorusesApiOverrides } = {}) => {
     const rawSource = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/choruses/js/choruses.js'), 'utf8');
     const scriptSource = rawSource
       .replace(/^import\s+[\s\S]*?;\s*$/gm, '')
@@ -450,6 +450,7 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
             },
             getPlaylistItems: async () => playlistAdds.map((p, idx) => ({ id: p.chId, position: idx + 1 })),
             getPlaylists: async () => [{ id: 10, name: 'Culto Domingo' }],
+            ...(isChristianQuery ? { isChristianQuery } : {}),
             ...(chorusesApiOverrides || {})
           }
         }
@@ -1121,6 +1122,127 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(liveMixed.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1);
     await liveMixed.ctrl.executeChorusSearch('algo esta c', ++liveMixed.ctrl.searchRequestSeq, { immediateOnline: false });
     assert.equal(liveMixed.ctrl.chorusesList.querySelectorAll('.online-item-card').length, 1, 'Debe preservar opciones web debajo al actualizar coincidencias locales');
+  });
+
+  await t.test('ChorusesRepository.searchOnline filtra estrictamente a música cristiana (0 peticiones HTTP si no es cristiano y sin resultados seculares)', async () => {
+    const {
+      analyzeChristianQuery,
+      isVerifiedChristianSong
+    } = require('../../src/main/services/christian-music-filter');
+
+    // 1. Consultas seculares / no cristianas deben bloquearse antes de tocar la red
+    for (const badQ of [
+      'bad bunny', 'shakira', 'maluma', 'peso pluma', 'karol g',
+      'reggaeton', 'cumbia', 'despacito', 'metallica', 'receta de tacos',
+      'partido de futbol', 'toyota corolla'
+    ]) {
+      const check = repo.isChristianQuery(badQ);
+      assert.equal(check.allowed, false, `La consulta no cristiana "${badQ}" debe bloquearse`);
+    }
+
+    // 2. Cobertura amplia en el término cristiano (coritos, himnos, ministerios, géneros cristianos, fragmentos)
+    for (const goodQ of [
+      'dios de lo imposible', 'miel san marcos', 'ron kenoly', 'hillsong worship',
+      'himno santo', 'coritos pentecostales', 'cumbia cristiana', 'rap cristiano',
+      'ermoso erres', 'demuestra mi pasion', 'way maker', 'tu fidelidad es grande'
+    ]) {
+      const check = repo.isChristianQuery(goodQ);
+      assert.equal(check.allowed, true, `La consulta cristiana "${goodQ}" debe permitirse (${check.reason})`);
+    }
+
+    assert.equal(analyzeChristianQuery('solo amigos').allowed, false, 'Frase ambigua no cristiana debe quedar bloqueada');
+
+    // 3. Mock de fetch: verifica 0 HTTP calls para consultas no cristianas y descarte de homónimos seculares
+    const originalFetch = globalThis.fetch;
+    const requestedUrls = [];
+    const makeJsonRes = (data) => ({
+      ok: true,
+      json: async () => data,
+      text: async () => JSON.stringify(data)
+    });
+
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      requestedUrls.push(s);
+
+      if (s.includes('lrclib.net/api/search?q=')) {
+        return makeJsonRes([
+          {
+            trackName: 'Fuego',
+            artistName: 'Eleni Foureira',
+            plainLyrics: 'Yeah ah, fuego en la discoteca, baila conmigo tequila toda la noche'
+          },
+          {
+            trackName: 'Fuego de Dios',
+            artistName: 'Miel San Marcos',
+            albumName: 'Avivamiento',
+            plainLyrics: 'Fuego de Dios desciende hoy en este lugar\nEspíritu Santo llena mi corazón'
+          }
+        ]);
+      }
+
+      if (s.includes('itunes.apple.com/search')) {
+        return makeJsonRes({
+          results: [
+            { trackName: 'Fuego', artistName: 'Pitbull' },
+            { trackName: 'Fuego En El Altar', artistName: 'Barak' }
+          ]
+        });
+      }
+
+      if (s.includes('lrclib.net/api/search?track_name=') && s.includes(encodeURIComponent('Fuego En El Altar'))) {
+        return makeJsonRes([
+          {
+            trackName: 'Fuego En El Altar',
+            artistName: 'Barak',
+            plainLyrics: 'Hay fuego en el altar de Dios\nAdoramos tu santo nombre Jesús'
+          }
+        ]);
+      }
+
+      if (s.includes('genius.com/api/search/multi')) {
+        return makeJsonRes({ response: { sections: [] } });
+      }
+
+      return { ok: false, json: async () => null, text: async () => '' };
+    };
+
+    try {
+      // A) Consulta secular -> exactamente 0 llamadas HTTP
+      const callsBeforeSecular = requestedUrls.length;
+      const blockedRes = await repo.searchOnline('bad bunny');
+      assert.deepEqual(blockedRes, []);
+      assert.equal(requestedUrls.length, callsBeforeSecular, 'No debe hacer NINGUNA consulta HTTP si no es cristiano');
+
+      const blockedGeneric = await repo.searchOnline('receta de tacos');
+      assert.deepEqual(blockedGeneric, []);
+      assert.equal(requestedUrls.length, callsBeforeSecular, 'Consultas ajenas a lo cristiano no deben tocar Internet');
+
+      // B) Término amplio cristiano ("fuego") -> descarta canción secular de discoteca y retorna únicamente cantos cristianos
+      const fuegoRes = await repo.searchOnline('fuego');
+      assert.ok(fuegoRes.length >= 2, 'Debe encontrar resultados cristianos amplios para "fuego"');
+      assert.equal(fuegoRes.some((r) => /foureira|pitbull/i.test(r.artist)), false, 'Debe filtrar todo artista secular');
+      assert.ok(fuegoRes.some((r) => r.title.includes('Fuego de Dios')));
+      assert.ok(fuegoRes.some((r) => r.title.includes('Fuego En El Altar')));
+      assert.equal(isVerifiedChristianSong({
+        title: 'Corazón',
+        artist: 'Maluma',
+        lyrics: 'Me partiste el corazón en mil pedazos en la discoteca'
+      }), false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // 4. UI (ChorusesController) omite la consulta web cuando isChristianQuery indica término no cristiano
+    const uiGate = createMockChorusesController({
+      searchSpontaneous: async () => [],
+      isChristianQuery: async (q) => repo.isChristianQuery(q),
+      searchOnline: async () => [{ title: 'No debe llamarse', isOnline: true, lyrics: 'x' }]
+    });
+
+    await uiGate.ctrl.executeChorusSearch('bad bunny', ++uiGate.ctrl.searchRequestSeq, { immediateOnline: true });
+    assert.equal(uiGate.getStats().onlineCalls, 0, 'La UI no debe llamar a searchOnline si la consulta no es cristiana');
+    assert.match(uiGate.ctrl.chorusesList.innerHTML, /música cristiana/i);
   });
 });
 

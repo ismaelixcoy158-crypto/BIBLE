@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getFavorites: () => ipcRenderer.invoke('choruses:get-favorites'),
     setFavorite: (id, isFavorite) => ipcRenderer.invoke('choruses:set-favorite', { id, isFavorite }),
     toggleFavorite: (id) => ipcRenderer.invoke('choruses:toggle-favorite', id),
+    isChristianQuery: (query) => ipcRenderer.invoke('choruses:is-christian-query', query),
     searchOnline: (query) => ipcRenderer.invoke('choruses:search-online', query),
     create: (data) => ipcRenderer.invoke('choruses:create', data),
     update: (id, data) => ipcRenderer.invoke('choruses:update', { id, data }),

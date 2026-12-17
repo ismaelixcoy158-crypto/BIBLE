@@ -4,28 +4,12 @@ const {
   phoneticSpanish,
   levenshteinDistance
 } = require('../../main/services/spanish-text-helper.js');
-
-const WORSHIP_ONLINE_VOCABULARY = [
-  'alabanza', 'alabanzas', 'alabar', 'alabare', 'adoracion', 'adorar', 'adore',
-  'aleluya', 'amen', 'avivamiento', 'bendicion', 'bendito', 'bienvenido', 'bondad',
-  'caminar', 'cancion', 'cantare', 'cantico', 'cayendo', 'celestial', 'cielo', 'cielos',
-  'corazon', 'coritos', 'cristo', 'cruz', 'cuan', 'danza', 'danzando', 'digno',
-  'dios', 'dulce', 'esperanza', 'espiritu', 'eterna', 'eterno', 'exaltado', 'fidelidad',
-  'fortaleza', 'fuego', 'fuente', 'gloria', 'glorioso', 'gracia', 'grande', 'hermoso',
-  'hermosura', 'hosanna', 'iglesia', 'incomparable', 'infinito', 'jehova', 'jerusalen',
-  'jesucristo', 'jesus', 'jubilo', 'justicia', 'lampara', 'libertad', 'limpia', 'llename',
-  'lluvia', 'luz', 'maestro', 'majestad', 'maravilloso', 'mesias', 'milagro', 'milagros',
-  'misericordia', 'monte', 'muevete', 'naciones', 'nombre', 'nueva', 'nuevas', 'oceanos',
-  'oracion', 'orar', 'padre', 'palabra', 'palomas', 'paz', 'pentecostes', 'perfume',
-  'perdona', 'poder', 'poderoso', 'precioso', 'presencia', 'promesa', 'proposito', 'pueblo',
-  'quiero', 'redentor', 'redimidos', 'reino', 'remolineando', 'renuevame', 'resucito',
-  'rey', 'roca', 'salvacion', 'salvador', 'sanador', 'sangre', 'sanidad', 'santidad',
-  'santo', 'senor', 'sentir', 'siervo', 'soberano', 'sopla', 'sublime', 'templo', 'tierra',
-  'todopoderoso', 'trono', 'tu', 'uncion', 'vida', 'victoria', 'viene', 'viento', 'vivo',
-  'yesua', 'maker', 'way', 'marcos', 'witt', 'miel', 'san', 'barak', 'christine', 'clario',
-  'danilo', 'montero', 'adrian', 'romero', 'julio', 'melgar', 'alex', 'campos', 'marcela',
-  'gandara', 'evans', 'craft', 'roberto', 'orellana', 'danny', 'berrios', 'lilly', 'goodman'
-];
+const {
+  CHRISTIAN_VOCABULARY_EXPANDED,
+  analyzeChristianQuery,
+  scoreCandidateChristianAffinity,
+  isVerifiedChristianSong
+} = require('../../main/services/christian-music-filter.js');
 
 const ONLINE_CACHE_TTL_MS = 10 * 60 * 1000;
 const ONLINE_CACHE_MAX_ENTRIES = 100;
@@ -545,6 +529,7 @@ class ChorusesRepository {
     `).run(trimmedTitle, trimmedLyrics, safeCategoryId, background, slidesJson, favFlag);
 
     this._searchIndexCache = null;
+    this._onlineLexiconCache = null;
     return this.getById(Number(info.lastInsertRowid));
   }
 
@@ -568,6 +553,7 @@ class ChorusesRepository {
     `).run(newTitle, newLyrics, newCategory, newBackground, newSlidesJson, id);
 
     this._searchIndexCache = null;
+    this._onlineLexiconCache = null;
     return this.getById(id);
   }
 
@@ -577,6 +563,7 @@ class ChorusesRepository {
   delete(id) {
     this.db.prepare('DELETE FROM choruses WHERE id = ?').run(id);
     this._searchIndexCache = null;
+    this._onlineLexiconCache = null;
     return true;
   }
 
@@ -740,7 +727,7 @@ class ChorusesRepository {
 
   static cleanArtistForLookup(artist) {
     return String(artist || '')
-      .split(/\s+(?:feat\.?|ft\.?|con|x|&)\s+|,/i)[0]
+      .split(/\s+(?:feat\.?|ft\.?|con|x|&)\s+|[,/]/i)[0]
       .trim();
   }
 
@@ -750,6 +737,7 @@ class ChorusesRepository {
     }
 
     const freqMap = new Map();
+    const localTitleTokenSet = new Set();
     const recordWord = (rawWord, bonus = 1) => {
       const norm = normalizeSpanishText(rawWord);
       if (!norm || norm.includes(' ') || norm.length < 3 || SPANISH_STOPWORDS.has(norm)) return;
@@ -760,12 +748,19 @@ class ChorusesRepository {
       const { entries } = this.ensureSearchIndex();
       for (let i = 0; i < entries.length; i += 1) {
         const entry = entries[i];
-        entry.normTitle.split(' ').forEach((w) => recordWord(w, 6));
+        entry.normTitle.split(' ').forEach((w) => {
+          recordWord(w, 6);
+          if (w.length >= 4 && !SPANISH_STOPWORDS.has(w)) {
+            localTitleTokenSet.add(w);
+            const wp = phoneticSpanish(w);
+            if (wp) localTitleTokenSet.add(wp);
+          }
+        });
         entry.normLyrics.split(' ').forEach((w) => recordWord(w, 1));
       }
     } catch {}
 
-    for (const w of WORSHIP_ONLINE_VOCABULARY) {
+    for (const w of CHRISTIAN_VOCABULARY_EXPANDED) {
       recordWord(w, 8);
     }
 
@@ -783,9 +778,45 @@ class ChorusesRepository {
     this._onlineLexiconCache = {
       exactNormSet,
       phoneticToBestWord,
-      phoneticKeys: Array.from(phoneticToBestWord.keys())
+      phoneticKeys: Array.from(phoneticToBestWord.keys()),
+      localTitleTokenSet
     };
     return this._onlineLexiconCache;
+  }
+
+  /**
+   * Evalúa antes de consultar la red si la búsqueda pertenece al ámbito cristiano
+   * (título, artista cristiano, himno o fragmento devocional).
+   */
+  analyzeOnlineQuery(query) {
+    const q = (query || '').trim();
+    if (!q) {
+      return {
+        allowed: false,
+        reason: 'empty',
+        corrected: '',
+        changed: false,
+        isExplicitlyChristian: false,
+        needsChristianContext: true
+      };
+    }
+
+    const { localTitleTokenSet } = this.ensureOnlineLexicon();
+    const { corrected, changed } = this.suggestCorrectedOnlineQuery(q);
+    const analysis = analyzeChristianQuery(q, {
+      correctedQuery: changed ? corrected : q,
+      localTitleTokenSet
+    });
+
+    return {
+      ...analysis,
+      corrected: changed ? corrected : q,
+      changed
+    };
+  }
+
+  isChristianQuery(query) {
+    return this.analyzeOnlineQuery(query);
   }
 
   /**
@@ -1061,8 +1092,9 @@ class ChorusesRepository {
     return null;
   }
 
-  async fetchLetrasFallback(queryText, timeoutMs = 2300) {
-    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(queryText + ' letra cristiana')}`;
+  async fetchLetrasFallback(queryText, timeoutMs = 2200, { isExplicitlyChristian = false } = {}) {
+    const searchSuffix = isExplicitlyChristian ? ' letra' : ' letra cristiana alabanza coro';
+    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(queryText + searchSuffix)}`;
     const html = await this.fetchTextFast(ddgUrl, timeoutMs, {
       'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html',
@@ -1076,21 +1108,28 @@ class ChorusesRepository {
       const rawUrl = um[1];
       const uddgMatch = rawUrl.match(/uddg=([^&]+)/);
       const targetUrl = uddgMatch ? decodeURIComponent(uddgMatch[1]) : rawUrl;
-      if (targetUrl.includes('letras.com') && !targetUrls.includes(targetUrl)) {
+      const isTrustedLyricSite = targetUrl.includes('letras.com') ||
+        targetUrl.includes('letras.mus.br') ||
+        targetUrl.includes('lacuerda.net');
+      if (isTrustedLyricSite && !targetUrls.includes(targetUrl)) {
         targetUrls.push(targetUrl);
-        if (targetUrls.length >= 3) break;
+        if (targetUrls.length >= 4) break;
       }
     }
     if (targetUrls.length === 0) return [];
 
     const letrasLookups = await Promise.allSettled(
       targetUrls.map(async (targetUrl) => {
-        const lHtml = await this.fetchTextFast(targetUrl, 2200, {
+        const lHtml = await this.fetchTextFast(targetUrl, 2000, {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
         });
         if (!lHtml) return null;
         const h1Match = lHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+        const h2Match = lHtml.match(/<h2[^>]*class="[^"]*(?:subtitle|artist|textStyle-secondary)[^"]*"[^>]*>([\s\S]*?)<\/h2>/i) ||
+          lHtml.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
         const title = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : queryText;
+        const parsedArtist = h2Match ? h2Match[1].replace(/<[^>]+>/g, '').trim() : '';
+        const artist = parsedArtist && parsedArtist.length <= 60 ? parsedArtist : 'Cancionero Cristiano';
         const pMatches = [...lHtml.matchAll(/<p>([\s\S]*?)<\/p>/g)];
         let lyrics = pMatches
           .map(p => p[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim())
@@ -1101,7 +1140,7 @@ class ChorusesRepository {
           .replace(/Enviada por[\s\S]*$/i, '')
           .replace(/¿Viste algún error\?[\s\S]*$/i, '')
           .trim();
-        return lyrics ? { title, artist: 'Letras.com', album: '', lyrics } : null;
+        return lyrics ? { title, artist, album: 'Música Cristiana', lyrics } : null;
       })
     );
 
@@ -1134,7 +1173,12 @@ class ChorusesRepository {
       const titlePhon = phoneticSpanish(item.title);
       const lyricsPhon = phoneticSpanish(item.lyrics);
 
-      let score = 0;
+      let score = Math.max(0, scoreCandidateChristianAffinity({
+        title: item.title,
+        cleanTitle: cleanTitleNorm,
+        artist: item.artist
+      }));
+
       if (titleNorm === rawPhraseNorm || titleNorm === corrPhraseNorm || cleanTitleNorm === corrPhraseNorm) {
         score += 65;
       } else if (
@@ -1158,7 +1202,7 @@ class ChorusesRepository {
           titleHits += 1;
           score += 9;
         } else if (artistNorm.includes(kw)) {
-          score += 4;
+          score += 5;
         }
         if (lyricsNorm.includes(kw) || lyricsPhon.includes(qp)) {
           lyricHits += 1;
@@ -1178,7 +1222,7 @@ class ChorusesRepository {
       ) {
         score += 26;
       }
-      if (/[áéíóúñ¡¿]/i.test(item.lyrics) || /\b(dios|senor|señor|jesus|jesús|cristo|espiritu|espíritu|corazon|corazón)\b/i.test(lyricsNorm)) {
+      if (/[áéíóúñ¡¿]/i.test(item.lyrics) || /\b(dios|senor|señor|jesus|jesús|cristo|espiritu|espíritu|aleluya|hosanna)\b/i.test(lyricsNorm)) {
         score += 6;
       }
 
@@ -1198,18 +1242,25 @@ class ChorusesRepository {
     });
 
     scored.sort((a, b) => b._score - a._score);
-    return scored.slice(0, 14).map(({ _score, ...rest }) => rest);
+    return scored.slice(0, 18).map(({ _score, ...rest }) => rest);
   }
 
   /**
-   * Búsqueda híbrida ultrarrápida y tolerante a faltas ortográficas en Internet:
-   * - Corrige ortografía y errores fonéticos en <2ms (títulos, fragmentos o artistas)
-   * - Consulta en paralelo LRCLIB, Genius, iTunes y respaldo en Letras.com (sin cascadas lentas)
-   * - Reutiliza caché en RAM (0ms) para tecleo continuo sin parpadeos y ordena por relevancia real
+   * Búsqueda híbrida ultrarrápida y estrictamente cristiana en Internet:
+   * - Si la consulta NO pertenece al ámbito cristiano, retorna [] sin hacer peticiones HTTP.
+   * - Corrige ortografía y errores fonéticos en <2ms (títulos, fragmentos o ministerios cristianos).
+   * - Amplía consultas ambiguas al espectro cristiano completo y verifica cada letra descargada.
+   * - Consulta en paralelo LRCLIB, Genius, iTunes y cancioneros web (Letras.com / LaCuerda.net) con caché en RAM.
    */
   async searchOnline(query) {
     const q = (query || '').trim();
     if (!q) return [];
+
+    // Regla estricta: NO consultar Internet si la consulta no es cristiana
+    const analysis = this.analyzeOnlineQuery(q);
+    if (!analysis.allowed) {
+      return [];
+    }
 
     const cacheKey = normalizeSpanishText(q) || q.toLowerCase();
     const cached = this.getCachedOnlineResults(cacheKey);
@@ -1223,13 +1274,15 @@ class ChorusesRepository {
     }
 
     const executeSearch = async () => {
-      const { corrected, changed } = this.suggestCorrectedOnlineQuery(q);
+      const { corrected, changed, isExplicitlyChristian, needsChristianContext } = analysis;
       const discoveryQuery = changed ? corrected : q;
 
       const seen = new Set();
       const collected = [];
       const addUnique = (item) => {
         if (!item?.title || !item?.lyrics) return;
+        // Verificación estricta post-descarga: descartar cualquier canción secular
+        if (!isVerifiedChristianSong(item)) return;
         const cleanT = normalizeSpanishText(ChorusesRepository.cleanTrackTitleForLookup(item.title) || item.title);
         const cleanA = normalizeSpanishText(ChorusesRepository.cleanArtistForLookup(item.artist || ''));
         const dedupeKey = `${cleanT}::${cleanA}`;
@@ -1238,20 +1291,39 @@ class ChorusesRepository {
         collected.push(item);
       };
 
-      // Fase 1 (Paralela): LRCLIB directo (original + corregido) + Descubrimiento en Genius & iTunes (fragmentos, títulos, typos)
+      // Fase 1 (Paralela): Búsqueda cristiana amplia en LRCLIB + Genius + iTunes
+      const itunesPrimaryQuery = isExplicitlyChristian ? discoveryQuery : `${discoveryQuery} cristiana`;
       const stage1Tasks = [
-        this.fetchLrclibSearch(q, 2200),
-        changed ? this.fetchLrclibSearch(corrected, 2200) : Promise.resolve([]),
-        this.fetchGeniusCandidates(discoveryQuery, 2200),
-        this.fetchItunesCandidates(discoveryQuery, 1700)
+        this.fetchLrclibSearch(q, 2100),
+        changed ? this.fetchLrclibSearch(corrected, 2100) : Promise.resolve([]),
+        needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} dios`, 1850) : Promise.resolve([]),
+        needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} cristiana`, 1850) : Promise.resolve([]),
+        needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} alabanza`, 1850) : Promise.resolve([]),
+        this.fetchGeniusCandidates(discoveryQuery, 2100),
+        needsChristianContext ? this.fetchGeniusCandidates(`${discoveryQuery} cristiana`, 1850) : Promise.resolve([]),
+        this.fetchItunesCandidates(itunesPrimaryQuery, 1650),
+        needsChristianContext ? this.fetchItunesCandidates(`${discoveryQuery} alabanza`, 1650) : Promise.resolve([])
       ];
 
-      const [lrcRawRes, lrcCorrRes, geniusRes, itunesRes] = await Promise.allSettled(stage1Tasks);
+      const [
+        lrcRawRes,
+        lrcCorrRes,
+        lrcDiosRes,
+        lrcChristianRes,
+        lrcWorshipRes,
+        geniusRes,
+        geniusChristianRes,
+        itunesRes,
+        itunesWorshipRes
+      ] = await Promise.allSettled(stage1Tasks);
 
       if (lrcRawRes.status === 'fulfilled') lrcRawRes.value.forEach(addUnique);
       if (lrcCorrRes.status === 'fulfilled') lrcCorrRes.value.forEach(addUnique);
+      if (lrcDiosRes.status === 'fulfilled') lrcDiosRes.value.forEach(addUnique);
+      if (lrcChristianRes.status === 'fulfilled') lrcChristianRes.value.forEach(addUnique);
+      if (lrcWorshipRes.status === 'fulfilled') lrcWorshipRes.value.forEach(addUnique);
 
-      // Reunir candidatos descubiertos por fragmento de letra / título web que aún no tengan letra en `collected`
+      // Priorizar candidatos por afinidad cristiana antes de hidratar letras
       const candList = [];
       const candSeen = new Set();
       const pushCandidate = (cand) => {
@@ -1260,20 +1332,26 @@ class ChorusesRepository {
         const cleanA = normalizeSpanishText(ChorusesRepository.cleanArtistForLookup(cand.artist || ''));
         const k = `${cleanT}::${cleanA}`;
         if (seen.has(k) || candSeen.has(k)) return;
+        const christianAffinity = scoreCandidateChristianAffinity(cand);
+        if (christianAffinity <= -50) return;
         candSeen.add(k);
-        candList.push(cand);
+        candList.push({ ...cand, _christianAffinity: christianAffinity });
       };
 
       if (geniusRes.status === 'fulfilled') geniusRes.value.forEach(pushCandidate);
+      if (geniusChristianRes.status === 'fulfilled') geniusChristianRes.value.forEach(pushCandidate);
       if (itunesRes.status === 'fulfilled') itunesRes.value.forEach(pushCandidate);
+      if (itunesWorshipRes.status === 'fulfilled') itunesWorshipRes.value.forEach(pushCandidate);
 
-      // Fase 2 (Paralela): Hidratar letras de candidatos descubiertos + fallback Letras.com si hace falta
-      const topCandidates = candList.slice(0, 5);
-      const shouldRunLetrasNow = collected.length < 3;
+      candList.sort((a, b) => b._christianAffinity - a._christianAffinity);
+
+      // Fase 2 (Paralela): Hidratar los mejores 6 candidatos cristianos + fallback de cancioneros cristianos
+      const topCandidates = candList.slice(0, 6);
+      const shouldRunLetrasNow = collected.length < 4;
 
       const stage2Promises = [
-        ...topCandidates.map((cand) => this.hydrateCandidateTrack(cand, 1700)),
-        shouldRunLetrasNow ? this.fetchLetrasFallback(discoveryQuery, 2200) : Promise.resolve([])
+        ...topCandidates.map((cand) => this.hydrateCandidateTrack(cand, 1650)),
+        shouldRunLetrasNow ? this.fetchLetrasFallback(discoveryQuery, 2100, { isExplicitlyChristian }) : Promise.resolve([])
       ];
 
       if (stage2Promises.length > 0) {
@@ -1289,7 +1367,7 @@ class ChorusesRepository {
       }
 
       if (collected.length === 0 && !shouldRunLetrasNow) {
-        const letrasBackup = await this.fetchLetrasFallback(discoveryQuery, 2200);
+        const letrasBackup = await this.fetchLetrasFallback(discoveryQuery, 2100, { isExplicitlyChristian });
         letrasBackup.forEach(addUnique);
       }
 

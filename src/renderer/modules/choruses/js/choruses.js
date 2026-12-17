@@ -714,8 +714,20 @@ export class ChorusesController {
     this.activeSearchIndex = 0;
     this.lastMatchChorus = this.searchResultsItems[0] || null;
 
-    const canSearchOnline = !isFavoritesTab && clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const wantsOnlineCheck = !isFavoritesTab && clean.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const onlineGate = wantsOnlineCheck
+      ? await this.checkOnlineChristianEligibility(clean)
+      : { allowed: false, reason: 'short_or_favorites' };
+    if (reqId !== this.searchRequestSeq || this.isOnlineSearching) {
+      return;
+    }
+
+    const canSearchOnline = wantsOnlineCheck && Boolean(onlineGate.allowed);
+    const blockedNonChristian = wantsOnlineCheck && !onlineGate.allowed;
     const prevOnline = canSearchOnline ? this.lastOnlineResultsCache : null;
+    if (blockedNonChristian) {
+      this.lastOnlineResultsCache = null;
+    }
     const canKeepPrevWebVisible = Boolean(
       prevOnline?.list?.length > 0 &&
       prevOnline.query &&
@@ -785,6 +797,19 @@ export class ChorusesController {
       }
     } else if (isPlaylistTab) {
       this.renderPlaylistSearchResults([]);
+    } else if (blockedNonChristian) {
+      this.cancelPendingListRender();
+      if (this.chorusesList) {
+        this.chorusesList.innerHTML = `
+          <div class="online-nonchristian-notice" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Búsqueda enfocada solo en música cristiana</div>
+            <div style="font-size: 12px;">No se consultó Internet para "<strong>${this.escapeHtml(clean)}</strong>". Escribe el título, ministerio o fragmento de un coro, himno o alabanza cristiana.</div>
+          </div>
+        `;
+      }
+      if (this.chorusCountHeader) {
+        this.chorusCountHeader.textContent = 'Coros (0)';
+      }
     } else {
       this.renderChorusesList([]);
       if (this.chorusCountHeader) {
@@ -795,7 +820,7 @@ export class ChorusesController {
     if (this.hudMatchTitle) {
       this.hudMatchTitle.textContent = this.lastMatchChorus
         ? this.lastMatchChorus.title
-        : (canSearchOnline ? 'Buscando en Internet...' : 'Sin coincidencias');
+        : (canSearchOnline ? 'Buscando en Internet...' : (blockedNonChristian ? 'Solo música cristiana' : 'Sin coincidencias'));
     }
 
     // Búsqueda automática y directa en Internet mientras escribe (sin requerir botones)
@@ -811,6 +836,18 @@ export class ChorusesController {
           });
         }, onlineDelay);
       }
+    }
+  }
+
+  async checkOnlineChristianEligibility(clean) {
+    if (typeof window.bibleAPI?.choruses?.isChristianQuery !== 'function') {
+      return { allowed: true, reason: 'fallback' };
+    }
+    try {
+      const res = await window.bibleAPI.choruses.isChristianQuery(clean);
+      return res && typeof res === 'object' ? res : { allowed: Boolean(res), reason: 'ipc' };
+    } catch {
+      return { allowed: true, reason: 'fallback' };
     }
   }
 
@@ -936,9 +973,11 @@ export class ChorusesController {
     clearTimeout(this.searchDebounceTimer);
     if (!clean) return { executedOnlineNow: false };
 
-    const canSearchOnline = this.currentCategoryFilter !== 'favorites' &&
+    const wantsOnlineCheck = this.currentCategoryFilter !== 'favorites' &&
       clean.length >= 3 &&
       typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const onlineGate = wantsOnlineCheck ? await this.checkOnlineChristianEligibility(clean) : { allowed: false };
+    const canSearchOnline = wantsOnlineCheck && Boolean(onlineGate.allowed);
 
     if (
       this.pendingOnlineSearch &&
@@ -2150,14 +2189,31 @@ export class ChorusesController {
       this.pickLastQuery = q;
       this.pickLastLocalList = localList;
       const strongLocal = this.hasStrongLocalMatch(q, localList);
+
+      const wantsPickOnline = q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+      const pickOnlineGate = wantsPickOnline
+        ? await this.checkOnlineChristianEligibility(q)
+        : { allowed: false, reason: 'short' };
+      if (pickReqId !== this.pickSearchSeq || this.isPickOnlineSearching) return;
+
+      const canPickOnline = wantsPickOnline && Boolean(pickOnlineGate.allowed);
+      const pickBlockedNonChristian = wantsPickOnline && !pickOnlineGate.allowed;
+
       this.pickChorusListContainer.innerHTML = '';
 
       if (localList.length === 0) {
-        if (q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
+        if (canPickOnline) {
           this.pickChorusListContainer.innerHTML = `
             <div class="online-loading-status" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
               <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Buscando "${this.escapeHtml(q)}" en Internet...</div>
-              <div style="font-size: 11px;">Consultando alabanzas en línea automáticamente...</div>
+              <div style="font-size: 11px;">Consultando alabanzas, himnos y coros cristianos automáticamente...</div>
+            </div>
+          `;
+        } else if (pickBlockedNonChristian) {
+          this.pickChorusListContainer.innerHTML = `
+            <div class="online-nonchristian-notice" style="padding: 24px 16px; color: var(--text-muted); text-align: center; font-size: 13px;">
+              <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Búsqueda web exclusiva para música cristiana</div>
+              <div style="font-size: 11px;">No se consultó Internet para "<strong>${this.escapeHtml(q)}</strong>". Escribe un coro, himno o alabanza cristiana.</div>
             </div>
           `;
         } else {
@@ -2200,7 +2256,7 @@ export class ChorusesController {
         });
       }
 
-      if (q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function') {
+      if (canPickOnline) {
         if (immediateOnline && !strongLocal) {
           await this.appendPickModalOnlineResults(q, pickReqId, localList);
         } else {

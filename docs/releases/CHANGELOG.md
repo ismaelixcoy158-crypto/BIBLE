@@ -4,6 +4,16 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.39] — 2026-12-17 (Búsqueda Web Exclusiva y Amplia de Música Cristiana)
+
+### Filtro Cristiano Inteligente y Ampliación de Descubrimiento (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`)
+- **Cero Consultas Web si la Búsqueda No es Cristiana (`analyzeChristianQuery` + `choruses:is-christian-query`):**
+  - Verificación previa en RAM (< 1 ms) que bloquea artistas seculares, géneros no cristianos sin contexto evangélico y búsquedas ajenas antes de ejecutar cualquier petición HTTP (`0` llamadas a `fetch`), informando limpiamente en el panel lateral y `#pickChorusModal`.
+- **Búsqueda Súper Amplia en el Término Cristiano y Rápida:**
+  - Reconocimiento amplio de coritos pentecostales, adoración, himnos, alabanzas bilingües, ministerios cristianos y estilos con contexto explícito (`cumbia cristiana`, `rap cristiano`, `rock cristiano`), con expansión paralela en iTunes/LRCLIB/Genius para términos cortos como `"fuego"`.
+- **Priorización y Verificación Estricta de Resultados (`scoreCandidateChristianAffinity` + `isVerifiedChristianSong`):**
+  - Prioriza candidatos de ministerios/temas cristianos antes de hidratar letras, amplía el respaldo web a `letras.com`, `letras.mus.br` y `lacuerda.net`, y descarta cualquier homónimo secular antes de mostrar resultados o guardar en caché.
+
 ## [0.2.38] — 2026-12-16 (Búsqueda Web de Coros Ultra-Rápida, Fragmentos y Tolerancia Ortográfica)
 
 ### Motor de Búsqueda Web en Coritos (`choruses.repository.js`, `choruses.js`)
