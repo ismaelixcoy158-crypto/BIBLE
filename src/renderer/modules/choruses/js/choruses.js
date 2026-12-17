@@ -608,23 +608,39 @@ export class ChorusesController {
   }
 
   /**
-   * Determina si la biblioteca local contiene al menos una coincidencia sólida (todas las palabras clave),
-   * evitando que coincidencias difusas parciales oculten o retrasen la búsqueda directa en Internet.
+   * Determina si la biblioteca local contiene al menos una coincidencia sólida
+   * por nombre/título o dentro de una misma línea de letra, evitando que
+   * coincidencias dispersas oculten o retrasen la búsqueda directa en Internet.
    */
   hasStrongLocalMatch(query, localResults) {
     const tokens = this.extractMeaningfulQueryTokens(query);
+    const normPhrase = this.normalizeSearchText(query);
     if (!tokens.length || !Array.isArray(localResults) || localResults.length === 0) {
       return false;
     }
 
+    const matchesTokens = (text) => {
+      const words = this.normalizeSearchText(text).split(' ').filter(Boolean);
+      if (!words.length) return false;
+      return tokens.every((tk) => (
+        words.some((hw) => hw === tk || (tk.length >= 3 && hw.startsWith(tk)))
+      ));
+    };
+
     const candidates = localResults.slice(0, 8);
     return candidates.some((c) => {
-      const haystack = this.normalizeSearchText(`${c?.title || ''} ${c?.lyrics || ''}`);
-      if (!haystack) return false;
-      const hayWords = haystack.split(' ');
-      return tokens.every((tk) => (
-        hayWords.some((hw) => hw === tk || (tk.length >= 3 && hw.startsWith(tk)))
-      ));
+      const normTitle = this.normalizeSearchText(c?.title || '');
+      if (normTitle && ((normPhrase.length >= 3 && normTitle.includes(normPhrase)) || matchesTokens(normTitle))) {
+        return true;
+      }
+
+      const rawLines = String(c?.lyrics || '').split(/\n+/).filter(Boolean);
+      return rawLines.some((line) => {
+        const lineNorm = this.normalizeSearchText(line);
+        if (!lineNorm) return false;
+        if (normPhrase.length >= 5 && lineNorm.includes(normPhrase)) return true;
+        return matchesTokens(lineNorm);
+      });
     });
   }
 
@@ -2366,7 +2382,9 @@ export class ChorusesController {
       return false;
     }
 
-    const canSearchOnline = q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const wantsPickOnline = q.length >= 3 && typeof window.bibleAPI?.choruses?.searchOnline === 'function';
+    const pickGate = wantsPickOnline ? await this.checkOnlineChristianEligibility(q) : { allowed: false };
+    const canSearchOnline = wantsPickOnline && Boolean(pickGate.allowed);
     let fetchedOnlineNow = false;
 
     if (

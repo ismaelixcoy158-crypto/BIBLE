@@ -6,6 +6,7 @@ const {
 } = require('../../main/services/spanish-text-helper.js');
 const {
   CHRISTIAN_VOCABULARY_EXPANDED,
+  stripConversationalLyricPrefix,
   analyzeChristianQuery,
   scoreCandidateChristianAffinity,
   isVerifiedChristianSong
@@ -201,6 +202,11 @@ class ChorusesRepository {
       const normLyrics = normalizeSpanishText(row.lyrics);
       const phoneticTitle = phoneticSpanish(row.title);
       const phoneticLyrics = phoneticSpanish(row.lyrics);
+      const normLines = String(row.lyrics || '')
+        .split(/\n+/)
+        .map((l) => normalizeSpanishText(l))
+        .filter(Boolean);
+      const phoneticLines = normLines.map((l) => phoneticSpanish(l)).filter(Boolean);
 
       const titleTokenSet = new Set(phoneticTitle.split(' ').filter(Boolean));
       const allPhonTokens = new Set([
@@ -224,6 +230,8 @@ class ChorusesRepository {
         normLyrics,
         phoneticTitle,
         phoneticLyrics,
+        normLines,
+        phoneticLines,
         titleTokenSet
       };
     }
@@ -251,20 +259,29 @@ class ChorusesRepository {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
-    // Elegir la línea con más coincidencias directas o fonéticas
+    const fullPhraseNorm = queryWords.length >= 2 ? queryWords.join(' ') : '';
+    const fullPhonPhrase = queryPhonetics.length >= 2 ? queryPhonetics.join(' ') : '';
+
+    // Elegir la línea con coincidencia de frase más fiel o más coincidencias directas/fonéticas
     let bestLine = rawLines[0];
     let bestHits = -1;
     for (const line of rawLines) {
       const lineNorm = normalizeSpanishText(line);
-      const linePhons = phoneticSpanish(line).split(' ').filter(Boolean);
+      const linePhonStr = phoneticSpanish(line);
+      const linePhons = linePhonStr.split(' ').filter(Boolean);
       let hits = 0;
+      if (fullPhraseNorm.length >= 4 && lineNorm.includes(fullPhraseNorm)) {
+        hits += 14;
+      } else if (fullPhonPhrase.length >= 4 && linePhonStr.includes(fullPhonPhrase)) {
+        hits += 10;
+      }
       for (const qw of queryWords) {
-        if (qw.length >= 2 && lineNorm.includes(qw)) hits += 2;
+        if (qw.length >= 2 && lineNorm.includes(qw)) hits += 2.2;
       }
       for (const qp of queryPhonetics) {
         if (!qp || qp.length < 2) continue;
         if (linePhons.some((lp) => lp === qp || (qp.length >= 4 && (lp.startsWith(qp) || levenshteinDistance(qp, lp, 1) <= 1)))) {
-          hits += 1.5;
+          hits += 1.6;
         }
       }
       if (hits > bestHits) {
@@ -296,16 +313,20 @@ class ChorusesRepository {
   }
 
   /**
-   * Búsqueda en Modo Espontáneo en tiempo real (FTS5 + Tildes + Intuición Ortográfica y Fonética)
-   * Acepta { favoritesOnly: true } para buscar únicamente dentro de los coros guardados en Favoritos.
+   * Búsqueda unificada por título o por fragmento de letra en coritos locales ("en escrito"):
+   * - Soporta frases conversacionales ("la que dice...", "como se llama...")
+   * - Combina FTS5, coincidencia exacta/por línea sin tildes y fonética/Levenshtein
+   * - Rankea uniformemente coincidencias de nombre/título y coincidencias por verso/línea
    */
   searchSpontaneous(queryText, limit = 50, options = {}) {
     const favoritesOnly = Boolean(options?.favoritesOnly);
-    const clean = (queryText || '').trim();
-    if (!clean) {
+    const cleanRaw = (queryText || '').trim();
+    if (!cleanRaw) {
       return (favoritesOnly ? this.getFavorites() : this.getAll()).slice(0, limit);
     }
 
+    const strippedClean = stripConversationalLyricPrefix(cleanRaw);
+    const clean = strippedClean || cleanRaw;
     const words = normalizeSpanishText(clean).split(' ').filter(Boolean);
     if (words.length === 0) {
       return (favoritesOnly ? this.getFavorites() : this.getAll()).slice(0, limit);
@@ -314,88 +335,75 @@ class ChorusesRepository {
     const meaningfulWords = words.filter((w) => w.length > 2 || !SPANISH_STOPWORDS.has(w));
     const searchWords = meaningfulWords.length > 0 ? meaningfulWords : words;
     const phraseNorm = words.join(' ');
+    const queryPhonPhrase = phoneticSpanish(clean);
     const queryPhonetics = searchWords.map((w) => phoneticSpanish(w)).filter(Boolean);
     const favFilterClause = favoritesOnly ? 'AND COALESCE(c.is_favorite, 0) = 1' : '';
 
     const sqlFTS = `
-      SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name, 
-             cat.color as category_color, c.background, COALESCE(c.is_favorite, 0) as is_favorite,
-             snippet(choruses_fts, 1, '<mark class="search-match">', '</mark>', '...', 12) as match_snippet
+      SELECT c.id, bm25(choruses_fts, 10.0, 1.0) as fts_rank
       FROM choruses_fts
       JOIN choruses c ON c.id = choruses_fts.rowid
-      LEFT JOIN chorus_categories cat ON cat.id = c.category_id
       WHERE choruses_fts MATCH ?
       ${favFilterClause}
-      ORDER BY bm25(choruses_fts, 10.0, 1.0) ASC
+      ORDER BY fts_rank ASC
       LIMIT ?
     `;
 
-    const seenIds = new Set();
-    const collected = [];
-    const appendRows = (rows) => {
-      for (const r of rows || []) {
-        if (!seenIds.has(r.id)) {
-          seenIds.add(r.id);
-          collected.push(r);
-          if (collected.length >= limit) break;
-        }
-      }
-    };
-
-    // Estrategia 1: FTS5 exacto/prefijo con prioridad fuerte en título
+    // Hints FTS5 rápidos (sin bloquear mejor orden por título/línea de letra en RAM)
+    const ftsBonusById = new Map();
     try {
-      const ftsQuery = words.map((w) => `"${w.replace(/"/g, '')}"*`).join(' ');
+      const ftsQuery = searchWords.map((w) => `"${w.replace(/"/g, '')}"*`).join(' ');
       if (ftsQuery) {
-        appendRows(this.db.prepare(sqlFTS).all(ftsQuery, limit));
+        const ftsRows = this.db.prepare(sqlFTS).all(ftsQuery, Math.max(limit * 2, 80));
+        ftsRows.forEach((r, idx) => {
+          ftsBonusById.set(r.id, Math.max(2, 18 - idx * 0.4));
+        });
       }
     } catch {}
 
-    // Estrategia 2: Coincidencia exacta por LIKE sin requerir token inicial (substrings internos)
-    if (collected.length < limit) {
-      const likeConditions = words.map(() => '(c.title LIKE ? OR c.lyrics LIKE ?)').join(' AND ');
-      const params = [];
-      words.forEach((w) => params.push(`%${w}%`, `%${w}%`));
-      const firstWord = `%${words[0]}%`;
-      try {
-        const likeRows = this.db.prepare(`
-          SELECT c.id, c.title, c.lyrics, c.category_id, cat.name as category_name,
-                 cat.color as category_color, c.background, COALESCE(c.is_favorite, 0) as is_favorite
-          FROM choruses c
-          LEFT JOIN chorus_categories cat ON cat.id = c.category_id
-          WHERE ${likeConditions}
-          ${favFilterClause}
-          ORDER BY
-            CASE WHEN c.title LIKE ? THEN 1 ELSE 2 END,
-            c.title ASC
-          LIMIT ?
-        `).all(...params, firstWord, limit);
-        likeRows.forEach((r) => {
-          r.match_snippet = this.buildHighlightedSnippet(r.lyrics, words, queryPhonetics);
-        });
-        appendRows(likeRows);
-      } catch {}
-    }
-
-    if (collected.length >= limit) {
-      return collected.slice(0, limit);
-    }
-
-    // Estrategia 3: Búsqueda intuitiva sin tildes, fonética y tolerante a errores tipográficos
     const { entries, phoneticVocab, vocabWords } = this.ensureSearchIndex();
     const candidateMap = new Map();
 
     const addCandidate = (idx, qIdx, weight, inTitleBonus = 0) => {
       let rec = candidateMap.get(idx);
       if (!rec) {
-        rec = { score: 0, matchedMask: new Set() };
+        rec = { score: 0, matchedMask: new Set(), directHit: false };
         candidateMap.set(idx, rec);
       }
-      if (!rec.matchedMask.has(qIdx)) {
+      if (qIdx !== null && !rec.matchedMask.has(qIdx)) {
         rec.matchedMask.add(qIdx);
         rec.score += weight + inTitleBonus;
       }
     };
 
+    // Escaneo directo en RAM (<2ms) sobre títulos, líneas de letra y subtítulos sin tildes
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (favoritesOnly && !entry.row.is_favorite) continue;
+
+      const hasFtsHit = ftsBonusById.has(entry.row.id);
+      const directTitleHit = entry.normTitle.includes(phraseNorm) ||
+        (queryPhonPhrase.length >= 4 && entry.phoneticTitle.includes(queryPhonPhrase));
+      const directLyricHit = entry.normLyrics.includes(phraseNorm) ||
+        (queryPhonPhrase.length >= 4 && entry.phoneticLyrics.includes(queryPhonPhrase));
+
+      if (hasFtsHit || directTitleHit || directLyricHit) {
+        let rec = candidateMap.get(i);
+        if (!rec) {
+          rec = { score: 0, matchedMask: new Set(), directHit: true };
+          candidateMap.set(i, rec);
+        } else {
+          rec.directHit = true;
+        }
+        if (directTitleHit || directLyricHit) {
+          for (let qIdx = 0; qIdx < queryPhonetics.length; qIdx += 1) {
+            rec.matchedMask.add(qIdx);
+          }
+        }
+      }
+    }
+
+    // Escaneo fonético y difuso (faltas de ortografía / letras cambiadas / prefijos)
     for (let qIdx = 0; qIdx < queryPhonetics.length; qIdx += 1) {
       const qPhon = queryPhonetics[qIdx];
       if (!qPhon) continue;
@@ -404,8 +412,9 @@ class ChorusesRepository {
       if (exactList) {
         for (let k = 0; k < exactList.length; k += 1) {
           const entryIdx = exactList[k];
-          const inTitle = entries[entryIdx].titleTokenSet.has(qPhon) ? 2.5 : 0;
-          addCandidate(entryIdx, qIdx, 3.2, inTitle);
+          if (favoritesOnly && !entries[entryIdx].row.is_favorite) continue;
+          const inTitle = entries[entryIdx].titleTokenSet.has(qPhon) ? 4.0 : 0;
+          addCandidate(entryIdx, qIdx, 3.6, inTitle);
         }
       }
 
@@ -420,8 +429,9 @@ class ChorusesRepository {
             if (list) {
               for (let k = 0; k < list.length; k += 1) {
                 const entryIdx = list[k];
-                const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 2.0 : 0;
-                addCandidate(entryIdx, qIdx, 2.4, inTitle);
+                if (favoritesOnly && !entries[entryIdx].row.is_favorite) continue;
+                const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 3.0 : 0;
+                addCandidate(entryIdx, qIdx, 2.8, inTitle);
               }
             }
             continue;
@@ -432,10 +442,11 @@ class ChorusesRepository {
             if (dist <= maxDist) {
               const list = phoneticVocab.get(vw);
               if (list) {
-                const baseWeight = dist === 1 ? 1.9 : 1.25;
+                const baseWeight = dist === 1 ? 2.2 : 1.4;
                 for (let k = 0; k < list.length; k += 1) {
                   const entryIdx = list[k];
-                  const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 1.8 : 0;
+                  if (favoritesOnly && !entries[entryIdx].row.is_favorite) continue;
+                  const inTitle = entries[entryIdx].titleTokenSet.has(vw) ? 2.4 : 0;
                   addCandidate(entryIdx, qIdx, baseWeight, inTitle);
                 }
               }
@@ -445,45 +456,117 @@ class ChorusesRepository {
       }
     }
 
-    const minTokensMatched = queryPhonetics.length >= 3
-      ? Math.max(2, Math.ceil(queryPhonetics.length * 0.6))
-      : queryPhonetics.length;
+    const minTokensMatched = queryPhonetics.length >= 4
+      ? Math.max(2, Math.ceil(queryPhonetics.length * 0.55))
+      : (queryPhonetics.length >= 2 ? 2 : queryPhonetics.length);
 
-    const rankedFuzzy = [];
-    for (const [idx, rec] of candidateMap.entries()) {
-      if (seenIds.has(entries[idx].row.id)) continue;
-      if (favoritesOnly && !entries[idx].row.is_favorite) continue;
-      if (rec.matchedMask.size < minTokensMatched) continue;
-      const entry = entries[idx];
-      let finalScore = rec.score + rec.matchedMask.size * 2;
-      if (entry.normTitle.includes(phraseNorm)) finalScore += 12;
-      else if (entry.normLyrics.includes(phraseNorm)) finalScore += 6;
-      else if (words.some((w) => w.length >= 3 && entry.normTitle.includes(w))) finalScore += 4;
-      rankedFuzzy.push({ entry, finalScore });
+    const bigramPairs = [];
+    for (let b = 0; b < searchWords.length - 1; b += 1) {
+      if (searchWords[b].length >= 2 && searchWords[b + 1].length >= 2) {
+        bigramPairs.push(`${searchWords[b]} ${searchWords[b + 1]}`);
+      }
     }
 
-    // Si frase larga con varios errores tipográficos no alcanzó el umbral estricto, mostrar coincidencias parciales fuertes
-    if (rankedFuzzy.length === 0 && queryPhonetics.length >= 2 && collected.length === 0) {
+    const computeUnifiedScore = (entry, rec) => {
+      let score = rec.score + rec.matchedMask.size * 3.5 + (ftsBonusById.get(entry.row.id) || 0);
+
+      // 1. Coincidencias de Título / Nombre
+      if (entry.normTitle === phraseNorm) score += 140;
+      else if (queryPhonPhrase.length >= 4 && entry.phoneticTitle === queryPhonPhrase) score += 120;
+      else if (entry.normTitle.startsWith(phraseNorm)) score += 95;
+      else if (queryPhonPhrase.length >= 4 && entry.phoneticTitle.startsWith(queryPhonPhrase)) score += 82;
+      else if (phraseNorm.length >= 3 && entry.normTitle.includes(phraseNorm)) score += 75;
+      else if (queryPhonPhrase.length >= 4 && entry.phoneticTitle.includes(queryPhonPhrase)) score += 62;
+
+      let titleWordHits = 0;
+      for (let i = 0; i < searchWords.length; i += 1) {
+        const w = searchWords[i];
+        const qp = queryPhonetics[i];
+        if ((w.length >= 2 && entry.normTitle.includes(w)) || (qp && entry.phoneticTitle.includes(qp))) {
+          titleWordHits += 1;
+          score += 10;
+        }
+      }
+      if (searchWords.length >= 2 && titleWordHits === searchWords.length) {
+        score += 36;
+      }
+
+      // 2. Coincidencias por Fragmento de Letra (por línea completa o cercanía en la misma estrofa)
+      let bestLineScore = 0;
+      for (let lIdx = 0; lIdx < entry.normLines.length; lIdx += 1) {
+        const lineNorm = entry.normLines[lIdx];
+        const linePhon = entry.phoneticLines[lIdx] || '';
+
+        if (phraseNorm.length >= 4 && lineNorm.includes(phraseNorm)) {
+          bestLineScore = Math.max(bestLineScore, 88);
+          break;
+        }
+        if (queryPhonPhrase.length >= 4 && linePhon.includes(queryPhonPhrase)) {
+          bestLineScore = Math.max(bestLineScore, 72);
+          continue;
+        }
+        if (searchWords.length >= 2) {
+          let onLine = 0;
+          for (let i = 0; i < searchWords.length; i += 1) {
+            const w = searchWords[i];
+            const qp = queryPhonetics[i];
+            if ((w.length >= 2 && lineNorm.includes(w)) || (qp && linePhon.includes(qp))) {
+              onLine += 1;
+            }
+          }
+          if (onLine === searchWords.length) {
+            bestLineScore = Math.max(bestLineScore, 62);
+          } else if (onLine >= 2) {
+            bestLineScore = Math.max(bestLineScore, Math.round((onLine / searchWords.length) * 44));
+          }
+        }
+      }
+      score += bestLineScore;
+
+      if (bestLineScore < 62 && phraseNorm.length >= 5 && entry.normLyrics.includes(phraseNorm)) {
+        score += 50;
+      }
+
+      for (const pair of bigramPairs) {
+        if (entry.normLyrics.includes(pair)) score += 16;
+      }
+
+      return score;
+    };
+
+    const ranked = [];
+    for (const [idx, rec] of candidateMap.entries()) {
+      const entry = entries[idx];
+      if (!rec.directHit && rec.matchedMask.size < minTokensMatched) continue;
+      ranked.push({
+        entry,
+        finalScore: computeUnifiedScore(entry, rec)
+      });
+    }
+
+    // Fallback si frase larga con varios errores no alcanzó el umbral estricto
+    if (ranked.length === 0 && queryPhonetics.length >= 2) {
       for (const [idx, rec] of candidateMap.entries()) {
-        if (seenIds.has(entries[idx].row.id)) continue;
-        if (favoritesOnly && !entries[idx].row.is_favorite) continue;
-        if (rec.score >= 2.5) {
-          rankedFuzzy.push({ entry: entries[idx], finalScore: rec.score });
+        const entry = entries[idx];
+        if (favoritesOnly && !entry.row.is_favorite) continue;
+        if (rec.score >= 2.5 || ftsBonusById.has(entry.row.id)) {
+          ranked.push({
+            entry,
+            finalScore: computeUnifiedScore(entry, rec)
+          });
         }
       }
     }
 
-    rankedFuzzy.sort((a, b) => b.finalScore - a.finalScore);
-    for (const item of rankedFuzzy) {
-      if (collected.length >= limit) break;
-      const rowCopy = {
-        ...item.entry.row,
-        match_snippet: this.buildHighlightedSnippet(item.entry.row.lyrics, words, queryPhonetics)
-      };
-      appendRows([rowCopy]);
-    }
+    ranked.sort((a, b) => (
+      b.finalScore - a.finalScore ||
+      a.entry.row.title.localeCompare(b.entry.row.title, 'es', { sensitivity: 'base' })
+    ));
 
-    return collected.slice(0, limit);
+    return ranked.slice(0, limit).map(({ entry }) => ({
+      ...entry.row,
+      match_snippet: this.buildHighlightedSnippet(entry.row.lyrics, words, queryPhonetics)
+    }));
   }
 
   /**
@@ -718,11 +801,21 @@ class ChorusesRepository {
 
   static cleanTrackTitleForLookup(title) {
     return String(title || '')
-      .replace(/\([^)]*(?:live|vivo|acoustic|ac[uú]stic|remaster|version|versi[oó]n|feat\.?|ft\.?|video|audio|lyric|letra|karaoke|instrumental)[^)]*\)/gi, '')
-      .replace(/\[[^\]]*(?:live|vivo|acoustic|ac[uú]stic|remaster|version|versi[oó]n|feat\.?|ft\.?|video|audio|lyric|letra)[^\]]*\]/gi, '')
-      .replace(/\s+[-–—]\s+(?:en vivo|live|ac[uú]stico|acoustic|remastered.*|feat\.?.*)$/i, '')
+      .replace(/\([^)]*(?:live|vivo|acoustic|ac[uú]stic|remaster|version|versi[oó]n|feat\.?|ft\.?|video|oficial|official|audio|lyric|letra|karaoke|instrumental)[^)]*\)/gi, '')
+      .replace(/\[[^\]]*(?:live|vivo|acoustic|ac[uú]stic|remaster|version|versi[oó]n|feat\.?|ft\.?|video|oficial|official|audio|lyric|letra)[^\]]*\]/gi, '')
+      .replace(/\s+[-–—]\s+(?:en vivo|live|ac[uú]stico|acoustic|video oficial|official video|remastered.*|feat\.?.*)$/i, '')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  static buildFocusedFragmentSubquery(queryText) {
+    const words = normalizeSpanishText(queryText).split(' ').filter(Boolean);
+    if (words.length < 4) return '';
+    const fillVerbs = new Set(['como', 'cuando', 'donde', 'porque', 'quiero', 'dice', 'creo', 'tengo', 'estoy', 'esta', 'solo', 'todo', 'para']);
+    const core = words.filter((w) => w.length >= 3 && !SPANISH_STOPWORDS.has(w) && !fillVerbs.has(w));
+    const chosen = (core.length >= 2 ? core : words.filter((w) => !SPANISH_STOPWORDS.has(w))).slice(0, 4);
+    const out = chosen.join(' ').trim();
+    return out && out !== normalizeSpanishText(queryText) ? out : '';
   }
 
   static cleanArtistForLookup(artist) {
@@ -738,6 +831,7 @@ class ChorusesRepository {
 
     const freqMap = new Map();
     const localTitleTokenSet = new Set();
+    const localLyricTokenSet = new Set();
     const recordWord = (rawWord, bonus = 1) => {
       const norm = normalizeSpanishText(rawWord);
       if (!norm || norm.includes(' ') || norm.length < 3 || SPANISH_STOPWORDS.has(norm)) return;
@@ -756,7 +850,14 @@ class ChorusesRepository {
             if (wp) localTitleTokenSet.add(wp);
           }
         });
-        entry.normLyrics.split(' ').forEach((w) => recordWord(w, 1));
+        entry.normLyrics.split(' ').forEach((w) => {
+          recordWord(w, 1);
+          if (w.length >= 5 && !SPANISH_STOPWORDS.has(w)) {
+            localLyricTokenSet.add(w);
+            const wp = phoneticSpanish(w);
+            if (wp) localLyricTokenSet.add(wp);
+          }
+        });
       }
     } catch {}
 
@@ -779,7 +880,8 @@ class ChorusesRepository {
       exactNormSet,
       phoneticToBestWord,
       phoneticKeys: Array.from(phoneticToBestWord.keys()),
-      localTitleTokenSet
+      localTitleTokenSet,
+      localLyricTokenSet
     };
     return this._onlineLexiconCache;
   }
@@ -789,9 +891,11 @@ class ChorusesRepository {
    * (título, artista cristiano, himno o fragmento devocional).
    */
   analyzeOnlineQuery(query) {
-    const q = (query || '').trim();
+    const raw = (query || '').trim();
+    const q = stripConversationalLyricPrefix(raw) || raw;
     if (!q) {
       return {
+        cleanedQuery: '',
         allowed: false,
         reason: 'empty',
         corrected: '',
@@ -801,15 +905,17 @@ class ChorusesRepository {
       };
     }
 
-    const { localTitleTokenSet } = this.ensureOnlineLexicon();
+    const { localTitleTokenSet, localLyricTokenSet } = this.ensureOnlineLexicon();
     const { corrected, changed } = this.suggestCorrectedOnlineQuery(q);
     const analysis = analyzeChristianQuery(q, {
       correctedQuery: changed ? corrected : q,
-      localTitleTokenSet
+      localTitleTokenSet,
+      localLyricTokenSet
     });
 
     return {
       ...analysis,
+      cleanedQuery: q,
       corrected: changed ? corrected : q,
       changed
     };
@@ -954,6 +1060,7 @@ class ChorusesRepository {
     const candidates = [];
     const seenCand = new Set();
     for (const sec of genData.response.sections) {
+      const isLyricSection = sec.type === 'lyric' || sec.type === 'top_hit';
       for (const h of sec.hits || []) {
         const res = h?.result;
         if (!res?.title) continue;
@@ -966,7 +1073,8 @@ class ChorusesRepository {
           title: res.title.trim(),
           cleanTitle,
           artist: artist.trim(),
-          path: res.path || ''
+          path: res.path || '',
+          fromLyricHit: isLyricSection
         });
       }
     }
@@ -1070,13 +1178,16 @@ class ChorusesRepository {
           .map((m) => m[1]
             .replace(/<br\s*\/?>/gi, '\n')
             .replace(/<[^>]+>/g, '')
-            .replace(/&amp;/g, '&')
-            .replace(/&quot;/g, '"')
-            .replace(/&#x27;|&#39;/g, "'")
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&amp;/gi, '&')
+            .replace(/&quot;/gi, '"')
+            .replace(/&#x27;|&#39;|&rsquo;|&lsquo;/gi, "'")
+            .replace(/&ldquo;|&rdquo;/gi, '"')
+            .replace(/&hellip;/gi, '...')
             .trim())
           .filter(Boolean)
           .join('\n\n')
-          .replace(/\[(?:Coro|Estribillo|Verso|Puente|Pre-Coro|Intro|Outro|Chorus|Verse|Bridge)[^\]]*\]\n?/gi, '')
+          .replace(/\[(?:Coro|Estribillo|Verso|Puente|Pre-?Coro|Pre-?Chorus|Pre-?Estribillo|Refr[aá]n|Intro|Outro|Final|Tag|Interludio|Chorus|Verse|Bridge)[^\]]*\]\n?/gi, '')
           .trim();
         if (rawText) {
           return {
@@ -1092,9 +1203,12 @@ class ChorusesRepository {
     return null;
   }
 
-  async fetchLetrasFallback(queryText, timeoutMs = 2200, { isExplicitlyChristian = false } = {}) {
-    const searchSuffix = isExplicitlyChristian ? ' letra' : ' letra cristiana alabanza coro';
-    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(queryText + searchSuffix)}`;
+  async fetchLetrasFallback(queryText, timeoutMs = 2200, { isExplicitlyChristian = false, exactPhraseSearch = false } = {}) {
+    const cleanQ = String(queryText || '').trim();
+    const ddgQuery = exactPhraseSearch
+      ? `"${cleanQ}" letra cristiana`
+      : (isExplicitlyChristian ? `${cleanQ} letra` : `${cleanQ} letra cristiana alabanza coro`);
+    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(ddgQuery)}`;
     const html = await this.fetchTextFast(ddgUrl, timeoutMs, {
       'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html',
@@ -1110,13 +1224,42 @@ class ChorusesRepository {
       const targetUrl = uddgMatch ? decodeURIComponent(uddgMatch[1]) : rawUrl;
       const isTrustedLyricSite = targetUrl.includes('letras.com') ||
         targetUrl.includes('letras.mus.br') ||
-        targetUrl.includes('lacuerda.net');
+        targetUrl.includes('lacuerda.net') ||
+        targetUrl.includes('musica.com');
       if (isTrustedLyricSite && !targetUrls.includes(targetUrl)) {
         targetUrls.push(targetUrl);
         if (targetUrls.length >= 4) break;
       }
     }
     if (targetUrls.length === 0) return [];
+
+    const extractLyricsFromHtml = (lHtml) => {
+      const containerMatch = lHtml.match(/<div[^>]*class="[^"]*(?:lyric-original|cnt-letra)[^"]*"[^>]*>([\s\S]*?)<\/div>/i) ||
+        lHtml.match(/<div[^>]*id="t_body"[^>]*>([\s\S]*?)<\/div>/i);
+      const scopeHtml = containerMatch ? containerMatch[1] : lHtml;
+      const pMatches = [...scopeHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
+      let rawLyrics = '';
+      if (pMatches.length > 0) {
+        rawLyrics = pMatches
+          .map((p) => p[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim())
+          .filter(Boolean)
+          .join('\n\n');
+      } else if (containerMatch) {
+        rawLyrics = containerMatch[1]
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .trim();
+      }
+      return rawLyrics
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#x27;|&#39;/gi, "'")
+        .replace(/Paga una vez[\s\S]*$/i, '')
+        .replace(/Enviada por[\s\S]*$/i, '')
+        .replace(/¿Viste algún error\?[\s\S]*$/i, '')
+        .trim();
+    };
 
     const letrasLookups = await Promise.allSettled(
       targetUrls.map(async (targetUrl) => {
@@ -1130,16 +1273,7 @@ class ChorusesRepository {
         const title = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : queryText;
         const parsedArtist = h2Match ? h2Match[1].replace(/<[^>]+>/g, '').trim() : '';
         const artist = parsedArtist && parsedArtist.length <= 60 ? parsedArtist : 'Cancionero Cristiano';
-        const pMatches = [...lHtml.matchAll(/<p>([\s\S]*?)<\/p>/g)];
-        let lyrics = pMatches
-          .map(p => p[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim())
-          .filter(Boolean)
-          .join('\n\n');
-        lyrics = lyrics
-          .replace(/Paga una vez[\s\S]*$/i, '')
-          .replace(/Enviada por[\s\S]*$/i, '')
-          .replace(/¿Viste algún error\?[\s\S]*$/i, '')
-          .trim();
+        const lyrics = extractLyricsFromHtml(lHtml);
         return lyrics ? { title, artist, album: 'Música Cristiana', lyrics } : null;
       })
     );
@@ -1164,6 +1298,15 @@ class ChorusesRepository {
     const queryPhonetics = effectiveWords.map((w) => phoneticSpanish(w)).filter(Boolean);
     const rawPhraseNorm = normalizeSpanishText(rawQuery);
     const corrPhraseNorm = normalizeSpanishText(baseQuery);
+    const rawPhonPhrase = phoneticSpanish(rawQuery);
+    const corrPhonPhrase = phoneticSpanish(baseQuery);
+
+    const bigramPairs = [];
+    for (let b = 0; b < effectiveWords.length - 1; b += 1) {
+      if (effectiveWords[b].length >= 2 && effectiveWords[b + 1].length >= 2) {
+        bigramPairs.push(`${effectiveWords[b]} ${effectiveWords[b + 1]}`);
+      }
+    }
 
     const scored = items.map((item) => {
       const titleNorm = normalizeSpanishText(item.title);
@@ -1172,6 +1315,9 @@ class ChorusesRepository {
       const lyricsNorm = normalizeSpanishText(item.lyrics);
       const titlePhon = phoneticSpanish(item.title);
       const lyricsPhon = phoneticSpanish(item.lyrics);
+      const rawLines = String(item.lyrics || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      const normLines = rawLines.map((l) => normalizeSpanishText(l));
+      const phonLines = normLines.map((l) => phoneticSpanish(l));
 
       let score = Math.max(0, scoreCandidateChristianAffinity({
         title: item.title,
@@ -1179,19 +1325,66 @@ class ChorusesRepository {
         artist: item.artist
       }));
 
+      // 1. Puntuación fuerte por Nombre / Título
       if (titleNorm === rawPhraseNorm || titleNorm === corrPhraseNorm || cleanTitleNorm === corrPhraseNorm) {
-        score += 65;
+        score += 80;
+      } else if (
+        (rawPhonPhrase.length >= 4 && titlePhon === rawPhonPhrase) ||
+        (corrPhonPhrase.length >= 4 && titlePhon === corrPhonPhrase)
+      ) {
+        score += 72;
       } else if (
         (rawPhraseNorm && (titleNorm.startsWith(rawPhraseNorm) || cleanTitleNorm.startsWith(rawPhraseNorm))) ||
         (corrPhraseNorm && (titleNorm.startsWith(corrPhraseNorm) || cleanTitleNorm.startsWith(corrPhraseNorm)))
       ) {
-        score += 42;
+        score += 52;
       } else if (
         (rawPhraseNorm.length >= 4 && titleNorm.includes(rawPhraseNorm)) ||
         (corrPhraseNorm.length >= 4 && titleNorm.includes(corrPhraseNorm))
       ) {
-        score += 28;
+        score += 34;
       }
+
+      if (artistNorm && ((rawPhraseNorm.length >= 4 && artistNorm.includes(rawPhraseNorm)) || (corrPhraseNorm.length >= 4 && artistNorm.includes(corrPhraseNorm)))) {
+        score += 30;
+      }
+
+      // 2. Puntuación fuerte por Fragmento de Letra (cuando el usuario no sabe el nombre)
+      let bestLineScore = 0;
+      for (let lIdx = 0; lIdx < normLines.length; lIdx += 1) {
+        const lNorm = normLines[lIdx];
+        const lPhon = phonLines[lIdx] || '';
+        if (
+          (rawPhraseNorm.length >= 4 && lNorm.includes(rawPhraseNorm)) ||
+          (corrPhraseNorm.length >= 4 && lNorm.includes(corrPhraseNorm))
+        ) {
+          bestLineScore = Math.max(bestLineScore, 76);
+          break;
+        }
+        if (
+          (rawPhonPhrase.length >= 4 && lPhon.includes(rawPhonPhrase)) ||
+          (corrPhonPhrase.length >= 4 && lPhon.includes(corrPhonPhrase))
+        ) {
+          bestLineScore = Math.max(bestLineScore, 60);
+          continue;
+        }
+        if (effectiveWords.length >= 2) {
+          let onLine = 0;
+          for (let i = 0; i < effectiveWords.length; i += 1) {
+            const kw = effectiveWords[i];
+            const qp = queryPhonetics[i];
+            if ((kw && lNorm.includes(kw)) || (qp && lPhon.includes(qp))) {
+              onLine += 1;
+            }
+          }
+          if (onLine === effectiveWords.length) {
+            bestLineScore = Math.max(bestLineScore, 56);
+          } else if (onLine >= 2) {
+            bestLineScore = Math.max(bestLineScore, Math.round((onLine / effectiveWords.length) * 38));
+          }
+        }
+      }
+      score += bestLineScore;
 
       let titleHits = 0;
       let lyricHits = 0;
@@ -1200,34 +1393,38 @@ class ChorusesRepository {
         const kw = effectiveWords[i] || qp;
         if (titleNorm.includes(kw) || titlePhon.includes(qp)) {
           titleHits += 1;
-          score += 9;
+          score += 10;
         } else if (artistNorm.includes(kw)) {
           score += 5;
         }
         if (lyricsNorm.includes(kw) || lyricsPhon.includes(qp)) {
           lyricHits += 1;
-          score += 5;
+          score += 6;
         }
       }
 
       if (effectiveWords.length > 0 && titleHits === effectiveWords.length) {
-        score += 24;
+        score += 26;
       }
       if (effectiveWords.length > 0 && lyricHits === effectiveWords.length) {
-        score += 18;
+        score += 20;
       }
       if (
-        (rawPhraseNorm.length >= 6 && lyricsNorm.includes(rawPhraseNorm)) ||
-        (corrPhraseNorm.length >= 6 && lyricsNorm.includes(corrPhraseNorm))
+        bestLineScore < 56 &&
+        ((rawPhraseNorm.length >= 6 && lyricsNorm.includes(rawPhraseNorm)) ||
+         (corrPhraseNorm.length >= 6 && lyricsNorm.includes(corrPhraseNorm)))
       ) {
-        score += 26;
+        score += 28;
+      }
+      for (const pair of bigramPairs) {
+        if (lyricsNorm.includes(pair)) score += 14;
       }
       if (/[áéíóúñ¡¿]/i.test(item.lyrics) || /\b(dios|senor|señor|jesus|jesús|cristo|espiritu|espíritu|aleluya|hosanna)\b/i.test(lyricsNorm)) {
         score += 6;
       }
 
       const snippet = this.buildHighlightedSnippet(item.lyrics, effectiveWords, queryPhonetics) ||
-        item.lyrics.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' / ');
+        rawLines.slice(0, 3).join(' / ');
 
       return {
         title: item.title.trim(),
@@ -1242,26 +1439,27 @@ class ChorusesRepository {
     });
 
     scored.sort((a, b) => b._score - a._score);
-    return scored.slice(0, 18).map(({ _score, ...rest }) => rest);
+    return scored.slice(0, 20).map(({ _score, ...rest }) => rest);
   }
 
   /**
    * Búsqueda híbrida ultrarrápida y estrictamente cristiana en Internet:
    * - Si la consulta NO pertenece al ámbito cristiano, retorna [] sin hacer peticiones HTTP.
-   * - Corrige ortografía y errores fonéticos en <2ms (títulos, fragmentos o ministerios cristianos).
+   * - Corrige ortografía, limpia muletillas ("la que dice...") y busca tanto por título como por fragmentos.
    * - Amplía consultas ambiguas al espectro cristiano completo y verifica cada letra descargada.
-   * - Consulta en paralelo LRCLIB, Genius, iTunes y cancioneros web (Letras.com / LaCuerda.net) con caché en RAM.
+   * - Consulta en paralelo LRCLIB, Genius (títulos + sección lyric), iTunes y cancioneros web con caché en RAM.
    */
   async searchOnline(query) {
-    const q = (query || '').trim();
-    if (!q) return [];
+    const rawInput = (query || '').trim();
+    if (!rawInput) return [];
 
     // Regla estricta: NO consultar Internet si la consulta no es cristiana
-    const analysis = this.analyzeOnlineQuery(q);
+    const analysis = this.analyzeOnlineQuery(rawInput);
     if (!analysis.allowed) {
       return [];
     }
 
+    const q = analysis.cleanedQuery || rawInput;
     const cacheKey = normalizeSpanishText(q) || q.toLowerCase();
     const cached = this.getCachedOnlineResults(cacheKey);
     if (cached) {
@@ -1276,6 +1474,7 @@ class ChorusesRepository {
     const executeSearch = async () => {
       const { corrected, changed, isExplicitlyChristian, needsChristianContext } = analysis;
       const discoveryQuery = changed ? corrected : q;
+      const coreFragmentQuery = ChorusesRepository.buildFocusedFragmentSubquery(discoveryQuery);
 
       const seen = new Set();
       const collected = [];
@@ -1291,15 +1490,17 @@ class ChorusesRepository {
         collected.push(item);
       };
 
-      // Fase 1 (Paralela): Búsqueda cristiana amplia en LRCLIB + Genius + iTunes
+      // Fase 1 (Paralela): Búsqueda cristiana amplia por título y por fragmento de letra
       const itunesPrimaryQuery = isExplicitlyChristian ? discoveryQuery : `${discoveryQuery} cristiana`;
       const stage1Tasks = [
         this.fetchLrclibSearch(q, 2100),
         changed ? this.fetchLrclibSearch(corrected, 2100) : Promise.resolve([]),
+        coreFragmentQuery ? this.fetchLrclibSearch(coreFragmentQuery, 1900) : Promise.resolve([]),
         needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} dios`, 1850) : Promise.resolve([]),
         needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} cristiana`, 1850) : Promise.resolve([]),
         needsChristianContext ? this.fetchLrclibSearch(`${discoveryQuery} alabanza`, 1850) : Promise.resolve([]),
         this.fetchGeniusCandidates(discoveryQuery, 2100),
+        coreFragmentQuery ? this.fetchGeniusCandidates(coreFragmentQuery, 1900) : Promise.resolve([]),
         needsChristianContext ? this.fetchGeniusCandidates(`${discoveryQuery} cristiana`, 1850) : Promise.resolve([]),
         this.fetchItunesCandidates(itunesPrimaryQuery, 1650),
         needsChristianContext ? this.fetchItunesCandidates(`${discoveryQuery} alabanza`, 1650) : Promise.resolve([])
@@ -1308,10 +1509,12 @@ class ChorusesRepository {
       const [
         lrcRawRes,
         lrcCorrRes,
+        lrcCoreRes,
         lrcDiosRes,
         lrcChristianRes,
         lrcWorshipRes,
         geniusRes,
+        geniusCoreRes,
         geniusChristianRes,
         itunesRes,
         itunesWorshipRes
@@ -1319,11 +1522,12 @@ class ChorusesRepository {
 
       if (lrcRawRes.status === 'fulfilled') lrcRawRes.value.forEach(addUnique);
       if (lrcCorrRes.status === 'fulfilled') lrcCorrRes.value.forEach(addUnique);
+      if (lrcCoreRes.status === 'fulfilled') lrcCoreRes.value.forEach(addUnique);
       if (lrcDiosRes.status === 'fulfilled') lrcDiosRes.value.forEach(addUnique);
       if (lrcChristianRes.status === 'fulfilled') lrcChristianRes.value.forEach(addUnique);
       if (lrcWorshipRes.status === 'fulfilled') lrcWorshipRes.value.forEach(addUnique);
 
-      // Priorizar candidatos por afinidad cristiana antes de hidratar letras
+      // Priorizar candidatos por afinidad cristiana + coincidencias de letra antes de hidratar
       const candList = [];
       const candSeen = new Set();
       const pushCandidate = (cand) => {
@@ -1332,26 +1536,37 @@ class ChorusesRepository {
         const cleanA = normalizeSpanishText(ChorusesRepository.cleanArtistForLookup(cand.artist || ''));
         const k = `${cleanT}::${cleanA}`;
         if (seen.has(k) || candSeen.has(k)) return;
-        const christianAffinity = scoreCandidateChristianAffinity(cand);
+        const christianAffinity = scoreCandidateChristianAffinity(cand) + (cand.fromLyricHit ? 18 : 0);
         if (christianAffinity <= -50) return;
         candSeen.add(k);
         candList.push({ ...cand, _christianAffinity: christianAffinity });
       };
 
       if (geniusRes.status === 'fulfilled') geniusRes.value.forEach(pushCandidate);
+      if (geniusCoreRes.status === 'fulfilled') geniusCoreRes.value.forEach(pushCandidate);
       if (geniusChristianRes.status === 'fulfilled') geniusChristianRes.value.forEach(pushCandidate);
       if (itunesRes.status === 'fulfilled') itunesRes.value.forEach(pushCandidate);
       if (itunesWorshipRes.status === 'fulfilled') itunesWorshipRes.value.forEach(pushCandidate);
 
       candList.sort((a, b) => b._christianAffinity - a._christianAffinity);
 
-      // Fase 2 (Paralela): Hidratar los mejores 6 candidatos cristianos + fallback de cancioneros cristianos
-      const topCandidates = candList.slice(0, 6);
-      const shouldRunLetrasNow = collected.length < 4;
+      // Fase 2 (Paralela): Hidratar los mejores 8 candidatos cristianos + respaldo web por frase y cancioneros
+      const topCandidates = candList.slice(0, 8);
+      const discNorm = normalizeSpanishText(discoveryQuery);
+      const hasStrongStage1Match = collected.some((item) => {
+        const t = normalizeSpanishText(item.title);
+        const l = normalizeSpanishText(item.lyrics);
+        return (discNorm.length >= 4 && (t.includes(discNorm) || l.includes(discNorm)));
+      });
+      const shouldRunLetrasNow = collected.length < 5 || !hasStrongStage1Match;
+      const shouldRunExactQuoteLetras = discNorm.split(' ').filter(Boolean).length >= 3;
 
       const stage2Promises = [
-        ...topCandidates.map((cand) => this.hydrateCandidateTrack(cand, 1650)),
-        shouldRunLetrasNow ? this.fetchLetrasFallback(discoveryQuery, 2100, { isExplicitlyChristian }) : Promise.resolve([])
+        ...topCandidates.map((cand) => this.hydrateCandidateTrack(cand, 1750)),
+        shouldRunLetrasNow ? this.fetchLetrasFallback(discoveryQuery, 2100, { isExplicitlyChristian }) : Promise.resolve([]),
+        (shouldRunLetrasNow && shouldRunExactQuoteLetras)
+          ? this.fetchLetrasFallback(discoveryQuery, 2100, { isExplicitlyChristian, exactPhraseSearch: true })
+          : Promise.resolve([])
       ];
 
       if (stage2Promises.length > 0) {

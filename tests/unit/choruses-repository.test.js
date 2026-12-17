@@ -1244,5 +1244,90 @@ test('ChorusesRepository - CRUD, Búsqueda Espontánea y Repertorios', async (t)
     assert.equal(uiGate.getStats().onlineCalls, 0, 'La UI no debe llamar a searchOnline si la consulta no es cristiana');
     assert.match(uiGate.ctrl.chorusesList.innerHTML, /música cristiana/i);
   });
+
+  await t.test('Búsqueda ampliada por título/nombre y por fragmento de letra tanto en coros locales ("en escrito") como en Internet', async () => {
+    const { isVerifiedChristianSong } = require('../../src/main/services/christian-music-filter');
+    const scattered = repo.create({
+      title: 'Canto Disperso',
+      lyrics: 'En el altar adoraré.\n\nOtros versos muy distintos...\n\nMi corazón vivirá por fe hoy.',
+      category_id: 1
+    });
+    const targetByLyric = repo.create({
+      title: 'Santuario Celestial',
+      lyrics: 'Venimos ante ti\nEn tu altar rindo mi corazón hoy\nTu misericordia alcanza los cielos',
+      category_id: 1
+    });
+
+    try {
+      // 1. Local: búsqueda por nombre con y sin tildes / prefijo
+      const byTitle = repo.searchSpontaneous('santuario celes', 10);
+      assert.equal(byTitle[0]?.id, targetByLyric.id, 'Debe priorizar coincidencia directa por nombre/título');
+
+      // 2. Local: búsqueda por línea de letra (aunque falten palabras) vence a coincidencias dispersas entre versos
+      const byLine = repo.searchSpontaneous('altar corazon hoy', 10);
+      assert.equal(byLine[0]?.id, targetByLyric.id, 'La línea de letra conjunta debe rankear arriba de palabras dispersas');
+      assert.match(byLine[0]?.match_snippet || '', /altar.*coraz[oó]n/i);
+
+      // 3. Local: muletilla conversacional + falta de ortografía en fragmento de letra
+      const byConv = repo.searchSpontaneous('la que dice alcanza los sielos', 10);
+      assert.equal(byConv[0]?.id, targetByLyric.id, 'Debe limpiar "la que dice..." y resolver fonéticamente "los sielos"');
+
+      // 4. Elegibilidad ampliada para fragmentos devocionales sin la palabra literal "Dios"
+      for (const fragmentQ of [
+        'no hay lugar mas alto',
+        'al estar aqui',
+        'tu estas aqui',
+        'que seria de mi',
+        'razon de vivir',
+        'no puedo parar de alabarte',
+        'te vemos mover',
+        'me dice que me ama'
+      ]) {
+        const res = repo.isChristianQuery(fragmentQ);
+        assert.equal(res.allowed, true, `Fragmento devocional "${fragmentQ}" debe estar permitido para buscar en línea`);
+      }
+
+      // 5. Post-verificación estricta: rechaza canción secular aunque comparta título genérico como "tal como soy"
+      assert.equal(isVerifiedChristianSong({
+        title: 'Tal Como Soy',
+        artist: 'Banda Pop',
+        lyrics: 'Ámame tal como soy en la fiesta de hoy toda la noche'
+      }), false);
+
+      // 6. Internet: limpieza de prefijo conversacional + extracción HTML de cancioneros web (Letras.com)
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        const s = String(url);
+        if (s.includes('duckduckgo.com/html') && s.includes('no%20hay%20lugar')) {
+          return {
+            ok: true,
+            text: async () => `<a class="result__a" href="https://duckduckgo.com/l/?uddg=${encodeURIComponent('https://www.letras.com/miel-san-marcos/no-hay-lugar-mas-alto/')}">No Hay Lugar Más Alto</a>`
+          };
+        }
+        if (s.includes('letras.com/miel-san-marcos/no-hay-lugar-mas-alto')) {
+          return {
+            ok: true,
+            text: async () => '<h1>No Hay Lugar Más Alto</h1><h2>Miel San Marcos</h2><div class="lyric-original"><p>A tus pies arde mi corazón<br/>A tus pies entrego lo que soy</p><p>No hay lugar más alto, más grande<br/>Que estar a tus pies</p></div>'
+          };
+        }
+        if (s.includes('lrclib.net')) return { ok: true, json: async () => [] };
+        if (s.includes('genius.com')) return { ok: true, json: async () => ({ response: { sections: [] } }) };
+        if (s.includes('itunes.apple.com')) return { ok: true, json: async () => ({ results: [] }) };
+        return { ok: false, json: async () => null, text: async () => '' };
+      };
+
+      try {
+        const webFragRes = await repo.searchOnline('como se llama el coro que dice no hay lugar mas alto');
+        assert.ok(webFragRes.length >= 1, 'Debe hallar el coro por fragmento desde cancionero web');
+        assert.equal(webFragRes[0].title, 'No Hay Lugar Más Alto');
+        assert.match(webFragRes[0].match_snippet, /<mark class="search-match">lugar<\/mark>/i);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    } finally {
+      repo.delete(scattered.id);
+      repo.delete(targetByLyric.id);
+    }
+  });
 });
 

@@ -4,6 +4,17 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.40] — 2026-12-17 (Búsqueda Ampliada por Título y Fragmentos de Letra — Local y en Internet)
+
+### Búsqueda Unificada por Nombre y Letra (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`)
+- **Coros Locales / Escritos (`searchSpontaneous` + `ensureSearchIndex`):**
+  - Reemplazado el bloqueo temprano de orden FTS5 por un ranking unificado en RAM sobre título normalizado, coincidencia exacta/parcial dentro de una misma línea de letra, bigramas de palabras consecutivas y tolerancia fonética/ortográfica sin tildes.
+  - Limpieza automática de frases conversacionales (`stripConversationalLyricPrefix`: *«la que dice...»*, *«como se llama el coro que dice...»*) y resaltado prioritario de la línea coincidente exacta (`buildHighlightedSnippet`).
+- **Búsqueda Cristiana Amplia por Letra Sin Saber el Nombre (`searchOnline`):**
+  - Ampliado `christian-music-filter.js` con catálogo devocional amplio, verbos con pronombres enclíticos (`expandSpanishWorshipStemCandidates` ej. *alabarte*, *lléname*) y vocabulario de letras locales (`localLyricTokenSet`) manteniendo rechazo estricto post-descarga contra homónimos seculares.
+  - Añadidas subconsultas paralelas núcleo (`buildFocusedFragmentSubquery`), extracción mejorada en `letras.com` / `letras.mus.br` / `lacuerda.net` / `musica.com`, hidratación paralela de hasta 8 candidatos (priorizando secciones `lyric` de Genius) y hasta 20 resultados cristianos rankeados por título y línea de letra.
+  - Ajustado `hasStrongLocalMatch` en `choruses.js` para verificar coincidencia real en título o en una sola línea antes de postergar resultados web.
+
 ## [0.2.39] — 2026-12-17 (Búsqueda Web Exclusiva y Amplia de Música Cristiana)
 
 ### Filtro Cristiano Inteligente y Ampliación de Descubrimiento (`christian-music-filter.js`, `choruses.repository.js`, `choruses.js`)
