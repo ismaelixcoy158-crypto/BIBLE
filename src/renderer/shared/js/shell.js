@@ -5,6 +5,11 @@
 
 import { cloudRemoteRelay } from './cloud-remote-relay.js';
 import { StartupIntroController } from './startup-intro.js';
+import {
+  clearSlideAnimClasses,
+  SlideTransitionEngine,
+  syncStagePerspectiveVars
+} from './slide-transition-engine.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   // Iniciar pantalla de bienvenida e intro de marca Ixcoydev en paralelo con la carga
@@ -29,8 +34,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Elementos de la interfaz
   const tallyBadge = document.getElementById('tallyStatusBadge');
   const previewBg = document.getElementById('previewBg');
+  const previewBgScrim = document.getElementById('previewBgScrim');
+  const previewTextStage = document.getElementById('previewTextStage');
+  const previewContentBack = document.getElementById('previewContentBack');
+  const previewTitleBack = document.getElementById('previewTitleBack');
+  const previewTextBack = document.getElementById('previewTextBack');
+  const previewContent = document.getElementById('previewContent');
   const previewTitle = document.getElementById('previewTitle');
   const previewText = document.getElementById('previewText');
+  const previewSlideLayer = document.getElementById('previewSlideLayer');
+  const previewSlideImgBack = document.getElementById('previewSlideImgBack');
+  const previewSlideImg = document.getElementById('previewSlideImg');
+
+  const previewTransitionEngine = new SlideTransitionEngine({ syncRootTiming: false });
+  let lastPreviewTransitionKey = null;
+  let lastPreviewSlideUrl = '';
+  let lastWasPreviewSlideVisible = false;
+  let hasActivePreviewText = false;
   const blackoutOverlay = document.getElementById('previewBlackoutOverlay');
   const logoOverlay = document.getElementById('previewLogoOverlay');
   const previewLogoImg = document.getElementById('previewLogoImg');
@@ -152,8 +172,78 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  function hidePreviewContentBack() {
+    previewTransitionEngine.cancelTextTimers();
+    clearSlideAnimClasses(previewContentBack);
+    clearSlideAnimClasses(previewContent);
+    if (previewContentBack) previewContentBack.style.display = 'none';
+    if (previewTitleBack) previewTitleBack.textContent = '';
+    if (previewTextBack) previewTextBack.textContent = '';
+  }
+
+  function resetPreviewSlideState({ hideLayer = true, resetKey = true } = {}) {
+    previewTransitionEngine.cancelSlideTimers();
+    clearSlideAnimClasses(previewSlideImg);
+    clearSlideAnimClasses(previewSlideImgBack);
+    if (previewSlideImg) {
+      previewSlideImg.style.opacity = '';
+      previewSlideImg.style.visibility = '';
+    }
+    if (previewSlideImgBack) {
+      previewSlideImgBack.style.display = 'none';
+      previewSlideImgBack.removeAttribute('src');
+    }
+    if (hideLayer && previewSlideLayer) {
+      previewSlideLayer.style.display = 'none';
+    }
+    if (resetKey) lastPreviewTransitionKey = null;
+    lastPreviewSlideUrl = '';
+    lastWasPreviewSlideVisible = false;
+  }
+
+  function capturePreviewTextSnapshot() {
+    if (!hasActivePreviewText || !previewContent || previewContent.style.display === 'none') return null;
+    const textVal = previewText?.textContent || '';
+    const titleVal = previewTitle?.textContent || '';
+    if (!textVal.trim() && !titleVal.trim()) return null;
+    return {
+      title: titleVal,
+      text: textVal,
+      titleFontSize: previewTitle?.style.fontSize || '',
+      textFontSize: previewText?.style.fontSize || '',
+      titleColor: previewTitle?.style.color || '',
+      textColor: previewText?.style.color || '',
+      textShadow: previewText?.style.textShadow || ''
+    };
+  }
+
+  function applyPreviewSnapshotToBack(snap) {
+    if (!snap || !previewContentBack) return false;
+    if (previewTitleBack) {
+      previewTitleBack.textContent = snap.title;
+      previewTitleBack.style.fontSize = snap.titleFontSize;
+      previewTitleBack.style.color = snap.titleColor;
+    }
+    if (previewTextBack) {
+      previewTextBack.textContent = snap.text;
+      previewTextBack.style.fontSize = snap.textFontSize;
+      previewTextBack.style.color = snap.textColor;
+      previewTextBack.style.textShadow = snap.textShadow;
+    }
+    previewContentBack.style.display = 'block';
+    return true;
+  }
+
+  if (typeof ResizeObserver === 'function' && previewMonitorScreen) {
+    const previewResizeObs = new ResizeObserver(() => {
+      syncStagePerspectiveVars(previewTextStage, previewMonitorScreen.clientWidth || 300);
+      syncStagePerspectiveVars(previewSlideLayer, previewMonitorScreen.clientWidth || 300);
+    });
+    previewResizeObs.observe(previewMonitorScreen);
+  }
+
   /**
-   * Sincroniza el monitor de previsualización con el estado de proyección
+   * Sincroniza el monitor de previsualización con el estado de proyección (con transiciones 60 FPS)
    */
   function updatePreviewMonitor(state) {
     if (!state) return;
@@ -254,10 +344,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 3. Clear Text y Freeze
     if (state.isClearText) {
       btnClear.classList.add('active-toggle');
-      previewText.style.opacity = '0';
+      if (previewContent) previewContent.style.opacity = '0';
+      hidePreviewContentBack();
     } else {
       btnClear.classList.remove('active-toggle');
-      previewText.style.opacity = '1';
+      if (previewContent) previewContent.style.opacity = '1';
     }
 
     if (state.isFrozen) {
@@ -266,9 +357,64 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnFreeze.classList.remove('active-freeze');
     }
 
-    // 4. Contenido activo
+    // 4. Contenido activo con soporte completo para diapositivas reales y animaciones 60 FPS
     if (state.activeContent) {
+      const activeMod = state.activeContent.module || 'bible';
+      const modTransitionDefault = state.moduleTransitions?.[activeMod] || state.currentSlideTransition || 'fade';
+      const transitionName = state.activeContent.slideTransition || modTransitionDefault;
+      const direction = state.activeContent.transitionDirection === -1 ? 'backward' : 'forward';
+      const durationMs = previewTransitionEngine.applyTimingForModule(
+        activeMod,
+        transitionName,
+        [previewTextStage, previewSlideLayer],
+        previewMonitorScreen?.clientWidth || 300
+      );
+      const isCountdownTick = activeMod === 'countdown' && !state.activeContent.countdown?.isFinished;
+      const changeToken = state.activeContent.slideChangeToken !== undefined
+        ? `tok:${state.activeContent.slideChangeToken}`
+        : `${activeMod}:${state.activeContent.preachingId || ''}:${state.activeContent.slideIndex ?? ''}:${state.activeContent.slideUrl || state.activeContent.text || ''}:${state.activeContent.reference || ''}:${state.activeContent.renderMode || ''}`;
+      const isAnimatableMod = activeMod === 'bible' || activeMod === 'choruses' || activeMod === 'preaching' || (activeMod === 'countdown' && Boolean(state.activeContent.countdown?.isFinished));
+      const shouldAnimateChange = isAnimatableMod && !isCountdownTick && !state.isClearText && changeToken !== lastPreviewTransitionKey;
+      if (!isCountdownTick) {
+        lastPreviewTransitionKey = changeToken;
+      }
+
+      if (activeMod === 'preaching' && (state.activeContent.renderMode || 'original') === 'original' && state.activeContent.slideUrl) {
+        hidePreviewContentBack();
+        if (previewTextStage) previewTextStage.style.display = 'none';
+        if (previewBgScrim) previewBgScrim.style.opacity = '0';
+        hasActivePreviewText = false;
+        activeModuleInfo.textContent = 'PREDICACIÓN';
+        activeItemInfo.textContent = `${state.activeContent.title || 'Presentación'} (D${state.activeContent.currentSlide || 1})`;
+
+        const prevUrl = lastPreviewSlideUrl;
+        const wasSlideVisible = lastWasPreviewSlideVisible;
+        previewTransitionEngine.runImageSlideTransition({
+          slideLayer: previewSlideLayer,
+          slideImg: previewSlideImg,
+          slideImgBack: previewSlideImgBack,
+          slideUrl: state.activeContent.slideUrl,
+          prevSlideUrl: prevUrl,
+          wasVisible: wasSlideVisible,
+          shouldAnimate: shouldAnimateChange,
+          transitionName,
+          direction,
+          durationMs,
+          onStateUpdated: (url) => {
+            lastPreviewSlideUrl = url;
+            lastWasPreviewSlideVisible = true;
+          }
+        });
+        return;
+      }
+
+      resetPreviewSlideState({ hideLayer: true, resetKey: false });
+      const outgoingTextSnap = shouldAnimateChange ? capturePreviewTextSnapshot() : null;
+      if (previewTextStage) previewTextStage.style.display = 'grid';
+      if (previewBgScrim) previewBgScrim.style.opacity = '1';
+
       if (state.activeContent.module === 'spots') {
+        hasActivePreviewText = false;
         previewTitle.textContent = state.activeContent.fileType === 'video' ? 'VIDEO EN VIVO' : 'IMAGEN EN VIVO';
         previewText.textContent = state.activeContent.title || '';
         activeModuleInfo.textContent = 'SPOTS & VIDEOS';
@@ -283,24 +429,27 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewBg.style.backgroundColor = '#000000';
         }
       } else if (state.activeContent.module === 'roulette') {
+        hasActivePreviewText = false;
         previewTitle.textContent = 'RULETA DINÁMICA';
-        previewText.textContent = state.activeContent.isSpinning 
-          ? 'Girando ruleta en vivo...' 
+        previewText.textContent = state.activeContent.isSpinning
+          ? 'Girando ruleta en vivo...'
           : (state.activeContent.winnerLabel ? `¡Ganador: ${state.activeContent.winnerLabel}!` : (state.activeContent.title || 'Ruleta Activa'));
         activeModuleInfo.textContent = 'RULETA';
         activeItemInfo.textContent = state.activeContent.winnerLabel || state.activeContent.title || 'Ruleta';
         previewBg.style.backgroundImage = 'radial-gradient(circle, #1e3a8a 0%, #0f172a 100%)';
         previewBg.style.backgroundColor = '#000000';
       } else if (state.activeContent.module === 'countdown') {
+        hasActivePreviewText = Boolean(state.activeContent.countdown?.isFinished);
         previewTitle.textContent = 'CUENTA REGRESIVA';
         previewText.textContent = state.activeContent.text || '05:00';
         activeModuleInfo.textContent = 'TEMPORIZADOR';
         activeItemInfo.textContent = state.activeContent.title || 'Inicio de Culto';
       } else {
-        previewTitle.textContent = state.activeContent.title || 'Proyección Activa';
+        hasActivePreviewText = true;
+        previewTitle.textContent = state.activeContent.reference || state.activeContent.title || 'Proyección Activa';
         previewText.textContent = state.activeContent.text || '';
         activeModuleInfo.textContent = (state.activeContent.module || '—').toUpperCase();
-        activeItemInfo.textContent = state.activeContent.title || '—';
+        activeItemInfo.textContent = state.activeContent.title || state.activeContent.reference || '—';
       }
 
       if (state.activeContent.background && state.activeContent.module !== 'spots') {
@@ -365,7 +514,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         previewText.style.textShadow = '0 2px 8px rgba(0, 0, 0, 0.8)';
         previewTitle.style.color = '#38BDF8';
       }
+
+      if (shouldAnimateChange) {
+        const hasBack = applyPreviewSnapshotToBack(outgoingTextSnap);
+        previewTransitionEngine.runTextStageTransition({
+          textStage: previewTextStage,
+          frontLayer: previewContent,
+          backLayer: previewContentBack,
+          hasOutgoing: hasBack,
+          shouldAnimate: true,
+          transitionName,
+          direction,
+          durationMs,
+          onCleanupBack: () => hidePreviewContentBack()
+        });
+      } else {
+        hidePreviewContentBack();
+      }
     } else {
+      hasActivePreviewText = false;
+      resetPreviewSlideState({ hideLayer: true, resetKey: true });
+      hidePreviewContentBack();
+      if (previewTextStage) previewTextStage.style.display = 'grid';
       previewTitle.textContent = 'Sin Emisión Activa';
       previewTitle.style.fontSize = '';
       previewText.textContent = 'Selecciona un elemento para proyectar';

@@ -1,4 +1,9 @@
 import { drawRouletteWheel } from '../../shared/js/wheel-renderer.js';
+import {
+  clearSlideAnimClasses,
+  getModuleTransitionDurationMs,
+  SlideTransitionEngine
+} from '../../shared/js/slide-transition-engine.js';
 
 /**
  * BIBLE — Projection Renderer Script
@@ -27,93 +32,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   const slideImgBack = document.getElementById('slideImgBack');
   const slideImg = document.getElementById('slideImg');
 
-  const SLIDE_ANIMATION_CLASSES = [
-    'slide-enter-fade', 'slide-exit-fade',
-    'slide-enter-slide-forward', 'slide-exit-slide-forward',
-    'slide-enter-slide-backward', 'slide-exit-slide-backward',
-    'slide-enter-zoom', 'slide-exit-zoom',
-    'slide-enter-push-up-forward', 'slide-exit-push-up-forward',
-    'slide-enter-push-up-backward', 'slide-exit-push-up-backward',
-    'slide-enter-wipe-forward', 'slide-exit-wipe-forward',
-    'slide-enter-wipe-backward', 'slide-exit-wipe-backward',
-    'slide-enter-blur', 'slide-exit-blur',
-    'slide-enter-flip-forward', 'slide-exit-flip-forward',
-    'slide-enter-flip-backward', 'slide-exit-flip-backward',
-    'slide-enter-flip-solo-forward', 'slide-enter-flip-solo-backward'
-  ];
-
-  const SLIDE_TRANSITION_MAP = {
-    fade: {
-      forward: { enter: 'slide-enter-fade', exit: 'slide-exit-fade' },
-      backward: { enter: 'slide-enter-fade', exit: 'slide-exit-fade' }
-    },
-    slide: {
-      forward: { enter: 'slide-enter-slide-forward', exit: 'slide-exit-slide-forward' },
-      backward: { enter: 'slide-enter-slide-backward', exit: 'slide-exit-slide-backward' }
-    },
-    zoom: {
-      forward: { enter: 'slide-enter-zoom', exit: 'slide-exit-zoom' },
-      backward: { enter: 'slide-enter-zoom', exit: 'slide-exit-zoom' }
-    },
-    'push-up': {
-      forward: { enter: 'slide-enter-push-up-forward', exit: 'slide-exit-push-up-forward' },
-      backward: { enter: 'slide-enter-push-up-backward', exit: 'slide-exit-push-up-backward' }
-    },
-    wipe: {
-      forward: { enter: 'slide-enter-wipe-forward', exit: 'slide-exit-wipe-forward' },
-      backward: { enter: 'slide-enter-wipe-backward', exit: 'slide-exit-wipe-backward' }
-    },
-    blur: {
-      forward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' },
-      backward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' }
-    },
-    flip: {
-      forward: {
-        enter: 'slide-enter-flip-forward',
-        enterSolo: 'slide-enter-flip-solo-forward',
-        exit: 'slide-exit-flip-forward'
-      },
-      backward: {
-        enter: 'slide-enter-flip-backward',
-        enterSolo: 'slide-enter-flip-solo-backward',
-        exit: 'slide-exit-flip-backward'
-      }
-    }
-  };
-
-  let slideAnimToken = 0;
-  let textAnimToken = 0;
-  let slideCleanupTimer = null;
-  let contentSlideCleanupTimer = null;
+  const transitionEngine = new SlideTransitionEngine({ syncRootTiming: true });
   let lastSlideTransitionKey = null;
   let lastOriginalSlideUrl = '';
   let lastWasPreachingOriginalVisible = false;
 
-  function getModuleTransitionDurationMs(moduleName) {
-    if (moduleName === 'choruses') return 320;
-    if (moduleName === 'bible') return 400;
-    if (moduleName === 'preaching') return 460;
-    return 400;
-  }
-
   function applyTransitionTimingForModule(moduleName, transitionName) {
-    const baseMs = getModuleTransitionDurationMs(moduleName);
-    const flipMs = Math.min(1160, Math.max(960, Math.round(baseMs * 2.65)));
-    document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
-    document.documentElement.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
-    return transitionName === 'flip' ? flipMs : baseMs;
-  }
-
-  function clearSlideAnimClasses(el) {
-    if (!el || !el.classList) return;
-    el.classList.remove(...SLIDE_ANIMATION_CLASSES);
+    return transitionEngine.applyTimingForModule(
+      moduleName,
+      transitionName,
+      [textStage, slideLayer],
+      window.innerWidth || 1280
+    );
   }
 
   function hideContentLayerBack() {
-    if (contentSlideCleanupTimer) {
-      clearTimeout(contentSlideCleanupTimer);
-      contentSlideCleanupTimer = null;
-    }
+    transitionEngine.cancelTextTimers();
     clearSlideAnimClasses(contentLayerBack);
     clearSlideAnimClasses(contentLayer);
     if (contentLayerBack) {
@@ -125,11 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function resetPreachingSlideTransitionState({ hideLayer = false, resetKey = true } = {}) {
-    slideAnimToken += 1;
-    if (slideCleanupTimer) {
-      clearTimeout(slideCleanupTimer);
-      slideCleanupTimer = null;
-    }
+    transitionEngine.cancelSlideTimers();
     clearSlideAnimClasses(slideImg);
     clearSlideAnimClasses(slideImgBack);
     if (slideImg) {
@@ -151,112 +81,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function resetAllContentTransitions() {
-    textAnimToken += 1;
     hideContentLayerBack();
     if (textStage) textStage.style.display = 'none';
     if (contentLayer) contentLayer.style.display = 'none';
   }
 
-  function waitForImageReady(img, maxWaitMs = 55) {
-    if (!img) return Promise.resolve();
-    if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        img.removeEventListener('load', done);
-        img.removeEventListener('error', done);
-        resolve();
-      };
-      const timer = setTimeout(done, maxWaitMs);
-      img.addEventListener('load', done, { once: true });
-      img.addEventListener('error', done, { once: true });
-      if (typeof img.decode === 'function') {
-        img.decode().then(done).catch(() => {});
+  async function renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction, durationMs = 460 }) {
+    const prevSlideUrl = lastOriginalSlideUrl;
+    const wasVisible = lastWasPreachingOriginalVisible;
+    await transitionEngine.runImageSlideTransition({
+      slideLayer,
+      slideImg,
+      slideImgBack,
+      slideUrl,
+      prevSlideUrl,
+      wasVisible,
+      shouldAnimate,
+      transitionName,
+      direction,
+      durationMs,
+      onStateUpdated: (url) => {
+        lastOriginalSlideUrl = url;
+        lastWasPreachingOriginalVisible = true;
       }
     });
-  }
-
-  async function renderPreachingOriginalSlide(slideUrl, { shouldAnimate, transitionName, direction, durationMs = 460 }) {
-    if (!slideLayer || !slideImg) return;
-    slideLayer.style.display = 'flex';
-
-    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
-    if (!shouldAnimate || !spec) {
-      if (slideCleanupTimer) {
-        clearTimeout(slideCleanupTimer);
-        slideCleanupTimer = null;
-      }
-      clearSlideAnimClasses(slideImg);
-      clearSlideAnimClasses(slideImgBack);
-      slideImg.style.opacity = '';
-      if (slideImgBack) {
-        slideImgBack.style.display = 'none';
-        slideImgBack.removeAttribute('src');
-      }
-      if (slideImg.src !== slideUrl) {
-        slideImg.src = slideUrl;
-      }
-      lastOriginalSlideUrl = slideUrl;
-      lastWasPreachingOriginalVisible = true;
-      return;
-    }
-
-    const token = ++slideAnimToken;
-    if (slideCleanupTimer) {
-      clearTimeout(slideCleanupTimer);
-      slideCleanupTimer = null;
-    }
-    clearSlideAnimClasses(slideImg);
-    clearSlideAnimClasses(slideImgBack);
-
-    const hasOutgoingSlide = Boolean(
-      lastWasPreachingOriginalVisible &&
-      lastOriginalSlideUrl &&
-      lastOriginalSlideUrl !== slideUrl &&
-      slideImgBack
-    );
-
-    if (hasOutgoingSlide) {
-      if (slideImgBack.src !== lastOriginalSlideUrl) {
-        slideImgBack.src = lastOriginalSlideUrl;
-      }
-      slideImgBack.style.display = 'block';
-    } else if (slideImgBack) {
-      slideImgBack.style.display = 'none';
-    }
-
-    const changingSrc = slideImg.src !== slideUrl;
-    if (changingSrc) {
-      slideImg.style.visibility = 'hidden';
-      slideImg.src = slideUrl;
-      await waitForImageReady(slideImg, 180);
-      if (token !== slideAnimToken) return;
-    }
-
-    const enterClass = hasOutgoingSlide ? spec.enter : (spec.enterSolo || spec.enter);
-    void slideLayer.offsetWidth;
-    slideImg.classList.add(enterClass);
-    if (hasOutgoingSlide && slideImgBack) {
-      slideImgBack.classList.add(spec.exit);
-    }
-    slideImg.style.visibility = '';
-
-    lastOriginalSlideUrl = slideUrl;
-    lastWasPreachingOriginalVisible = true;
-
-    slideCleanupTimer = setTimeout(() => {
-      if (token !== slideAnimToken) return;
-      clearSlideAnimClasses(slideImg);
-      clearSlideAnimClasses(slideImgBack);
-      if (slideImgBack) {
-        slideImgBack.style.display = 'none';
-        slideImgBack.removeAttribute('src');
-      }
-      slideCleanupTimer = null;
-    }, durationMs + 70);
   }
 
   function captureContentLayerSnapshot() {
@@ -320,37 +168,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function runContentTextTransition(outgoingSnapshot, { shouldAnimate, transitionName, direction, durationMs = 400 }) {
-    if (!contentLayer) return;
-    const token = ++textAnimToken;
-    if (contentSlideCleanupTimer) {
-      clearTimeout(contentSlideCleanupTimer);
-      contentSlideCleanupTimer = null;
-    }
-    clearSlideAnimClasses(contentLayer);
-    clearSlideAnimClasses(contentLayerBack);
-
-    const spec = SLIDE_TRANSITION_MAP[transitionName]?.[direction];
-    if (!shouldAnimate || !spec) {
-      hideContentLayerBack();
-      return;
-    }
-
-    const hasBack = applyContentSnapshotToBack(outgoingSnapshot);
-    if (!hasBack && contentLayerBack) {
-      contentLayerBack.style.display = 'none';
-    }
-
-    const enterClass = hasBack ? spec.enter : (spec.enterSolo || spec.enter);
-    void (textStage || contentLayer).offsetWidth;
-    contentLayer.classList.add(enterClass);
-    if (hasBack && contentLayerBack) {
-      contentLayerBack.classList.add(spec.exit);
-    }
-
-    contentSlideCleanupTimer = setTimeout(() => {
-      if (token !== textAnimToken) return;
-      hideContentLayerBack();
-    }, durationMs + 70);
+    const hasBack = shouldAnimate ? applyContentSnapshotToBack(outgoingSnapshot) : false;
+    transitionEngine.runTextStageTransition({
+      textStage,
+      frontLayer: contentLayer,
+      backLayer: contentLayerBack,
+      hasOutgoing: hasBack,
+      shouldAnimate,
+      transitionName,
+      direction,
+      durationMs,
+      onCleanupBack: () => hideContentLayerBack()
+    });
   }
   const bgAmbientLayer = document.getElementById('bgAmbientLayer');
   const bgVideoLayer = document.getElementById('bgVideoLayer');

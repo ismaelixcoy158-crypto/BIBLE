@@ -4,6 +4,14 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.47] — 2026-12-17 (Giro 3D y Transiciones Reales en Laptop sin TV / Monitor En Vivo Compartido)
+
+### Arquitectura Compartida entre Ventana Pública y Monitor En Vivo (`slide-transitions.css`, `slide-transition-engine.js`, `shell.js`, `window-manager.js`)
+- **Monitor *PROGRAMA EN VIVO* con Doble Buffer y Giro 3D Real (`shell.html`, `shell.css`, `shell.js`):**
+  - El mini-monitor `#previewMonitorScreen` del panel del operador ahora reutiliza exactamente la misma hoja [slide-transitions.css](../../src/renderer/shared/css/slide-transitions.css) y motor [SlideTransitionEngine](../../src/renderer/shared/js/slide-transition-engine.js) que la pantalla de TV, proyectando tanto texto en doble buffer (`#previewTextStage`) como diapositivas originales reales (`#previewSlideLayer`) con perspectiva proporcional (`syncStagePerspectiveVars`) visible desde la laptop incluso sin conectar televisor HDMI.
+- **Botón *Pantalla Pública* Flotante en Modo 1 Monitor (`window-manager.js`):**
+  - En computadoras con 1 sola pantalla (`!secondaryDisplay`), pulsar **Pantalla Pública** trae la ventana de proyección al frente flotante (`setAlwaysOnTop(true, 'floating')`) sin quedar enterrada tras la ventana maximizada del operador, y un segundo clic la oculta de nuevo manteniendo intacto el comportamiento HDMI multi-monitor en Windows y Linux.
+
 ## [0.2.46] — 2026-12-17 (Fluidez 60 FPS en GPU y Cero Parpadeo en Giro 3D)
 
 ### Corrección de Parpadeo, Doble Emisión por Clic y Ritmo en `Giro 3D` (`projection.css`, `projection.js`, `preaching.js`, `choruses.js`, `bible.js`)

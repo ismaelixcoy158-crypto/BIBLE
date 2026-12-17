@@ -219,7 +219,8 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     const ipc = fs.readFileSync(path.join(root, 'src/main/ipc/register-ipc-handlers.js'), 'utf8');
     const preload = fs.readFileSync(path.join(root, 'src/preload/preload.js'), 'utf8');
     const projHtml = fs.readFileSync(path.join(root, 'src/renderer/projection/projection.html'), 'utf8');
-    const projCss = fs.readFileSync(path.join(root, 'src/renderer/projection/css/projection.css'), 'utf8');
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const engineJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js'), 'utf8');
     const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
     const preachingHtml = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/preaching.html'), 'utf8');
 
@@ -228,12 +229,14 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.match(preload, /getTransition/);
     assert.match(preload, /setTransition/);
     assert.match(projHtml, /id="slideImgBack"/);
+    assert.match(projHtml, /slide-transitions\.css/);
+    assert.match(projJs, /SlideTransitionEngine/);
     assert.match(preachingHtml, /id="selectPreachingTransition"/);
 
     for (const anim of ['fade', 'slide', 'push-up', 'zoom', 'wipe', 'blur', 'flip']) {
       assert.match(preachingHtml, new RegExp(`value="${anim}"`));
-      assert.match(projCss, new RegExp(`slide-enter-${anim}`));
-      assert.match(projJs, new RegExp(`['"]?${anim}['"]?:`));
+      assert.match(transCss, new RegExp(`slide-enter-${anim}`));
+      assert.match(engineJs, new RegExp(`['"]?${anim}['"]?:`));
     }
   });
 
@@ -310,20 +313,26 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     }
   });
 
-  test('Giro 3D usa animaciones GPU puras (>=960ms) sin filter ni doble emisión por clic', () => {
+  test('Giro 3D compartido en Ventana Pública y Monitor En Vivo usa GPU puro (>=960ms) sin filter ni doble emisión por clic', () => {
     const fs = require('fs');
     const path = require('path');
     const root = path.join(__dirname, '../..');
-    const projCss = fs.readFileSync(path.join(root, 'src/renderer/projection/css/projection.css'), 'utf8');
-    const projJs = fs.readFileSync(path.join(root, 'src/renderer/projection/js/projection.js'), 'utf8');
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const engineJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js'), 'utf8');
+    const shellHtml = fs.readFileSync(path.join(root, 'src/renderer/shared/shell.html'), 'utf8');
+    const shellJs = fs.readFileSync(path.join(root, 'src/renderer/shared/js/shell.js'), 'utf8');
     const preachingJs = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/js/preaching.js'), 'utf8');
     const chorusesJs = fs.readFileSync(path.join(root, 'src/renderer/modules/choruses/js/choruses.js'), 'utf8');
     const bibleJs = fs.readFileSync(path.join(root, 'src/renderer/modules/bible/js/bible.js'), 'utf8');
 
-    assert.match(projCss, /imaFlipLeftOutTransform/);
-    assert.match(projCss, /imaFlipRightInTransform/);
-    assert.doesNotMatch(projCss.slice(projCss.indexOf('/* 7. Giro 3D')), /filter:\s*brightness/);
-    assert.match(projJs, /Math\.max\(960,/);
+    assert.match(transCss, /imaFlipLeftOutTransform/);
+    assert.match(transCss, /imaFlipRightInTransform/);
+    assert.doesNotMatch(transCss.slice(transCss.indexOf('/* 7. Giro 3D')), /filter:\s*brightness/);
+    assert.match(engineJs, /Math\.max\(960,/);
+    assert.match(engineJs, /syncStagePerspectiveVars/);
+    assert.match(shellHtml, /id="previewTextStage"/);
+    assert.match(shellHtml, /id="previewSlideLayer"/);
+    assert.match(shellJs, /previewTransitionEngine/);
     assert.match(preachingJs, /if\s*\(!wasProjecting\)/);
     assert.match(chorusesJs, /if\s*\(!wasProjecting\)/);
     assert.match(bibleJs, /if\s*\(!wasProjecting\)/);

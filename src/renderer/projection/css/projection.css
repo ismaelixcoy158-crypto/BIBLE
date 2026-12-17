@@ -5,7 +5,8 @@
   --ima-trans-ms: 400ms;
 }
 
-html, body {
+html,
+body {
   width: 100%;
   height: 100%;
   margin: 0;
@@ -15,7 +16,8 @@ html, body {
   color: #FFFFFF;
   font-family: var(--projection-font);
   user-select: none;
-  cursor: none; /* Ocultar el cursor en la pantalla de la congregación */
+  cursor: none;
+  /* Ocultar el cursor en la pantalla de la congregación */
 }
 
 /* Contenedor Principal */
@@ -93,7 +95,7 @@ html, body {
   height: 100%;
   display: grid;
   place-items: center;
-  perspective: 110vw;
+  perspective: var(--ima-stage-persp-text, 110vw);
   perspective-origin: center center;
   overflow: hidden;
 }
@@ -145,7 +147,8 @@ html, body {
   line-height: 1.2;
   max-width: 96vw;
   word-wrap: break-word;
-  color: #38BDF8; /* Azul cielo luminoso de alta legibilidad — Cero Naranja */
+  color: #38BDF8;
+  /* Azul cielo luminoso de alta legibilidad — Cero Naranja */
   text-shadow: var(--text-shadow-scrim);
   margin-top: 24px;
 }
@@ -162,7 +165,8 @@ html, body {
 }
 
 .projection-content.dark-text .projection-reference {
-  color: #1E40AF; /* Zafiro real de alta legibilidad y elegancia — Cero Naranja */
+  color: #1E40AF;
+  /* Zafiro real de alta legibilidad y elegancia — Cero Naranja */
   text-shadow: 0 1px 3px rgba(255, 255, 255, 0.95), 0 0 14px rgba(255, 255, 255, 0.8);
 }
 
@@ -179,7 +183,7 @@ html, body {
   justify-content: center;
   background-color: #000000;
   overflow: hidden;
-  perspective: 145vw;
+  perspective: var(--ima-stage-persp-slide, 145vw);
   perspective-origin: center center;
   transition: opacity 200ms ease;
 }
@@ -205,284 +209,7 @@ html, body {
   z-index: 2;
 }
 
-/* ============================================================================
-   Transiciones Cinematográficas 60 FPS (Adaptadas a Texto y Diapositivas)
-   ============================================================================ */
-/* 1. Desvanecer Suave (Crossfade puro sin escalar texto) */
-.slide-enter-fade {
-  animation: imaSlideFadeIn var(--ima-trans-ms) cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-.slide-exit-fade {
-  animation: imaSlideFadeOut var(--ima-trans-ms) cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-
-/* 2. Deslizar Elegante (Imágenes: empuje completo sincronizado; Texto: glide sereno sin marear) */
-.projection-slide-img.slide-enter-slide-forward {
-  animation: imaSlideImgPushRightIn var(--ima-trans-ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-.projection-slide-img.slide-exit-slide-forward {
-  animation: imaSlideImgPushLeftOut var(--ima-trans-ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-.projection-slide-img.slide-enter-slide-backward {
-  animation: imaSlideImgPushLeftIn var(--ima-trans-ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-.projection-slide-img.slide-exit-slide-backward {
-  animation: imaSlideImgPushRightOut var(--ima-trans-ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-.projection-content.slide-enter-slide-forward {
-  animation: imaTextSlideRightIn var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.projection-content.slide-exit-slide-forward {
-  animation: imaTextSlideLeftOut var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.projection-content.slide-enter-slide-backward {
-  animation: imaTextSlideLeftIn var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.projection-content.slide-exit-slide-backward {
-  animation: imaTextSlideRightOut var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* 3. Zoom Cinematográfico (Escala sutil sin distorsionar letras) */
-.slide-enter-zoom {
-  animation: imaSlideZoomIn var(--ima-trans-ms) cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.slide-exit-zoom {
-  animation: imaSlideZoomOut var(--ima-trans-ms) cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* 4. Subir Suave (Elevación vertical serena para versículos, coros y puntos) */
-.slide-enter-push-up-forward {
-  animation: imaSlideUpIn var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.slide-exit-push-up-forward {
-  animation: imaSlideUpOut var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.slide-enter-push-up-backward {
-  animation: imaSlideDownIn var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.slide-exit-push-up-backward {
-  animation: imaSlideDownOut var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* 5. Cortina de Luz / Wipe Editorial (Revelado limpio con recorte suave) */
-.slide-enter-wipe-forward {
-  animation: imaWipeRightIn var(--ima-trans-ms) cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-.slide-exit-wipe-forward {
-  animation: imaSlideFadeOut var(--ima-trans-ms) cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-.slide-enter-wipe-backward {
-  animation: imaWipeLeftIn var(--ima-trans-ms) cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-.slide-exit-wipe-backward {
-  animation: imaSlideFadeOut var(--ima-trans-ms) cubic-bezier(0.37, 0, 0.63, 1) both;
-}
-
-/* 6. Difuminado Óptico (Enfoque fino sin manchas pesadas) */
-.slide-enter-blur {
-  animation: imaSlideBlurIn var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.slide-exit-blur {
-  animation: imaSlideBlurOut var(--ima-trans-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* 7. Giro 3D Profesional Fluido 60 FPS (Transform + Opacity puros en GPU, sin parpadeos) */
-.slide-enter-flip-forward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipRightInTransform var(--ima-trans-flip-ms, 1080ms) linear both,
-    imaFlipInOpacity var(--ima-trans-flip-ms, 1080ms) ease-out both;
-}
-.slide-exit-flip-forward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipLeftOutTransform var(--ima-trans-flip-ms, 1080ms) linear both,
-    imaFlipOutOpacity var(--ima-trans-flip-ms, 1080ms) ease-in both;
-}
-.slide-enter-flip-backward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipLeftInTransform var(--ima-trans-flip-ms, 1080ms) linear both,
-    imaFlipInOpacity var(--ima-trans-flip-ms, 1080ms) ease-out both;
-}
-.slide-exit-flip-backward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipRightOutTransform var(--ima-trans-flip-ms, 1080ms) linear both,
-    imaFlipOutOpacity var(--ima-trans-flip-ms, 1080ms) ease-in both;
-}
-.slide-enter-flip-solo-forward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipSoloRightInTransform calc(var(--ima-trans-flip-ms, 1080ms) * 0.72) cubic-bezier(0.18, 0.72, 0.30, 1) both,
-    imaFlipSoloInOpacity calc(var(--ima-trans-flip-ms, 1080ms) * 0.72) ease-out both;
-}
-.slide-enter-flip-solo-backward {
-  transform-origin: center center;
-  backface-visibility: hidden;
-  animation:
-    imaFlipSoloLeftInTransform calc(var(--ima-trans-flip-ms, 1080ms) * 0.72) cubic-bezier(0.18, 0.72, 0.30, 1) both,
-    imaFlipSoloInOpacity calc(var(--ima-trans-flip-ms, 1080ms) * 0.72) ease-out both;
-}
-
-@keyframes imaSlideFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes imaSlideFadeOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes imaSlideImgPushRightIn {
-  from { transform: translate3d(100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-@keyframes imaSlideImgPushLeftOut {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
-}
-@keyframes imaSlideImgPushLeftIn {
-  from { transform: translate3d(-100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-@keyframes imaSlideImgPushRightOut {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(100%, 0, 0); }
-}
-
-@keyframes imaTextSlideRightIn {
-  from { opacity: 0; transform: translate3d(5.5vw, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes imaTextSlideLeftOut {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(-4vw, 0, 0); }
-}
-@keyframes imaTextSlideLeftIn {
-  from { opacity: 0; transform: translate3d(-5.5vw, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes imaTextSlideRightOut {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(4vw, 0, 0); }
-}
-
-@keyframes imaSlideZoomIn {
-  from { opacity: 0; transform: scale(0.965); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes imaSlideZoomOut {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(1.03); }
-}
-
-@keyframes imaSlideUpIn {
-  from { opacity: 0; transform: translate3d(0, 3.2vh, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes imaSlideUpOut {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(0, -2.4vh, 0); }
-}
-@keyframes imaSlideDownIn {
-  from { opacity: 0; transform: translate3d(0, -3.2vh, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes imaSlideDownOut {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(0, 2.4vh, 0); }
-}
-
-@keyframes imaWipeRightIn {
-  0% { opacity: 0.7; clip-path: inset(0 100% 0 0); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); }
-}
-@keyframes imaWipeLeftIn {
-  0% { opacity: 0.7; clip-path: inset(0 0 0 100%); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); }
-}
-
-@keyframes imaSlideBlurIn {
-  0% { opacity: 0; filter: blur(4px); }
-  72% { filter: blur(0px); }
-  100% { opacity: 1; filter: blur(0px); }
-}
-@keyframes imaSlideBlurOut {
-  0% { opacity: 1; filter: blur(0px); }
-  100% { opacity: 0; filter: blur(3px); }
-}
-
-@keyframes imaFlipOutOpacity {
-  0%, 38% { opacity: 1; }
-  48.5%, 100% { opacity: 0; }
-}
-@keyframes imaFlipInOpacity {
-  0%, 47.5% { opacity: 0; }
-  57%, 100% { opacity: 1; }
-}
-@keyframes imaFlipSoloInOpacity {
-  0% { opacity: 0; }
-  26%, 100% { opacity: 1; }
-}
-@keyframes imaFlipLeftOutTransform {
-  0% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-    animation-timing-function: cubic-bezier(0.40, 0.16, 0.74, 0.56);
-  }
-  52%, 100% {
-    transform: translateZ(-34vw) scale(0.76) rotateY(-88deg);
-  }
-}
-@keyframes imaFlipRightInTransform {
-  0%, 45% {
-    transform: translateZ(-34vw) scale(0.76) rotateY(88deg);
-    animation-timing-function: cubic-bezier(0.22, 0.68, 0.36, 1);
-  }
-  100% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-  }
-}
-@keyframes imaFlipRightOutTransform {
-  0% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-    animation-timing-function: cubic-bezier(0.40, 0.16, 0.74, 0.56);
-  }
-  52%, 100% {
-    transform: translateZ(-34vw) scale(0.76) rotateY(88deg);
-  }
-}
-@keyframes imaFlipLeftInTransform {
-  0%, 45% {
-    transform: translateZ(-34vw) scale(0.76) rotateY(-88deg);
-    animation-timing-function: cubic-bezier(0.22, 0.68, 0.36, 1);
-  }
-  100% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-  }
-}
-@keyframes imaFlipSoloRightInTransform {
-  0% {
-    transform: translateZ(-24vw) scale(0.82) rotateY(74deg);
-  }
-  100% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-  }
-}
-@keyframes imaFlipSoloLeftInTransform {
-  0% {
-    transform: translateZ(-24vw) scale(0.82) rotateY(-74deg);
-  }
-  100% {
-    transform: translateZ(0) scale(1) rotateY(0deg);
-  }
-}
+/* Las animaciones compartidas (60 FPS) se cargan desde ../shared/css/slide-transitions.css */
 
 /* Capa de Spots Multimedia (Videos e Imágenes 4K) */
 .projection-media-spot-layer {
@@ -672,8 +399,15 @@ html, body {
 }
 
 @keyframes proj-pop-winner {
-  0% { transform: translateX(-50%) scale(0.6); opacity: 0; }
-  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+  0% {
+    transform: translateX(-50%) scale(0.6);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
 }
 
 .proj-winner-badge {

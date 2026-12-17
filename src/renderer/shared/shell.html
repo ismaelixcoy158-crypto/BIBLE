@@ -9,6 +9,7 @@
   <script src="js/theme-preload.js"></script>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/slide-transitions.css">
   <link rel="stylesheet" href="css/shell.css">
   <link rel="stylesheet" href="css/intro.css">
   <link rel="stylesheet" href="../modules/church-identity/css/church-identity.css">
@@ -38,7 +39,7 @@
 
       <div class="intro-version-pill">
         <span class="intro-version-dot"></span>
-        <span id="introVersionBadge">v0.2.46</span>
+        <span id="introVersionBadge">v0.2.47</span>
       </div>
 
       <div class="intro-controls-stack">
@@ -203,7 +204,7 @@
         <button type="button" class="sidebar-brand-btn" id="btnOpenBrandAbout" title="Acerca de Startup IXCOY y reglas de uso">
           <div class="sidebar-brand-top">
             <span class="sidebar-brand-tag">STARTUP IXCOY</span>
-            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.46</span>
+            <span class="sidebar-brand-ver" id="sidebarVersionBadge">v0.2.47</span>
           </div>
           <div class="sidebar-brand-sub">Sistema IMA</div>
         </button>
@@ -243,9 +244,20 @@
       <div class="preview-screen" id="previewMonitorScreen">
         <div class="preview-tally-indicator" id="previewTallyIndicator">STANDBY</div>
         <div id="previewBg" class="preview-background"></div>
-        <div id="previewContent" class="preview-content">
-          <div id="previewTitle" class="preview-title">Sin Emisión Activa</div>
-          <div id="previewText" class="preview-text">Selecciona un elemento para proyectar</div>
+        <div id="previewBgScrim" class="preview-scrim"></div>
+        <div id="previewTextStage" class="preview-text-stage">
+          <div id="previewContentBack" class="preview-content preview-content-back" style="display: none;" aria-hidden="true">
+            <div id="previewTitleBack" class="preview-title"></div>
+            <div id="previewTextBack" class="preview-text"></div>
+          </div>
+          <div id="previewContent" class="preview-content">
+            <div id="previewTitle" class="preview-title">Sin Emisión Activa</div>
+            <div id="previewText" class="preview-text">Selecciona un elemento para proyectar</div>
+          </div>
+        </div>
+        <div id="previewSlideLayer" class="preview-slide-layer" style="display: none;">
+          <img id="previewSlideImgBack" class="preview-slide-img slide-buffer-back" alt="" aria-hidden="true" style="display: none;">
+          <img id="previewSlideImg" class="preview-slide-img slide-buffer-front" alt="Vista previa de diapositiva">
         </div>
         <div id="previewBlackoutOverlay" class="preview-overlay overlay-blackout">
           <svg class="icon icon-lg" viewBox="0 0 24 24">

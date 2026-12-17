@@ -385,12 +385,75 @@ body.resizing-columns * {
   opacity: 0.85;
 }
 
-.preview-content {
+.preview-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+}
+
+.preview-text-stage {
   position: relative;
   z-index: 2;
-  padding: 14px;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  perspective: var(--ima-stage-persp-text, 310px);
+  perspective-origin: center center;
+  overflow: hidden;
+}
+
+.preview-content {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 3;
+  width: 94%;
+  padding: 12px;
   text-align: center;
   color: #FFFFFF;
+  transform-origin: center center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.preview-content-back {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.preview-slide-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #000000;
+  overflow: hidden;
+  perspective: var(--ima-stage-persp-slide, 410px);
+  perspective-origin: center center;
+}
+
+.preview-slide-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.preview-slide-layer .slide-buffer-back {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.preview-slide-layer .slide-buffer-front {
+  z-index: 2;
 }
 
 .preview-title {

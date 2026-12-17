@@ -265,12 +265,16 @@ class WindowManager {
       this.applySecondaryDisplayBounds(secondaryDisplay);
       return true;
     } else {
-      // Modo 1 monitor: alternar mostrar u ocultar la ventana flotante
-      if (this.publicWindow.isVisible()) {
+      // Modo 1 monitor (laptop sin TV): si está oculta o detrás de la ventana del operador, traerla al frente flotante
+      const isFloatingOrFocused = this.publicWindow.isFocused() || (typeof this.publicWindow.isAlwaysOnTop === 'function' && this.publicWindow.isAlwaysOnTop());
+      if (this.publicWindow.isVisible() && isFloatingOrFocused) {
+        this.publicWindow.setAlwaysOnTop(false);
         this.publicWindow.hide();
         return false;
       } else {
+        this.publicWindow.setAlwaysOnTop(true, 'floating');
         this.publicWindow.show();
+        this.publicWindow.focus();
         return true;
       }
     }
