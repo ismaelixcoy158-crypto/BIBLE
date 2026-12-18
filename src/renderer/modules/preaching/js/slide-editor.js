@@ -9,9 +9,10 @@ const SELECTION_STYLE = {
   cornerColor: '#FFFFFF',
   cornerStrokeColor: '#2563EB',
   cornerStyle: 'circle',
-  cornerSize: 22,
+  cornerSize: 14,
+  touchCornerSize: 16,
   transparentCorners: false,
-  padding: 6
+  padding: 4
 };
 
 /**
@@ -36,6 +37,7 @@ export class PreachingSlideEditorModal {
     this._cleanMetaSnapshot = null;
     this._pendingNavIndex = null;
     this._eyedropperActive = false;
+    this._coverPatchActive = false;
     this._lastPickedColor = null;
     this.canvas = null;
 
@@ -69,6 +71,7 @@ export class PreachingSlideEditorModal {
     this.shapeButtons = Array.from(document.querySelectorAll('.editor-add-shape-btn'));
     this.btnAddImage = document.getElementById('btnEditorAddImage');
     this.btnEyedropper = document.getElementById('btnEditorEyedropper');
+    this.btnCoverAndText = document.getElementById('btnEditorCoverAndText');
     this.btnUndo = document.getElementById('btnEditorUndo');
     this.btnRedo = document.getElementById('btnEditorRedo');
     this.btnOpenImpress = document.getElementById('btnEditorOpenImpress');
@@ -173,9 +176,46 @@ export class PreachingSlideEditorModal {
       this.syncInspector();
     });
 
+    this.canvas.on('text:editing:entered', () => {
+      const obj = this.canvas.getActiveObject();
+      if (obj?.hiddenTextarea && typeof obj.hiddenTextarea.focus === 'function') {
+        try {
+          obj.hiddenTextarea.focus({ preventScroll: true });
+        } catch {
+          obj.hiddenTextarea.focus();
+        }
+      }
+      refreshSelectionUI();
+    });
+
     this.canvas.on('text:editing:exited', () => {
       this.pushHistory();
       refreshSelectionUI();
+    });
+
+    this.canvas.on('mouse:dblclick', (opt) => {
+      if (this._eyedropperActive || this._coverPatchActive) return;
+      let target = opt?.target;
+      if (!this.isTextbox(target)) {
+        const sub = Array.isArray(opt?.subTargets) ? opt.subTargets.find(o => this.isTextbox(o)) : null;
+        if (sub) {
+          target = sub;
+        } else {
+          const pt = opt?.scenePoint || (opt?.e && typeof this.canvas.getScenePoint === 'function' ? this.canvas.getScenePoint(opt.e) : null);
+          if (pt) {
+            const objs = this.canvas.getObjects();
+            for (let i = objs.length - 1; i >= 0; i--) {
+              if (this.isTextbox(objs[i]) && objs[i].containsPoint(pt)) {
+                target = objs[i];
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (this.isTextbox(target)) {
+        this.enterTextboxInlineEdit(target, opt?.e || null, false);
+      }
     });
 
     this.canvas.on('object:moving', (opt) => {
@@ -232,6 +272,52 @@ export class PreachingSlideEditorModal {
     if (!this.canvas) return;
     this.canvas.setDimensions({ width: '100%', height: '100%' }, { cssOnly: true });
     this.canvas.calcOffset();
+  }
+
+  applyInteractiveObjectBehavior(obj) {
+    if (!obj) return;
+    obj.set(SELECTION_STYLE);
+    if (this.isTextbox(obj)) {
+      obj.set({
+        editable: true,
+        editingBorderColor: '#3B82F6'
+      });
+      if (typeof obj.setControlsVisibility === 'function') {
+        obj.setControlsVisibility({ mt: false, mb: false });
+      }
+    } else if (this.isShapeObj(obj)) {
+      const fillVal = typeof obj.fill === 'string' ? obj.fill.trim().toLowerCase() : '';
+      const isHollow = !obj.fill || fillVal === 'transparent' || fillVal === 'rgba(0,0,0,0)' || String(obj._imaMeta?.shapType || '').toLowerCase() === 'line';
+      obj.set({
+        perPixelTargetFind: isHollow,
+        targetFindTolerance: isHollow ? 12 : 4
+      });
+    }
+    obj.setCoords();
+  }
+
+  enterTextboxInlineEdit(tb, nativeEvent = null, selectAll = false) {
+    if (!this.canvas || !this.isTextbox(tb)) return;
+    this.applyInteractiveObjectBehavior(tb);
+    this.canvas.setActiveObject(tb);
+    if (!tb.isEditing) {
+      tb.enterEditing(nativeEvent || undefined);
+      if (selectAll && typeof tb.selectAll === 'function') {
+        tb.selectAll();
+      }
+    } else if (selectAll && typeof tb.selectAll === 'function') {
+      tb.selectAll();
+    }
+    if (tb.hiddenTextarea && typeof tb.hiddenTextarea.focus === 'function') {
+      try {
+        tb.hiddenTextarea.focus({ preventScroll: true });
+      } catch {
+        tb.hiddenTextarea.focus();
+      }
+    }
+    this.canvas.requestRenderAll();
+    this.syncInspector();
+    this.renderLayerList();
   }
 
   normalizeTextboxScale(tb) {
@@ -347,14 +433,18 @@ export class PreachingSlideEditorModal {
 
   toggleEyedropper(forceState = null) {
     const next = forceState !== null ? Boolean(forceState) : !this._eyedropperActive;
+    if (next && this._coverPatchActive) {
+      this.toggleCoverPatchMode(false);
+    }
     this._eyedropperActive = next;
     this.btnEyedropper?.classList.toggle('active', next);
-    this.stageContainer?.classList.toggle('eyedropper-active', next);
-    if (!next && this.eyedropperBadge) {
+    const anyPickerActive = this._eyedropperActive || this._coverPatchActive;
+    this.stageContainer?.classList.toggle('eyedropper-active', anyPickerActive);
+    if (!anyPickerActive && this.eyedropperBadge) {
       this.eyedropperBadge.style.display = 'none';
     }
     if (this.canvas) {
-      this.canvas.selection = !next;
+      this.canvas.selection = !anyPickerActive;
       if (next) this.canvas.discardActiveObject();
       this.canvas.requestRenderAll();
     }
@@ -363,28 +453,154 @@ export class PreachingSlideEditorModal {
     }
   }
 
-  sampleColorAtClientPoint(clientX, clientY) {
+  toggleCoverPatchMode(forceState = null) {
+    const next = forceState !== null ? Boolean(forceState) : !this._coverPatchActive;
+    if (next && this._eyedropperActive) {
+      this.toggleEyedropper(false);
+    }
+    this._coverPatchActive = next;
+    this.btnCoverAndText?.classList.toggle('active', next);
+    const anyPickerActive = this._eyedropperActive || this._coverPatchActive;
+    this.stageContainer?.classList.toggle('eyedropper-active', anyPickerActive);
+    if (!anyPickerActive && this.eyedropperBadge) {
+      this.eyedropperBadge.style.display = 'none';
+    }
+    if (this.canvas) {
+      this.canvas.selection = !anyPickerActive;
+      if (next) this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
+    }
+    if (this.statusLabel && next) {
+      this.statusLabel.textContent = 'Modo + Tapa y Texto: haz clic sobre el texto fijo que quieres reemplazar';
+    }
+  }
+
+  sampleColorAtClientPoint(clientX, clientY, ringSample = false) {
     if (!this.canvas || !this.stageContainer) return null;
     const lower = this.canvas.lowerCanvasEl;
     if (!lower) return null;
-    const rect = this.stageContainer.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const normX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const normY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    const stageRect = this.stageContainer.getBoundingClientRect();
+    const canvasRect = lower.getBoundingClientRect();
+    if (!canvasRect.width || !canvasRect.height) return null;
+    const normX = Math.max(0, Math.min(1, (clientX - canvasRect.left) / canvasRect.width));
+    const normY = Math.max(0, Math.min(1, (clientY - canvasRect.top) / canvasRect.height));
+    const canvasX = Math.min(CANVAS_W - 1, Math.max(0, Math.round(normX * CANVAS_W)));
+    const canvasY = Math.min(CANVAS_H - 1, Math.max(0, Math.round(normY * CANVAS_H)));
     const px = Math.min(lower.width - 1, Math.max(0, Math.round(normX * lower.width)));
     const py = Math.min(lower.height - 1, Math.max(0, Math.round(normY * lower.height)));
 
     try {
       const ctx = lower.getContext('2d', { willReadFrequently: true });
-      const data = ctx.getImageData(px, py, 1, 1).data;
-      const hex = `#${[data[0], data[1], data[2]].map(v => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+      let r = 0;
+      let g = 0;
+      let b = 0;
+
+      if (ringSample) {
+        const scaleDpr = Math.max(1, lower.width / CANVAS_W);
+        const points = [[px, py]];
+        for (const baseR of [24, 38]) {
+          const radius = Math.round(baseR * scaleDpr);
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            const sx = Math.min(lower.width - 1, Math.max(0, Math.round(px + Math.cos(ang) * radius)));
+            const sy = Math.min(lower.height - 1, Math.max(0, Math.round(py + Math.sin(ang) * radius)));
+            points.push([sx, sy]);
+          }
+        }
+        const buckets = new Map();
+        for (const [sx, sy] of points) {
+          const d = ctx.getImageData(sx, sy, 1, 1).data;
+          const key = `${d[0] >> 4},${d[1] >> 4},${d[2] >> 4}`;
+          const entry = buckets.get(key) || { count: 0, sr: 0, sg: 0, sb: 0 };
+          entry.count += 1;
+          entry.sr += d[0];
+          entry.sg += d[1];
+          entry.sb += d[2];
+          buckets.set(key, entry);
+        }
+        let best = null;
+        for (const entry of buckets.values()) {
+          if (!best || entry.count > best.count) best = entry;
+        }
+        r = Math.round(best.sr / best.count);
+        g = Math.round(best.sg / best.count);
+        b = Math.round(best.sb / best.count);
+      } else {
+        const data = ctx.getImageData(px, py, 1, 1).data;
+        r = data[0];
+        g = data[1];
+        b = data[2];
+      }
+
+      const hex = `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
       return {
         hex,
-        localX: Math.round(clientX - rect.left),
-        localY: Math.round(clientY - rect.top)
+        r,
+        g,
+        b,
+        canvasX,
+        canvasY,
+        localX: Math.round(clientX - stageRect.left),
+        localY: Math.round(clientY - stageRect.top)
       };
     } catch {
       return null;
+    }
+  }
+
+  placeCoverPatchAndText(sample) {
+    if (!this.canvas || !sample) return;
+    const lum = 0.299 * (sample.r || 0) + 0.587 * (sample.g || 0) + 0.114 * (sample.b || 0);
+    const textColor = lum > 145 ? '#0F172A' : '#FFFFFF';
+    const boxW = 460;
+    const boxH = 88;
+    const boxLeft = Math.max(0, Math.min(CANVAS_W - boxW, Math.round((sample.canvasX ?? CANVAS_W / 2) - boxW / 2)));
+    const boxTop = Math.max(0, Math.min(CANVAS_H - boxH, Math.round((sample.canvasY ?? CANVAS_H / 2) - boxH / 2)));
+
+    const coverRect = new fabric.Rect({
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: boxLeft,
+      top: boxTop,
+      width: boxW,
+      height: boxH,
+      rx: 8,
+      ry: 8,
+      fill: sample.hex,
+      stroke: 'transparent',
+      strokeWidth: 0
+    });
+    coverRect._imaMeta = { kind: 'shape', shapType: 'roundRect', name: 'Tapa de fondo' };
+
+    const tb = new fabric.Textbox('Texto corregido', {
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: boxLeft + 14,
+      top: boxTop + 14,
+      width: boxW - 28,
+      fontSize: 48,
+      fontFamily: 'Segoe UI',
+      fontWeight: 'bold',
+      fill: textColor,
+      textAlign: 'center',
+      backgroundColor: '',
+      lineHeight: 1.2,
+      splitByGrapheme: false
+    });
+    tb._imaMeta = { kind: 'textbox', name: 'Texto corregido' };
+    this.applyInteractiveObjectBehavior(tb);
+
+    this._historyPaused = true;
+    this.canvas.add(coverRect);
+    this.canvas.add(tb);
+    this._historyPaused = false;
+    this.pushHistory();
+
+    this.enterTextboxInlineEdit(tb, null, true);
+    if (this.statusLabel) {
+      this.statusLabel.textContent = `Tapa (${sample.hex}) y texto listos: escribe ahora y ajusta la tapa si es necesario.`;
     }
   }
 
@@ -417,26 +633,38 @@ export class PreachingSlideEditorModal {
     });
     this.btnDirtyStay?.addEventListener('click', () => this.hideDirtyBanner());
 
-    // Cuentagotas en lienzo
+    const modalBody = this.modalEl.querySelector('.slide-editor-body');
+    modalBody?.addEventListener('scroll', () => this.canvas?.calcOffset(), { passive: true });
+
+    // Cuentagotas y "+ Tapa y Texto" en lienzo
     this.btnEyedropper?.addEventListener('click', () => this.toggleEyedropper());
+    this.btnCoverAndText?.addEventListener('click', () => this.toggleCoverPatchMode());
     this.stageContainer?.addEventListener('mousemove', (e) => {
-      if (!this._eyedropperActive || !this.eyedropperBadge) return;
-      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY);
+      if ((!this._eyedropperActive && !this._coverPatchActive) || !this.eyedropperBadge) return;
+      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY, this._coverPatchActive);
       if (!sample) return;
       this.eyedropperBadge.style.display = 'inline-flex';
       this.eyedropperBadge.style.left = `${sample.localX}px`;
       this.eyedropperBadge.style.top = `${sample.localY}px`;
       if (this.eyedropperDot) this.eyedropperDot.style.backgroundColor = sample.hex;
-      if (this.eyedropperHex) this.eyedropperHex.textContent = sample.hex;
+      if (this.eyedropperHex) {
+        this.eyedropperHex.textContent = this._coverPatchActive ? `Fondo ${sample.hex}` : sample.hex;
+      }
     });
     this.stageContainer?.addEventListener('mouseleave', () => {
       if (this.eyedropperBadge) this.eyedropperBadge.style.display = 'none';
     });
     this.stageContainer?.addEventListener('mousedown', (e) => {
-      if (!this._eyedropperActive) return;
+      if (!this._eyedropperActive && !this._coverPatchActive) return;
       e.preventDefault();
       e.stopPropagation();
-      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY);
+      const wasCoverMode = this._coverPatchActive;
+      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY, wasCoverMode);
+      if (wasCoverMode) {
+        this.toggleCoverPatchMode(false);
+        this.placeCoverPatchAndText(sample);
+        return;
+      }
       this.toggleEyedropper(false);
       if (!sample) return;
       this._lastPickedColor = sample.hex;
@@ -457,7 +685,9 @@ export class PreachingSlideEditorModal {
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (this._eyedropperActive) {
+        if (this._coverPatchActive) {
+          this.toggleCoverPatchMode(false);
+        } else if (this._eyedropperActive) {
           this.toggleEyedropper(false);
         } else if (isEditingTextOnCanvas) {
           activeObj.exitEditing();
@@ -538,7 +768,11 @@ export class PreachingSlideEditorModal {
     this.inputObjText?.addEventListener('input', () => {
       const obj = this.canvas?.getActiveObject();
       if (!this.isTextbox(obj)) return;
+      if (obj.isEditing && typeof obj.exitEditing === 'function') {
+        obj.exitEditing();
+      }
       obj.set('text', this.inputObjText.value);
+      if (typeof obj.initDimensions === 'function') obj.initDimensions();
       obj.setCoords();
       this.canvas.requestRenderAll();
       this.renderLayerList();
@@ -753,6 +987,7 @@ export class PreachingSlideEditorModal {
     this._cleanSnapshot = null;
     this.hideDirtyBanner();
     this.toggleEyedropper(false);
+    this.toggleCoverPatchMode(false);
     this.updateHistoryButtons();
 
     if (this.titleLabel) {
@@ -788,15 +1023,26 @@ export class PreachingSlideEditorModal {
     if (this.btnSyncImpress) {
       this.btnSyncImpress.style.display = 'none';
     }
+
+    await this.loadSceneIntoCanvas(sceneRes?.scene, sceneRes?.baseImageUrl || slide.base_image_url || slide.image_url);
+    const canvasObjs = this.canvas?.getObjects() || [];
+    const firstTextbox = canvasObjs.find(o => this.isTextbox(o));
+    if (firstTextbox && this.canvas) {
+      this.canvas.setActiveObject(firstTextbox);
+      this.canvas.requestRenderAll();
+    }
+
     if (this.statusLabel) {
-      if (this.sceneMeta.mode === 'pptx-scene' || this.sceneMeta.mode === 'fabric-saved') {
-        this.statusLabel.textContent = 'Objetos vectoriales PowerPoint (edición libre sin parches)';
+      const hasAnyTextbox = Boolean(firstTextbox);
+      if (!hasAnyTextbox && (this.canvas?.backgroundImage || canvasObjs.some(o => o.type === 'image'))) {
+        this.statusLabel.textContent = 'Imagen fija (sin texto nativo): usa "+ Tapa y Texto" o "+ Texto"';
+      } else if (this.sceneMeta.mode === 'pptx-scene' || this.sceneMeta.mode === 'fabric-saved') {
+        this.statusLabel.textContent = 'Doble clic sobre cualquier texto para editarlo directo o usa la derecha';
       } else {
         this.statusLabel.textContent = 'Fondo editable + objetos PowerPoint libres';
       }
     }
 
-    await this.loadSceneIntoCanvas(sceneRes?.scene, sceneRes?.baseImageUrl || slide.base_image_url || slide.image_url);
     this.syncCanvasViewportSize();
     requestAnimationFrame(() => this.syncCanvasViewportSize());
     this.renderThemePalette();
@@ -810,6 +1056,7 @@ export class PreachingSlideEditorModal {
     if (!this.modalEl) return;
     this.hideDirtyBanner();
     this.toggleEyedropper(false);
+    this.toggleCoverPatchMode(false);
     this.hideSnapGuides();
     this.canvas?.discardActiveObject();
     this.modalEl.style.display = 'none';
@@ -838,8 +1085,7 @@ export class PreachingSlideEditorModal {
       if (scene?.fabricJson && typeof scene.fabricJson === 'object') {
         await this.canvas.loadFromJSON(scene.fabricJson);
         this.canvas.getObjects().forEach((o) => {
-          o.set(SELECTION_STYLE);
-          o.setCoords();
+          this.applyInteractiveObjectBehavior(o);
         });
         if (typeof this.canvas.backgroundColor === 'string' && this.inputSlideBgColor) {
           this.inputSlideBgColor.value = this.canvas.backgroundColor.startsWith('#') ? this.canvas.backgroundColor : '#0F172A';
@@ -992,6 +1238,7 @@ export class PreachingSlideEditorModal {
         name: desc.name || 'Forma',
         borderDash: desc.borderDash || 'solid'
       };
+      this.applyInteractiveObjectBehavior(shape);
       return shape;
     }
 
@@ -1014,6 +1261,7 @@ export class PreachingSlideEditorModal {
         tb.styles = desc.stylesByChar;
       }
       tb._imaMeta = { kind: 'textbox', name: desc.name || 'Texto' };
+      this.applyInteractiveObjectBehavior(tb);
       return tb;
     }
 
@@ -1039,10 +1287,15 @@ export class PreachingSlideEditorModal {
       lineHeight: 1.2
     });
     tb._imaMeta = { kind: 'textbox', name: 'Cuadro de texto' };
+    this.applyInteractiveObjectBehavior(tb);
     this.canvas.add(tb);
-    this.canvas.setActiveObject(tb);
-    this.canvas.requestRenderAll();
-    this.syncInspector();
+    if (overrides.skipAutoEdit) {
+      this.canvas.setActiveObject(tb);
+      this.canvas.requestRenderAll();
+      this.syncInspector();
+    } else {
+      this.enterTextboxInlineEdit(tb, null, true);
+    }
     return tb;
   }
 
@@ -1083,6 +1336,7 @@ export class PreachingSlideEditorModal {
     }
 
     obj._imaMeta = { kind: 'shape', shapType: shapeType, name: `Forma (${shapeType})` };
+    this.applyInteractiveObjectBehavior(obj);
     this.canvas.add(obj);
     this.canvas.setActiveObject(obj);
     this.canvas.requestRenderAll();
@@ -1214,7 +1468,7 @@ export class PreachingSlideEditorModal {
     const obj = this.canvas?.getActiveObject();
     if (!obj) return;
     obj.set(props);
-    obj.setCoords();
+    this.applyInteractiveObjectBehavior(obj);
     this.canvas.requestRenderAll();
     if (recordHistory) this.pushHistory();
     this.syncInspector();
@@ -1230,6 +1484,7 @@ export class PreachingSlideEditorModal {
       top: (obj.top || 0) + 40
     });
     clone._imaMeta = obj._imaMeta ? { ...obj._imaMeta } : undefined;
+    this.applyInteractiveObjectBehavior(clone);
     this.canvas.add(clone);
     this.canvas.setActiveObject(clone);
     this.canvas.requestRenderAll();
@@ -1271,8 +1526,7 @@ export class PreachingSlideEditorModal {
     this._historyPaused = true;
     await this.canvas.loadFromJSON(JSON.parse(prev));
     this.canvas.getObjects().forEach(o => {
-      o.set(SELECTION_STYLE);
-      o.setCoords();
+      this.applyInteractiveObjectBehavior(o);
     });
     this.canvas.requestRenderAll();
     this._historyPaused = false;
@@ -1289,8 +1543,7 @@ export class PreachingSlideEditorModal {
     await this.canvas.loadFromJSON(JSON.parse(next));
     const objs = this.canvas.getObjects();
     objs.forEach(o => {
-      o.set(SELECTION_STYLE);
-      o.setCoords();
+      this.applyInteractiveObjectBehavior(o);
     });
     if (objs.length > 0) {
       this.canvas.setActiveObject(objs[objs.length - 1]);
@@ -1341,12 +1594,23 @@ export class PreachingSlideEditorModal {
     this.layerListContainer.innerHTML = '';
     const objs = this.canvas.getObjects();
     const active = this.canvas.getActiveObject();
+    const hasTextbox = objs.some(o => this.isTextbox(o));
+    const hasBackgroundImage = Boolean(this.canvas.backgroundImage) || objs.some(o => o.type === 'image');
+
+    if (!hasTextbox && hasBackgroundImage) {
+      const notice = document.createElement('div');
+      notice.className = 'editor-flat-image-notice';
+      notice.innerHTML = '<strong>Diapositiva guardada como imagen fija:</strong> este archivo (ej. Canva o PDF) no contiene cuadros de texto editables. Usa <strong>+ Tapa y Texto</strong> para cubrir un texto existente con el color exacto del fondo y escribir encima, o <strong>+ Texto</strong> para agregar texto nuevo.';
+      this.layerListContainer.appendChild(notice);
+    }
 
     if (!objs.length) {
-      const empty = document.createElement('div');
-      empty.className = 'editor-layers-empty';
-      empty.textContent = 'Diapositiva sin objetos sueltos encima. Usa "+ Texto", "Formas", "+ Imagen" o "Cuentagotas" arriba.';
-      this.layerListContainer.appendChild(empty);
+      if (!hasBackgroundImage) {
+        const empty = document.createElement('div');
+        empty.className = 'editor-layers-empty';
+        empty.textContent = 'Diapositiva sin objetos sueltos encima. Usa "+ Texto", "Formas", "+ Imagen" o "+ Tapa y Texto" arriba.';
+        this.layerListContainer.appendChild(empty);
+      }
       return;
     }
 
@@ -1358,6 +1622,7 @@ export class PreachingSlideEditorModal {
       if (this.isTextbox(obj)) {
         const snippet = (obj.text || 'Texto').replace(/\s+/g, ' ').trim().slice(0, 22);
         label = `T: ${snippet}`;
+        chip.title = 'Clic para seleccionar | Doble clic para editar el texto directamente';
       }
       chip.textContent = label;
       chip.addEventListener('click', () => {
@@ -1366,6 +1631,11 @@ export class PreachingSlideEditorModal {
         this.syncInspector();
         this.renderLayerList();
       });
+      if (this.isTextbox(obj)) {
+        chip.addEventListener('dblclick', () => {
+          this.enterTextboxInlineEdit(obj, null, true);
+        });
+      }
       this.layerListContainer.appendChild(chip);
     });
   }

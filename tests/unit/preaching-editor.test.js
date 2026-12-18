@@ -185,4 +185,29 @@ test('Preaching Slide Editor — Motor PowerPoint MIT (Fabric.js + pptxtojson + 
     assert.match(ipcSrc, /ipcMain\.handle\('preaching:update-slide'/);
     assert.match(ipcSrc, /ipcMain\.handle\('preaching:restore-slide'/);
   });
+
+  await t.test('Editor visual garantiza edición directa de texto, passthrough en marcos huecos y + Tapa y Texto', () => {
+    const htmlSrc = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/preaching.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/css/preaching.css'), 'utf8');
+    const editorSrc = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/js/slide-editor.js'), 'utf8');
+
+    assert.match(htmlSrc, /id="btnEditorCoverAndText"/);
+    assert.match(htmlSrc, /class="editor-section-block editor-advanced-notes"/);
+    assert.doesNotMatch(htmlSrc, /<details[^>]*open[^>]*class="[^"]*editor-advanced-notes/);
+
+    assert.match(cssSrc, /#btnEditorCoverAndText\.active/);
+    assert.match(cssSrc, /\.editor-flat-image-notice/);
+    assert.match(cssSrc, /\.editor-advanced-notes/);
+
+    assert.match(editorSrc, /cornerSize:\s*14/);
+    assert.match(editorSrc, /setControlsVisibility\(\{\s*mt:\s*false,\s*mb:\s*false\s*\}\)/);
+    assert.match(editorSrc, /perPixelTargetFind:\s*isHollow/);
+    assert.match(editorSrc, /this\.canvas\.on\('mouse:dblclick'/);
+    assert.match(editorSrc, /this\.canvas\.on\('text:editing:entered'/);
+    assert.match(editorSrc, /enterTextboxInlineEdit\(/);
+    assert.match(editorSrc, /toggleCoverPatchMode\(/);
+    assert.match(editorSrc, /placeCoverPatchAndText\(/);
+    assert.match(editorSrc, /calcOffset\(\)/);
+    assert.match(editorSrc, /firstTextbox\s*=\s*canvasObjs\.find/);
+  });
 });

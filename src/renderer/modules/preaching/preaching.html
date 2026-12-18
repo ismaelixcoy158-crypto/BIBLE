@@ -362,6 +362,9 @@
             <button id="btnEditorEyedropper" type="button" class="btn btn-sm btn-secondary" title="Cuentagotas: captura un color exacto de la diapositiva para texto, forma o tapa">
               <span>Cuentagotas</span>
             </button>
+            <button id="btnEditorCoverAndText" type="button" class="btn btn-sm btn-secondary" title="Para diapositivas exportadas como imagen (Canva/PDF): haz clic sobre un texto fijo para taparlo con el color exacto del fondo y escribir encima">
+              <span>+ Tapa y Texto</span>
+            </button>
             <div class="editor-history-strip">
               <button id="btnEditorUndo" type="button" class="btn btn-sm btn-secondary" title="Deshacer (Ctrl+Z)" disabled>↶</button>
               <button id="btnEditorRedo" type="button" class="btn btn-sm btn-secondary" title="Rehacer (Ctrl+Y)" disabled>↷</button>
@@ -406,8 +409,8 @@
             <div id="editorObjectPropsCard" class="editor-props-card" style="display: none;">
               <!-- Propiedades exclusivas de Texto -->
               <div id="editorTextPropsGroup" class="editor-sub-group" style="display: none;">
-                <label class="editor-field-label" for="inputEditorObjText">Contenido del texto</label>
-                <textarea id="inputEditorObjText" class="form-input editor-textarea" rows="3" placeholder="Escribe el texto..."></textarea>
+                <label class="editor-field-label" for="inputEditorObjText">Contenido del texto seleccionado (editable aquí o con doble clic en la imagen)</label>
+                <textarea id="inputEditorObjText" class="form-input editor-textarea" rows="3" placeholder="Escribe o modifica aquí el texto seleccionado..."></textarea>
 
                 <div class="editor-row-2">
                   <div class="editor-field-group">
@@ -538,15 +541,17 @@
             </div>
           </div>
 
-          <div class="editor-section-block">
-            <div class="editor-section-title">Texto para "Fondo del Culto" y Notas</div>
-            <label class="editor-field-label" for="inputEditorSlideTitle">Título / Cita de diapositiva</label>
-            <input id="inputEditorSlideTitle" type="text" class="form-input editor-input-line" placeholder="Título o cita">
-            <label class="editor-field-label" for="inputEditorSlideText">Contenido en Fondo del Culto</label>
-            <textarea id="inputEditorSlideText" class="form-input editor-textarea" rows="2" placeholder="Texto mostrado al cambiar al modo Fondo del Culto"></textarea>
-            <label class="editor-field-label" for="inputEditorSlideNotes">Notas del predicador</label>
-            <textarea id="inputEditorSlideNotes" class="form-input editor-textarea" rows="2" placeholder="Notas internas"></textarea>
-          </div>
+          <details class="editor-section-block editor-advanced-notes">
+            <summary class="editor-section-title editor-advanced-summary">Opciones para modo "Fondo del Culto" y notas del predicador</summary>
+            <div class="editor-advanced-body">
+              <label class="editor-field-label" for="inputEditorSlideTitle">Título / Cita (solo modo Fondo del Culto)</label>
+              <input id="inputEditorSlideTitle" type="text" class="form-input editor-input-line" placeholder="Título o cita">
+              <label class="editor-field-label" for="inputEditorSlideText">Texto para Fondo del Culto</label>
+              <textarea id="inputEditorSlideText" class="form-input editor-textarea" rows="2" placeholder="Texto mostrado al cambiar al modo Fondo del Culto"></textarea>
+              <label class="editor-field-label" for="inputEditorSlideNotes">Notas del predicador</label>
+              <textarea id="inputEditorSlideNotes" class="form-input editor-textarea" rows="2" placeholder="Notas internas"></textarea>
+            </div>
+          </details>
         </div>
       </div>
 
