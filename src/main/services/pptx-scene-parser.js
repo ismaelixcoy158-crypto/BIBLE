@@ -279,7 +279,7 @@ function isLayoutPlaceholderPrompt(text) {
   return /^(haga\s+clic\s+para\s+(agregar|añadir|editar|modificar|escribir)|clic\s+para\s+(agregar|editar)|click\s+to\s+(add|edit))/i.test(clean);
 }
 
-function estimateTextBlockHeight(text, widthPx, fontSizePx) {
+function estimateTextBlockHeight(text, widthPx, fontSizePx, lineHeight = 1.12) {
   const safeW = Math.max(80, Number(widthPx) || 400);
   const fSize = Math.max(14, Number(fontSizePx) || 32);
   const avgCharW = fSize * 0.47;
@@ -289,7 +289,7 @@ function estimateTextBlockHeight(text, widthPx, fontSizePx) {
     const lineW = Math.max(1, p.length) * avgCharW;
     totalLines += Math.max(1, Math.ceil(lineW / safeW));
   }
-  return Math.max(fSize * 1.2, totalLines * fSize * 1.2);
+  return Math.max(fSize * lineHeight, totalLines * fSize * lineHeight);
 }
 
 function mapTableToSceneObjects(el, sx, sy, indexPrefix) {
@@ -515,7 +515,8 @@ function mapElementToSceneObjects(el, sx, sy, indexPrefix = '', { isLayout = fal
       const insetB = Number(el.textInset?.b || 0) * sy;
       const textWidth = Math.max(60, Number((width - insetL - insetR).toFixed(2)));
       const availH = Math.max(24, height - insetT - insetB);
-      const estTextH = estimateTextBlockHeight(rich.text || 'Texto', textWidth, rich.fontSize);
+      const lineHeight = 1.12;
+      const estTextH = estimateTextBlockHeight(rich.text || 'Texto', textWidth, rich.fontSize, lineHeight);
 
       let textTop = top + insetT;
       const vAlign = String(el.vAlign || 'up').toLowerCase();
@@ -523,6 +524,18 @@ function mapElementToSceneObjects(el, sx, sy, indexPrefix = '', { isLayout = fal
         textTop = top + insetT + (availH - estTextH) / 2;
       } else if ((vAlign === 'down' || vAlign === 'bottom' || vAlign === 'b') && availH > estTextH) {
         textTop = top + height - insetB - estTextH;
+      }
+
+      let shadow = null;
+      if (el.shadow && typeof el.shadow === 'object') {
+        const sc = parseColorAndAlpha(el.shadow.color || '#000000B3', '#000000');
+        shadow = {
+          color: sc.color,
+          opacity: sc.opacity,
+          blur: Math.max(0, Math.round((Number(el.shadow.blur) || 6) * scaleAvg)),
+          offsetX: Math.round((Number(el.shadow.h) || 0) * sx),
+          offsetY: Math.round((Number(el.shadow.v) || 2) * sy)
+        };
       }
 
       objects.push({
@@ -535,6 +548,8 @@ function mapElementToSceneObjects(el, sx, sy, indexPrefix = '', { isLayout = fal
         angle,
         opacity: baseOpacity,
         vAlign,
+        lineHeight,
+        shadow,
         backgroundColor: el.type === 'text' && fill?.type === 'color' ? fill.color : 'transparent',
         text: rich.text || 'Texto',
         fontSize: rich.fontSize,
@@ -709,18 +724,25 @@ async function buildPptxFromEditorScenes(slidesData = [], outPptxPath) {
         }
         slide.addShape(shapeType, shpOpts);
       } else if (obj.kind === 'textbox') {
+        const baseColor = normalizeHex(obj.color || '#FFFFFF', '#FFFFFF').replace('#', '');
+        const baseFontSize = Math.max(8, Math.round((Number(obj.fontSize || 48)) / 2));
+        const baseFontFace = obj.fontFamily || 'Segoe UI';
+        const baseBold = obj.fontWeight === 'bold' || obj.fontWeight === '700' || Number(obj.fontWeight) >= 600;
+        const baseItalic = obj.fontStyle === 'italic';
+        const baseUnderline = Boolean(obj.underline);
+
         const txtOpts = {
           x,
           y,
           w,
           h,
           rotate,
-          fontSize: Math.max(8, Math.round((Number(obj.fontSize || 48)) / 2)),
-          fontFace: obj.fontFamily || 'Segoe UI',
-          color: normalizeHex(obj.color || '#FFFFFF', '#FFFFFF').replace('#', ''),
-          bold: obj.fontWeight === 'bold' || obj.fontWeight === '700' || Number(obj.fontWeight) >= 600,
-          italic: obj.fontStyle === 'italic',
-          underline: Boolean(obj.underline),
+          fontSize: baseFontSize,
+          fontFace: baseFontFace,
+          color: baseColor,
+          bold: baseBold,
+          italic: baseItalic,
+          underline: baseUnderline,
           align: ['left', 'center', 'right', 'justify'].includes(obj.textAlign) ? obj.textAlign : 'left',
           valign: 'top',
           margin: 2
@@ -729,7 +751,76 @@ async function buildPptxFromEditorScenes(slidesData = [], outPptxPath) {
         if (obj.backgroundColor && obj.backgroundColor !== 'transparent') {
           txtOpts.fill = { color: normalizeHex(obj.backgroundColor, '#0F172A').replace('#', '') };
         }
-        slide.addText(String(obj.text || ''), txtOpts);
+
+        const hasCharStyles = obj.stylesByChar && typeof obj.stylesByChar === 'object' && Object.keys(obj.stylesByChar).length > 0;
+        if (hasCharStyles) {
+          const runs = [];
+          const lines = String(obj.text || '').split('\n');
+          for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+            const lineText = lines[lineIdx];
+            const lineMap = obj.stylesByChar[lineIdx] || obj.stylesByChar[String(lineIdx)] || {};
+            const hasMoreLines = lineIdx < lines.length - 1;
+
+            if (!lineText.length) {
+              runs.push({
+                text: '',
+                options: {
+                  color: baseColor,
+                  fontSize: baseFontSize,
+                  fontFace: baseFontFace,
+                  bold: baseBold,
+                  italic: baseItalic,
+                  underline: baseUnderline,
+                  ...(hasMoreLines ? { breakLine: true } : {})
+                }
+              });
+              continue;
+            }
+
+            let curKey = null;
+            let curText = '';
+            let curOpts = null;
+
+            for (let chIdx = 0; chIdx < lineText.length; chIdx++) {
+              const st = lineMap[chIdx] || lineMap[String(chIdx)] || {};
+              const rColor = st.fill ? normalizeHex(st.fill, `#${baseColor}`).replace('#', '') : baseColor;
+              const rSize = st.fontSize ? Math.max(8, Math.round(Number(st.fontSize) / 2)) : baseFontSize;
+              const rFace = st.fontFamily || baseFontFace;
+              const rBold = st.fontWeight !== undefined
+                ? (st.fontWeight === 'bold' || st.fontWeight === '700' || Number(st.fontWeight) >= 600)
+                : baseBold;
+              const rItalic = st.fontStyle !== undefined ? (st.fontStyle === 'italic') : baseItalic;
+              const rUnderline = st.underline !== undefined ? Boolean(st.underline) : baseUnderline;
+              const key = `${rColor}|${rSize}|${rFace}|${rBold}|${rItalic}|${rUnderline}`;
+
+              if (curKey === key) {
+                curText += lineText[chIdx];
+              } else {
+                if (curText.length && curOpts) {
+                  runs.push({ text: curText, options: curOpts });
+                }
+                curKey = key;
+                curText = lineText[chIdx];
+                curOpts = {
+                  color: rColor,
+                  fontSize: rSize,
+                  fontFace: rFace,
+                  bold: rBold,
+                  italic: rItalic,
+                  underline: rUnderline
+                };
+              }
+            }
+
+            if (curText.length && curOpts) {
+              if (hasMoreLines) curOpts.breakLine = true;
+              runs.push({ text: curText, options: curOpts });
+            }
+          }
+          slide.addText(runs.length ? runs : String(obj.text || ''), txtOpts);
+        } else {
+          slide.addText(String(obj.text || ''), txtOpts);
+        }
       }
     }
 

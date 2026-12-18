@@ -26,7 +26,7 @@
           <polyline points="17 8 12 3 7 8" />
           <line x1="12" x2="12" y1="3" y2="15" />
         </svg>
-        <span>Importar Presentación (Imágenes / PDF / PPTX)</span>
+        <span>Importar (PPTX / PDF / Img)</span>
       </button>
     </div>
   </header>
@@ -372,7 +372,7 @@
             <div class="editor-impress-strip">
               <button id="btnEditorOpenImpress" type="button" class="btn btn-sm btn-secondary editor-impress-btn"
                 title="Abre la presentación completa en LibreOffice Impress (gratuito MPL 2.0) y actualiza al guardar">
-                <span>Abrir en LibreOffice Impress</span>
+                <span>Impress</span>
               </button>
               <button id="btnEditorSyncImpress" type="button" class="btn btn-sm btn-secondary" style="display: none;"
                 title="Recargar cambios guardados en LibreOffice Impress">
@@ -411,6 +411,11 @@
               <div id="editorTextPropsGroup" class="editor-sub-group" style="display: none;">
                 <label class="editor-field-label" for="inputEditorObjText">Contenido del texto seleccionado (editable aquí o con doble clic en la imagen)</label>
                 <textarea id="inputEditorObjText" class="form-input editor-textarea" rows="3" placeholder="Escribe o modifica aquí el texto seleccionado..."></textarea>
+
+                <div id="editorFragmentStatus" class="editor-fragment-status">
+                  <span id="editorFragmentStatusText">Consejo: selecciona algunas letras arriba o doble clic en la imagen para combinar colores.</span>
+                  <button type="button" id="btnEditorClearTextFragment" class="btn btn-xs btn-secondary" style="display: none;" title="Volver a aplicar formato a todo el cuadro">Todo el texto</button>
+                </div>
 
                 <div class="editor-row-2">
                   <div class="editor-field-group">

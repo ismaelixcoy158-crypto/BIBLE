@@ -209,5 +209,63 @@ test('Preaching Slide Editor — Motor PowerPoint MIT (Fabric.js + pptxtojson + 
     assert.match(editorSrc, /placeCoverPatchAndText\(/);
     assert.match(editorSrc, /calcOffset\(\)/);
     assert.match(editorSrc, /firstTextbox\s*=\s*canvasObjs\.find/);
+    assert.match(editorSrc, /captureTextFragmentSelection\(/);
+    assert.match(editorSrc, /getActiveTextFragmentRange\(/);
+    assert.match(editorSrc, /stylesByChar:/);
+    assert.match(htmlSrc, /id="editorFragmentStatus"/);
+    assert.match(htmlSrc, /id="btnEditorClearTextFragment"/);
+    assert.match(cssSrc, /\.presentation-card-title/);
+    assert.match(cssSrc, /\.preaching-info-title[\s\S]*overflow:\s*hidden/);
+    assert.match(cssSrc, /\.slide-editor-inspector-col[\s\S]*overflow-y:\s*auto/);
+  });
+
+  await t.test('Exportación PPTX conserva letras y palabras combinadas con diferentes colores (stylesByChar)', async () => {
+    const { buildPptxFromEditorScenes } = require('../../src/main/services/pptx-scene-parser.js');
+    const outPptx = path.join(fixtureDir, 'multicolor_roundtrip.pptx');
+
+    await buildPptxFromEditorScenes([
+      {
+        width: 1920,
+        height: 1080,
+        fill: { type: 'color', color: '#03221A' },
+        objects: [
+          {
+            kind: 'textbox',
+            left: 160,
+            top: 140,
+            width: 1600,
+            height: 400,
+            text: 'CON LO POCO,\nDIOS LLENA HOY',
+            fontSize: 96,
+            fontFamily: 'Georgia',
+            fontWeight: 'bold',
+            color: '#FFFFFF',
+            textAlign: 'center',
+            stylesByChar: {
+              1: {
+                0: { fill: '#FACC15' },
+                1: { fill: '#FACC15' },
+                2: { fill: '#FACC15' },
+                3: { fill: '#FACC15' },
+                5: { fill: '#38BDF8' },
+                6: { fill: '#38BDF8' },
+                7: { fill: '#38BDF8' },
+                8: { fill: '#38BDF8' },
+                9: { fill: '#38BDF8' }
+              }
+            }
+          }
+        ]
+      }
+    ], outPptx);
+
+    const parsedBack = await PresentationConverter.extractPptxScene(outPptx);
+    const tb = parsedBack.slides[0].objects.find(o => o.kind === 'textbox');
+    assert.ok(tb);
+    assert.equal(tb.text, 'CON LO POCO,\nDIOS LLENA HOY');
+    assert.equal(tb.color, '#FFFFFF');
+    assert.ok(tb.stylesByChar && tb.stylesByChar[1], 'La línea 2 debe conservar colores combinados');
+    assert.equal(tb.stylesByChar[1][0]?.fill, '#FACC15');
+    assert.equal(tb.stylesByChar[1][5]?.fill, '#38BDF8');
   });
 });

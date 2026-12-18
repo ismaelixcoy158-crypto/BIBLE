@@ -39,6 +39,7 @@ export class PreachingSlideEditorModal {
     this._eyedropperActive = false;
     this._coverPatchActive = false;
     this._lastPickedColor = null;
+    this._savedFragmentSelection = null;
     this.canvas = null;
 
     this.modalEl = document.getElementById('slideEditorModal');
@@ -86,6 +87,9 @@ export class PreachingSlideEditorModal {
 
     // Propiedades de Texto
     this.inputObjText = document.getElementById('inputEditorObjText');
+    this.fragmentStatusEl = document.getElementById('editorFragmentStatus');
+    this.fragmentStatusText = document.getElementById('editorFragmentStatusText');
+    this.btnClearTextFragment = document.getElementById('btnEditorClearTextFragment');
     this.selectFontFamily = document.getElementById('selectEditorFontFamily');
     this.rangeFontSize = document.getElementById('rangeEditorFontSize');
     this.inputFontSizeNum = document.getElementById('inputEditorFontSizeNum');
@@ -157,9 +161,22 @@ export class PreachingSlideEditorModal {
       this.renderLayerList();
     };
 
-    this.canvas.on('selection:created', refreshSelectionUI);
-    this.canvas.on('selection:updated', refreshSelectionUI);
+    this.canvas.on('selection:created', (opt) => {
+      const sel = opt?.selected?.[0];
+      if (this._savedFragmentSelection && this._savedFragmentSelection.obj !== sel) {
+        this._savedFragmentSelection = null;
+      }
+      refreshSelectionUI();
+    });
+    this.canvas.on('selection:updated', (opt) => {
+      const sel = opt?.selected?.[0];
+      if (this._savedFragmentSelection && this._savedFragmentSelection.obj !== sel) {
+        this._savedFragmentSelection = null;
+      }
+      refreshSelectionUI();
+    });
     this.canvas.on('selection:cleared', () => {
+      this._savedFragmentSelection = null;
       this.hideSnapGuides();
       refreshSelectionUI();
     });
@@ -173,6 +190,7 @@ export class PreachingSlideEditorModal {
     });
 
     this.canvas.on('text:selection:changed', () => {
+      this.captureTextFragmentSelection('canvas');
       this.syncInspector();
     });
 
@@ -185,6 +203,7 @@ export class PreachingSlideEditorModal {
           obj.hiddenTextarea.focus();
         }
       }
+      this.captureTextFragmentSelection('canvas');
       refreshSelectionUI();
     });
 
@@ -764,14 +783,60 @@ export class PreachingSlideEditorModal {
     this.btnOpenImpress?.addEventListener('click', () => this.openInImpress());
     this.btnSyncImpress?.addEventListener('click', () => this.syncFromImpress());
 
-    // Propiedades de texto (soporta edición global y selección parcial dentro del Textbox)
+    // Propiedades de texto (soporta edición global y combinación de colores/estilos por fragmento)
+    const preserveSelectionOnMouseDown = (el) => {
+      el?.addEventListener('mousedown', (e) => {
+        this.captureTextFragmentSelection('auto');
+        if (el.tagName === 'BUTTON') {
+          e.preventDefault();
+        }
+      });
+    };
+    this.textPropsGroup?.querySelectorAll('button, .editor-color-swatch, input[type="color"], select, input[type="range"]').forEach((ctrl) => {
+      preserveSelectionOnMouseDown(ctrl);
+    });
+
+    this.btnClearTextFragment?.addEventListener('click', () => {
+      this.clearTextFragmentSelection();
+    });
+
+    const syncTextareaSelection = () => {
+      this.captureTextFragmentSelection('textarea');
+      this.syncInspector();
+    };
+    this.inputObjText?.addEventListener('mouseup', syncTextareaSelection);
+    this.inputObjText?.addEventListener('keyup', syncTextareaSelection);
+    this.inputObjText?.addEventListener('select', syncTextareaSelection);
+
     this.inputObjText?.addEventListener('input', () => {
       const obj = this.canvas?.getActiveObject();
       if (!this.isTextbox(obj)) return;
       if (obj.isEditing && typeof obj.exitEditing === 'function') {
         obj.exitEditing();
       }
-      obj.set('text', this.inputObjText.value);
+      const nextVal = this.inputObjText.value;
+      // Conservar color por línea si se alarga o edita una línea ya estilizada (ej. línea amarilla)
+      if (obj.styles && typeof obj.styles === 'object') {
+        const nextLines = String(nextVal || '').split('\n');
+        const cleaned = {};
+        nextLines.forEach((lineStr, lIdx) => {
+          const prevLine = obj.styles[lIdx] || obj.styles[String(lIdx)];
+          if (!prevLine) return;
+          const prevKeys = Object.keys(prevLine).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+          const fallbackStyle = prevKeys.length ? prevLine[prevKeys[prevKeys.length - 1]] : null;
+          const newLine = {};
+          for (let c = 0; c < lineStr.length; c++) {
+            const src = prevLine[c] || fallbackStyle;
+            if (src && Object.keys(src).length > 0) {
+              newLine[c] = { ...src };
+            }
+          }
+          if (Object.keys(newLine).length > 0) cleaned[lIdx] = newLine;
+        });
+        obj.styles = cleaned;
+      }
+      obj.set('text', nextVal);
+      this._savedFragmentSelection = null;
       if (typeof obj.initDimensions === 'function') obj.initDimensions();
       obj.setCoords();
       this.canvas.requestRenderAll();
@@ -1044,6 +1109,8 @@ export class PreachingSlideEditorModal {
     }
 
     this.syncCanvasViewportSize();
+    const inspCol = this.modalEl.querySelector('.slide-editor-inspector-col');
+    if (inspCol) inspCol.scrollTop = 0;
     requestAnimationFrame(() => this.syncCanvasViewportSize());
     this.renderThemePalette();
     this.renderLayerList();
@@ -1058,6 +1125,11 @@ export class PreachingSlideEditorModal {
     this.toggleEyedropper(false);
     this.toggleCoverPatchMode(false);
     this.hideSnapGuides();
+    this._savedFragmentSelection = null;
+    const act = this.canvas?.getActiveObject();
+    if (act?.isEditing && typeof act.exitEditing === 'function') {
+      act.exitEditing();
+    }
     this.canvas?.discardActiveObject();
     this.modalEl.style.display = 'none';
   }
@@ -1077,6 +1149,12 @@ export class PreachingSlideEditorModal {
     if (!this.canvas) return;
     this._historyPaused = true;
     try {
+      this._savedFragmentSelection = null;
+      const activeObj = this.canvas.getActiveObject();
+      if (activeObj?.isEditing && typeof activeObj.exitEditing === 'function') {
+        activeObj.exitEditing();
+      }
+      this.canvas.discardActiveObject();
       this.canvas.clear();
       this.canvas.backgroundColor = '#0F172A';
       this.canvas.backgroundImage = null;
@@ -1243,6 +1321,21 @@ export class PreachingSlideEditorModal {
     }
 
     if (desc.kind === 'textbox') {
+      let shadow = null;
+      if (desc.shadow && typeof desc.shadow === 'object') {
+        const hex = String(desc.shadow.color || '#000000').replace('#', '');
+        const r = parseInt(hex.slice(0, 2) || '00', 16) || 0;
+        const g = parseInt(hex.slice(2, 4) || '00', 16) || 0;
+        const b = parseInt(hex.slice(4, 6) || '00', 16) || 0;
+        const alpha = desc.shadow.opacity !== undefined ? Number(desc.shadow.opacity) : 0.7;
+        shadow = new fabric.Shadow({
+          color: `rgba(${r},${g},${b},${alpha})`,
+          blur: Number(desc.shadow.blur ?? 8),
+          offsetX: Number(desc.shadow.offsetX ?? 0),
+          offsetY: Number(desc.shadow.offsetY ?? 3)
+        });
+      }
+
       const tb = new fabric.Textbox(String(desc.text || 'Texto'), {
         ...common,
         width: Math.max(80, Number(desc.width || 900)),
@@ -1254,7 +1347,8 @@ export class PreachingSlideEditorModal {
         fill: desc.color || '#FFFFFF',
         textAlign: desc.textAlign || 'left',
         backgroundColor: (desc.backgroundColor && desc.backgroundColor !== 'transparent') ? desc.backgroundColor : '',
-        lineHeight: 1.2,
+        lineHeight: Number(desc.lineHeight || 1.12),
+        ...(shadow ? { shadow } : {}),
         splitByGrapheme: false
       });
       if (desc.stylesByChar && typeof desc.stylesByChar === 'object') {
@@ -1388,11 +1482,114 @@ export class PreachingSlideEditorModal {
     this.pushHistory();
   }
 
+  hasMixedStyles(obj) {
+    if (!this.isTextbox(obj) || !obj.styles || typeof obj.styles !== 'object') return false;
+    return Object.values(obj.styles).some((line) => {
+      if (!line || typeof line !== 'object') return false;
+      return Object.values(line).some(st => st && Object.keys(st).length > 0);
+    });
+  }
+
+  captureTextFragmentSelection(source = 'auto') {
+    const obj = this.canvas?.getActiveObject();
+    if (!this.isTextbox(obj)) {
+      this._savedFragmentSelection = null;
+      return null;
+    }
+    const len = String(obj.text || '').length;
+
+    if ((source === 'canvas' || source === 'auto') && obj.isEditing && typeof obj.selectionStart === 'number' && typeof obj.selectionEnd === 'number') {
+      if (obj.selectionStart < obj.selectionEnd) {
+        this._savedFragmentSelection = {
+          obj,
+          start: Math.max(0, Math.min(len, obj.selectionStart)),
+          end: Math.max(0, Math.min(len, obj.selectionEnd)),
+          source: 'canvas'
+        };
+        return this._savedFragmentSelection;
+      }
+      if (source === 'canvas') {
+        this._savedFragmentSelection = null;
+        return null;
+      }
+    }
+
+    if ((source === 'textarea' || (source === 'auto' && document.activeElement === this.inputObjText)) && this.inputObjText && (obj.text || '') === this.inputObjText.value) {
+      const s = Number(this.inputObjText.selectionStart ?? 0);
+      const e = Number(this.inputObjText.selectionEnd ?? 0);
+      if (s < e) {
+        this._savedFragmentSelection = {
+          obj,
+          start: Math.max(0, Math.min(len, s)),
+          end: Math.max(0, Math.min(len, e)),
+          source: 'textarea'
+        };
+        return this._savedFragmentSelection;
+      }
+      if (source === 'textarea') {
+        this._savedFragmentSelection = null;
+        return null;
+      }
+    }
+
+    return this._savedFragmentSelection;
+  }
+
+  getActiveTextFragmentRange(obj = null) {
+    const target = obj || this.canvas?.getActiveObject();
+    if (!this.isTextbox(target)) return null;
+    const len = String(target.text || '').length;
+
+    if (target.isEditing && typeof target.selectionStart === 'number' && typeof target.selectionEnd === 'number' && target.selectionStart < target.selectionEnd) {
+      return {
+        start: Math.max(0, Math.min(len, target.selectionStart)),
+        end: Math.max(0, Math.min(len, target.selectionEnd)),
+        source: 'canvas'
+      };
+    }
+
+    if (this.inputObjText && document.activeElement === this.inputObjText && (target.text || '') === this.inputObjText.value) {
+      const s = Number(this.inputObjText.selectionStart ?? 0);
+      const e = Number(this.inputObjText.selectionEnd ?? 0);
+      if (s < e) {
+        return {
+          start: Math.max(0, Math.min(len, s)),
+          end: Math.max(0, Math.min(len, e)),
+          source: 'textarea'
+        };
+      }
+    }
+
+    if (this._savedFragmentSelection && this._savedFragmentSelection.obj === target) {
+      const s = Math.max(0, Math.min(len, Number(this._savedFragmentSelection.start) || 0));
+      const e = Math.max(0, Math.min(len, Number(this._savedFragmentSelection.end) || 0));
+      if (s < e) {
+        return { start: s, end: e, source: this._savedFragmentSelection.source || 'saved' };
+      }
+    }
+    return null;
+  }
+
+  clearTextFragmentSelection() {
+    this._savedFragmentSelection = null;
+    const obj = this.canvas?.getActiveObject();
+    if (obj?.isEditing && typeof obj.selectionStart === 'number') {
+      obj.selectionEnd = obj.selectionStart;
+      this.canvas.requestRenderAll();
+    }
+    if (this.inputObjText && document.activeElement === this.inputObjText) {
+      const end = this.inputObjText.selectionEnd ?? 0;
+      this.inputObjText.setSelectionRange(end, end);
+    }
+    this.syncInspector();
+  }
+
   getEffectiveTextSelectionOrObjectStyle() {
     const obj = this.canvas?.getActiveObject();
     if (!this.isTextbox(obj)) return null;
-    if (obj.isEditing && typeof obj.selectionStart === 'number' && typeof obj.selectionEnd === 'number' && obj.selectionStart < obj.selectionEnd) {
-      const selStyles = typeof obj.getSelectionStyles === 'function' ? obj.getSelectionStyles() : [];
+    const frag = this.getActiveTextFragmentRange(obj);
+    if (frag) {
+      const selStyles = typeof obj.getSelectionStyles === 'function' ? obj.getSelectionStyles(frag.start, frag.end, true) : [];
       const first = selStyles[0] || {};
       return {
         fontFamily: first.fontFamily ?? obj.fontFamily ?? 'Segoe UI',
@@ -1417,17 +1614,17 @@ export class PreachingSlideEditorModal {
     const obj = this.canvas?.getActiveObject();
     if (!this.isTextbox(obj)) return;
 
-    // 1. Si está editando inline y tiene texto seleccionado, aplicar SOLO al fragmento seleccionado
-    if (obj.isEditing && typeof obj.selectionStart === 'number' && typeof obj.selectionEnd === 'number' && obj.selectionStart < obj.selectionEnd) {
-      if (typeof obj.setSelectionStyles === 'function') {
-        obj.setSelectionStyles(styleProps);
-        if (typeof obj.initDimensions === 'function') obj.initDimensions();
-        obj.setCoords();
-        this.canvas.requestRenderAll();
-        if (recordHistory) this.pushHistory();
-        this.syncInspector();
-        return;
-      }
+    // 1. Si hay fragmento seleccionado (inline en lienzo o en el cuadro de texto derecho), aplicar SOLO a esas letras
+    const frag = this.getActiveTextFragmentRange(obj);
+    if (frag && typeof obj.setSelectionStyles === 'function') {
+      obj.setSelectionStyles(styleProps, frag.start, frag.end);
+      obj.dirty = true;
+      if (typeof obj.initDimensions === 'function') obj.initDimensions();
+      obj.setCoords();
+      this.canvas.requestRenderAll();
+      if (recordHistory) this.pushHistory();
+      this.syncInspector();
+      return;
     }
 
     // 2. Edición global del cuadro: limpiar overrides previos por carácter para esas claves para que siempre responda
@@ -1619,6 +1816,14 @@ export class PreachingSlideEditorModal {
       chip.type = 'button';
       chip.className = `editor-layer-pill ${obj === active ? 'active' : ''}`;
       let label = obj._imaMeta?.name || `Objeto ${idx + 1}`;
+      if (String(obj.type || '').toLowerCase() === 'image' && (!obj._imaMeta?.name || /^Objeto\s+\d+$/i.test(obj._imaMeta.name))) {
+        const w = obj.getScaledWidth ? obj.getScaledWidth() : (obj.width || 0);
+        const h = obj.getScaledHeight ? obj.getScaledHeight() : (obj.height || 0);
+        label = (w >= 1880 && h >= 1040) ? 'Imagen de fondo' : `Imagen ${idx + 1}`;
+      } else if (/^Shape\s+(\d+)$/i.test(label)) {
+        const num = Number(label.replace(/[^0-9]/g, '')) || idx;
+        label = `Forma ${num + 1}`;
+      }
       if (this.isTextbox(obj)) {
         const snippet = (obj.text || 'Texto').replace(/\s+/g, ' ').trim().slice(0, 22);
         label = `T: ${snippet}`;
@@ -1704,6 +1909,27 @@ export class PreachingSlideEditorModal {
           : '#0F172A';
         this.inputTextBoxBg.value = bgVal;
       }
+
+      if (this.fragmentStatusEl && this.fragmentStatusText) {
+        const frag = this.getActiveTextFragmentRange(obj);
+        if (frag) {
+          const slice = (obj.text || '').slice(frag.start, frag.end).replace(/\s+/g, ' ').trim();
+          const preview = slice.length > 20 ? `${slice.slice(0, 20)}…` : slice;
+          this.fragmentStatusEl.classList.add('is-fragment');
+          this.fragmentStatusEl.classList.remove('is-mixed');
+          this.fragmentStatusText.textContent = `Pintando solo selección: "${preview}" (${frag.end - frag.start} car.)`;
+          if (this.btnClearTextFragment) this.btnClearTextFragment.style.display = 'inline-flex';
+        } else if (this.hasMixedStyles(obj)) {
+          this.fragmentStatusEl.classList.add('is-mixed');
+          this.fragmentStatusEl.classList.remove('is-fragment');
+          this.fragmentStatusText.textContent = 'Varios colores activos: selecciona letras arriba o en la imagen para pintar por partes.';
+          if (this.btnClearTextFragment) this.btnClearTextFragment.style.display = 'none';
+        } else {
+          this.fragmentStatusEl.classList.remove('is-fragment', 'is-mixed');
+          this.fragmentStatusText.textContent = 'Consejo: selecciona algunas letras arriba o doble clic en la imagen para combinar colores.';
+          if (this.btnClearTextFragment) this.btnClearTextFragment.style.display = 'none';
+        }
+      }
     }
 
     if (isShape) {
@@ -1752,9 +1978,11 @@ export class PreachingSlideEditorModal {
           fontWeight: obj.fontWeight || 'normal',
           fontStyle: obj.fontStyle || 'normal',
           underline: Boolean(obj.underline),
+          lineHeight: Number(obj.lineHeight || 1.12),
           color: typeof obj.fill === 'string' ? obj.fill : '#FFFFFF',
           textAlign: obj.textAlign || 'left',
-          backgroundColor: obj.backgroundColor || 'transparent'
+          backgroundColor: obj.backgroundColor || 'transparent',
+          stylesByChar: this.hasMixedStyles(obj) ? JSON.parse(JSON.stringify(obj.styles)) : null
         };
       }
 
