@@ -59,7 +59,10 @@ export class PreachingController {
 
     this.slideEditorModal = new PreachingSlideEditorModal({
       onSaved: (result) => this.handleSlideEdited(result),
-      onExternalSync: (updated) => this.handlePresentationSynced(updated)
+      onExternalSync: (updated) => this.handlePresentationSynced(updated),
+      onSlideActivated: (idx) => {
+        this.selectSlide(idx);
+      }
     });
 
     this.init();
@@ -592,10 +595,10 @@ export class PreachingController {
       }
     });
 
-    // Sincronización automática desde LibreOffice Impress al guardar Ctrl+S
     if (window.bibleAPI?.preaching?.onPresentationSynced) {
       window.bibleAPI.preaching.onPresentationSynced((updated) => {
         this.handlePresentationSynced(updated);
+        this.slideEditorModal?.handleExternalSync(updated);
       });
     }
   }

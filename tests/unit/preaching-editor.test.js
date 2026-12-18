@@ -44,42 +44,61 @@ test('Preaching Slide Editor — Motor PowerPoint MIT (Fabric.js + pptxtojson + 
     assert.equal(sample.slides[0].isEdited, false);
   });
 
-  await t.test('PresentationConverter.extractPptxScene y exportScenesToPptx editan y exportan PPTX real sin parches', async () => {
+  await t.test('PresentationConverter.extractPptxScene y exportScenesToPptx editan y exportan PPTX multi-diapositiva real sin aplastar otras diapositivas', async () => {
     const PptxGenJS = require('pptxgenjs');
     const pptxFile = path.join(fixtureDir, 'real_scene.pptx');
     const pres = new PptxGenJS();
     pres.layout = 'LAYOUT_WIDE';
     const s = pres.addSlide();
     s.background = { color: '0F172A' };
-    s.addShape(pres.ShapeType.roundRect, { x: 1, y: 1, w: 6, h: 1.8, fill: { color: '1D4ED8' } });
-    s.addText('Texto Editable Pptx', { x: 1.2, y: 1.2, w: 5.6, h: 1.4, fontSize: 42, bold: true, color: 'FACC15', align: 'center' });
+    s.addShape(pres.ShapeType.roundRect, { x: 1, y: 1, w: 6, h: 1.8, fill: { color: '1D4ED8', transparency: 30 } });
+    s.addText('Texto Editable Pptx', { x: 1.2, y: 1.2, w: 5.6, h: 1.4, fontSize: 42, bold: true, color: 'FACC15', align: 'center', valign: 'middle' });
+    s.addShape(pres.ShapeType.line, { x: 1, y: 3.4, w: 5, h: 1.2, line: { color: '38BDF8', width: 4 } });
+    s.addTable([
+      [{ text: 'Libro', options: { bold: true, fill: '1E293B', color: 'FFFFFF' } }, { text: 'Cita', options: { bold: true, fill: '1E293B', color: 'FFFFFF' } }],
+      ['Salmos', '23:1']
+    ], { x: 1, y: 5.0, w: 6, h: 1.4 });
+
+    const s2 = pres.addSlide();
+    s2.background = { color: '1E1B4B' };
+    s2.addText('Diapositiva 2 Intacta Editable', { x: 1, y: 2, w: 10, h: 1.5, fontSize: 40, bold: true, color: 'FFFFFF', align: 'center' });
     await pres.writeFile({ fileName: pptxFile });
 
     const meta = PresentationConverter.extractPptxMetadata(pptxFile);
-    assert.equal(meta.length, 1);
+    assert.equal(meta.length, 2);
     assert.equal(meta[0].title, 'Texto Editable Pptx');
 
     const extracted = await PresentationConverter.extractPptxScene(pptxFile, 0);
     assert.equal(extracted.width, 1920);
     assert.equal(extracted.height, 1080);
     assert.equal(extracted.slide.fill.color, '#0F172A');
-    assert.ok(extracted.slide.objects.some(o => o.kind === 'shape' && o.shapType === 'roundRect'));
-    const txtObj = extracted.slide.objects.find(o => o.kind === 'textbox');
+    const roundRectObj = extracted.slide.objects.find(o => o.kind === 'shape' && o.shapType === 'roundRect');
+    assert.ok(roundRectObj);
+    assert.ok(roundRectObj.opacity < 0.8 && roundRectObj.opacity > 0.6, 'Debe conservar transparencia RGBA del relleno');
+    assert.ok(extracted.slide.objects.some(o => o.kind === 'shape' && o.shapType === 'line' && o.path), 'Debe conservar línea diagonal con path vectorial');
+    assert.ok(extracted.slide.objects.some(o => o.kind === 'textbox' && o.text === 'Salmos'), 'Debe extraer celdas de tabla como objetos editables');
+
+    const txtObj = extracted.slide.objects.find(o => o.kind === 'textbox' && o.text === 'Texto Editable Pptx');
     assert.ok(txtObj);
-    assert.equal(txtObj.text, 'Texto Editable Pptx');
     assert.equal(txtObj.color, '#FACC15');
+    assert.equal(txtObj.stylesByChar, null, 'Textos uniformes no deben arrastrar overrides por carácter que bloqueen negrita/tamaño');
+    assert.ok(txtObj.top > 180, 'Debe respetar vAlign=middle centrando verticalmente el texto dentro de la caja');
 
     const presFolder = 'pres_scene_fabric_1';
     const absFolder = path.join(mediaDir, presFolder);
     fs.mkdirSync(absFolder, { recursive: true });
     fs.copyFileSync(pptxFile, path.join(absFolder, 'original.pptx'));
-    fs.writeFileSync(path.join(absFolder, 'slide-001.png'), 'dummy-base');
+    fs.writeFileSync(path.join(absFolder, 'slide-001.png'), 'dummy-base-1');
+    fs.writeFileSync(path.join(absFolder, 'slide-002.png'), 'dummy-base-2');
 
     const created = repo.create({
       title: 'Sermón PPTX Vectorial',
       original_filename: 'real_scene.pptx',
       file_type: 'pptx',
-      slides: [{ imagePath: `${presFolder}/slide-001.png`, baseImagePath: `${presFolder}/slide-001.png`, title: 'Texto Editable Pptx' }]
+      slides: [
+        { imagePath: `${presFolder}/slide-001.png`, baseImagePath: `${presFolder}/slide-001.png`, title: 'Texto Editable Pptx' },
+        { imagePath: `${presFolder}/slide-002.png`, baseImagePath: `${presFolder}/slide-002.png`, title: 'Diapositiva 2 Intacta Editable' }
+      ]
     });
 
     // Activar transición 3D ('flip') y proyectar diapositiva 0
@@ -129,10 +148,14 @@ test('Preaching Slide Editor — Motor PowerPoint MIT (Fabric.js + pptxtojson + 
     assert.equal(liveAfterEdit.moduleTransitions.preaching, 'flip');
     assert.ok(liveAfterEdit.activeContent.slideUrl.includes('slide-001-edit-'));
 
-    // Re-leer el original.pptx exportado con PptxGenJS
-    const reRead = await PresentationConverter.extractPptxScene(path.join(absFolder, 'original.pptx'), 0);
-    assert.equal(reRead.slide.fill.color, '#1E293B');
-    assert.ok(reRead.slide.objects.some(o => o.kind === 'textbox' && o.text === 'Dios es Fiel en Todo'));
+    // Re-leer el original.pptx exportado con PptxGenJS (tanto D1 editada como D2 intacta editable)
+    const reRead = await PresentationConverter.extractPptxScene(path.join(absFolder, 'original.pptx'));
+    assert.equal(reRead.slides[0].fill.color, '#1E293B');
+    assert.ok(reRead.slides[0].objects.some(o => o.kind === 'textbox' && o.text === 'Dios es Fiel en Todo'));
+    assert.ok(
+      reRead.slides[1].objects.some(o => o.kind === 'textbox' && o.text === 'Diapositiva 2 Intacta Editable'),
+      'La diapositiva 2 no editada debe seguir siendo PowerPoint editable y no aplastarse como PNG'
+    );
 
     // Restaurar original limpia temporal y recupera escena intacta desde original.untouched.pptx
     const editDiskPath = path.join(mediaDir, updatedRes.slide.slide_image_path);

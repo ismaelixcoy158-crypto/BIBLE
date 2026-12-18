@@ -335,9 +335,16 @@ class PresentationConverter {
       return null;
     }
 
-    // Linux Mint / Unix
+    // Linux Mint / Unix (nativo, /usr/bin, Snap o Flatpak)
     if (isCommandAvailable('libreoffice')) return 'libreoffice';
     if (isCommandAvailable('soffice')) return 'soffice';
+    for (const candidate of ['/usr/bin/libreoffice', '/usr/bin/soffice', '/usr/local/bin/libreoffice', '/snap/bin/libreoffice']) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    try {
+      execSync('flatpak info org.libreoffice.LibreOffice', { stdio: 'ignore' });
+      return 'flatpak run org.libreoffice.LibreOffice';
+    } catch {}
     return null;
   }
 
@@ -1016,7 +1023,15 @@ Write-Output "OK:$pageCount"
     }
 
     const args = ['--impress', '--norestore', pptxPath];
-    const child = spawn(loExec, args, {
+    let command = loExec;
+    let spawnArgs = args;
+    if (loExec.startsWith('flatpak run ')) {
+      const parts = loExec.split(/\s+/);
+      command = parts[0];
+      spawnArgs = [...parts.slice(1), ...args];
+    }
+
+    const child = spawn(command, spawnArgs, {
       detached: true,
       stdio: 'ignore'
     });

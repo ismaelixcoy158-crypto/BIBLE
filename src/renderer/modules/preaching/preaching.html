@@ -319,7 +319,11 @@
             <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
           <span>Editor de Diapositiva (Estilo PowerPoint)</span>
-          <span id="slideEditorTitleBadge" class="badge-pill">Diapositiva #1</span>
+          <div class="editor-slide-pager">
+            <button id="btnEditorSlidePrev" type="button" class="btn btn-xs btn-secondary" title="Diapositiva anterior">◀</button>
+            <span id="slideEditorTitleBadge" class="badge-pill">Diapositiva #1</span>
+            <button id="btnEditorSlideNext" type="button" class="btn btn-xs btn-secondary" title="Siguiente diapositiva">▶</button>
+          </div>
           <span id="slideEditorStatusText" class="slide-editor-status">Objetos editables libres</span>
         </div>
         <button id="btnCloseSlideEditor" class="btn-icon-close" title="Cerrar editor (Esc)">
@@ -327,6 +331,15 @@
             <path d="M18 6 6 18M6 6l12 12" />
           </svg>
         </button>
+      </div>
+
+      <div id="editorDirtyBanner" class="editor-dirty-banner" style="display: none;">
+        <span id="editorDirtyBannerText">Hay cambios sin guardar en esta diapositiva.</span>
+        <div class="editor-dirty-banner-actions">
+          <button id="btnEditorDirtySaveGo" type="button" class="btn btn-xs btn-primary">Guardar y cambiar</button>
+          <button id="btnEditorDirtyDiscardGo" type="button" class="btn btn-xs btn-secondary">Descartar cambios</button>
+          <button id="btnEditorDirtyStay" type="button" class="btn btn-xs btn-secondary">Seguir aquí</button>
+        </div>
       </div>
 
       <div class="modal-body slide-editor-body">
@@ -345,6 +358,9 @@
             </div>
             <button id="btnEditorAddImage" type="button" class="btn btn-sm btn-secondary" title="Insertar imagen o logotipo desde el equipo">
               <span>+ Imagen</span>
+            </button>
+            <button id="btnEditorEyedropper" type="button" class="btn btn-sm btn-secondary" title="Cuentagotas: captura un color exacto de la diapositiva para texto, forma o tapa">
+              <span>Cuentagotas</span>
             </button>
             <div class="editor-history-strip">
               <button id="btnEditorUndo" type="button" class="btn btn-sm btn-secondary" title="Deshacer (Ctrl+Z)" disabled>↶</button>
@@ -366,6 +382,10 @@
             <canvas id="editorFabricCanvas" width="1920" height="1080"></canvas>
             <div id="editorGuideVertical" class="editor-snap-guide editor-snap-guide-v" style="display: none;"></div>
             <div id="editorGuideHorizontal" class="editor-snap-guide editor-snap-guide-h" style="display: none;"></div>
+            <div id="editorEyedropperBadge" class="editor-eyedropper-badge" style="display: none;">
+              <span id="editorEyedropperDot" class="editor-eyedropper-dot"></span>
+              <span id="editorEyedropperHex">#000000</span>
+            </div>
           </div>
 
           <div class="editor-stage-hint">
@@ -406,7 +426,10 @@
                   </div>
                   <div class="editor-field-group">
                     <label class="editor-field-label" for="rangeEditorFontSize">Tamaño: <span id="labelEditorFontSize">54px</span></label>
-                    <input id="rangeEditorFontSize" type="range" min="16" max="200" value="54" class="editor-range">
+                    <div class="editor-fontsize-pair">
+                      <input id="rangeEditorFontSize" type="range" min="14" max="240" value="54" class="editor-range">
+                      <input id="inputEditorFontSizeNum" type="number" min="12" max="260" value="54" class="form-input editor-num-input" style="width:58px;" title="Tamaño exacto en px">
+                    </div>
                   </div>
                 </div>
 
@@ -485,6 +508,8 @@
                 <div class="editor-quick-pos-toolbar">
                   <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-h" title="Centrar horizontalmente">Centro H</button>
                   <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-v" title="Centrar verticalmente">Centro V</button>
+                  <button type="button" id="btnEditorStepUp" class="btn btn-xs btn-secondary" title="Subir una capa">Subir</button>
+                  <button type="button" id="btnEditorStepDown" class="btn btn-xs btn-secondary" title="Bajar una capa">Bajar</button>
                   <button type="button" id="btnEditorBringFront" class="btn btn-xs btn-secondary" title="Traer adelante">Al frente</button>
                   <button type="button" id="btnEditorSendBack" class="btn btn-xs btn-secondary" title="Enviar atrás">Al fondo</button>
                   <button type="button" id="btnEditorDuplicate" class="btn btn-xs btn-secondary" title="Duplicar objeto (Ctrl+D)">Duplicar</button>

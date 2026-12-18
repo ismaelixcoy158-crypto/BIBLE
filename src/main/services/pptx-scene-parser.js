@@ -17,22 +17,36 @@ function decodeHtmlEntities(str) {
     .replace(/&amp;/gi, '&');
 }
 
-function normalizeHex(color, fallback = '#FFFFFF') {
-  if (!color || typeof color !== 'string') return fallback;
+function parseColorAndAlpha(color, fallback = '#FFFFFF') {
+  if (!color || typeof color !== 'string') return { color: fallback, opacity: 1 };
   const trimmed = color.trim();
-  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toUpperCase();
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) {
+    return { color: trimmed.toUpperCase(), opacity: 1 };
+  }
+  if (/^#[0-9a-f]{8}$/i.test(trimmed)) {
+    const alpha = parseInt(trimmed.slice(7, 9), 16) / 255;
+    return { color: trimmed.slice(0, 7).toUpperCase(), opacity: Number(alpha.toFixed(3)) };
+  }
   if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
     const r = trimmed[1];
     const g = trimmed[2];
     const b = trimmed[3];
-    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+    return { color: `#${r}${r}${g}${g}${b}${b}`.toUpperCase(), opacity: 1 };
   }
-  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
   if (rgbMatch) {
     const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0').toUpperCase();
-    return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+    const alpha = rgbMatch[4] !== undefined ? Math.max(0, Math.min(1, parseFloat(rgbMatch[4]))) : 1;
+    return {
+      color: `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`,
+      opacity: Number.isFinite(alpha) ? Number(alpha.toFixed(3)) : 1
+    };
   }
-  return fallback;
+  return { color: fallback, opacity: 1 };
+}
+
+function normalizeHex(color, fallback = '#FFFFFF') {
+  return parseColorAndAlpha(color, fallback).color;
 }
 
 function extractStyleProp(styleStr, propName) {
@@ -43,18 +57,24 @@ function extractStyleProp(styleStr, propName) {
 }
 
 /**
- * Convierte el HTML enriquecido de pptxtojson (<p><span>...</span></p>) a texto limpio y estilos dominantes
+ * Convierte el HTML enriquecido de pptxtojson (<p><span>...</span></p>) a texto limpio,
+ * propiedades dominantes del cuadro y únicamente las diferencias de estilo por carácter cuando haya mezcla.
  */
-function parseRichHtmlContent(html, scaleY = 2) {
+function parseRichHtmlContent(html, scaleY = 2, defaults = {}) {
+  const defaultFontSize = defaults.fontSize || Math.round(24 * scaleY);
+  const defaultColor = defaults.color || '#FFFFFF';
+  const defaultFontFamily = defaults.fontFamily || 'Segoe UI';
+  const defaultBold = Boolean(defaults.bold);
+
   if (!html || typeof html !== 'string') {
     return {
       text: '',
-      fontSize: Math.round(24 * scaleY),
-      fontFamily: 'Segoe UI',
-      fontWeight: 'normal',
+      fontSize: defaultFontSize,
+      fontFamily: defaultFontFamily,
+      fontWeight: defaultBold ? 'bold' : 'normal',
       fontStyle: 'normal',
       underline: false,
-      color: '#FFFFFF',
+      color: defaultColor,
       textAlign: 'left',
       stylesByChar: null
     };
@@ -65,12 +85,12 @@ function parseRichHtmlContent(html, scaleY = 2) {
     const plain = decodeHtmlEntities(html.replace(/<[^>]+>/g, '')).trim();
     return {
       text: plain,
-      fontSize: Math.round(24 * scaleY),
-      fontFamily: 'Segoe UI',
-      fontWeight: 'normal',
+      fontSize: defaultFontSize,
+      fontFamily: defaultFontFamily,
+      fontWeight: defaultBold ? 'bold' : 'normal',
       fontStyle: 'normal',
       underline: false,
-      color: '#FFFFFF',
+      color: defaultColor,
       textAlign: 'left',
       stylesByChar: null
     };
@@ -118,10 +138,10 @@ function parseRichHtmlContent(html, scaleY = 2) {
         const decoRaw = extractStyleProp(sStyle, 'text-decoration');
 
         const parsedPt = fontSizeRaw ? parseFloat(fontSizeRaw) : null;
-        const pxSize = parsedPt ? Math.max(14, Math.round(parsedPt * scaleY)) : Math.round(24 * scaleY);
-        const hexColor = colorVal ? normalizeHex(colorVal, '#FFFFFF') : '#FFFFFF';
-        const family = fontFamilyRaw ? fontFamilyRaw.replace(/['"]/g, '').split(',')[0].trim() : 'Segoe UI';
-        const isBold = Boolean(weightRaw && (weightRaw === 'bold' || Number(weightRaw) >= 600));
+        const pxSize = parsedPt ? Math.max(14, Math.round(parsedPt * scaleY)) : defaultFontSize;
+        const hexColor = colorVal ? normalizeHex(colorVal, defaultColor) : defaultColor;
+        const family = fontFamilyRaw ? fontFamilyRaw.replace(/['"]/g, '').split(',')[0].trim() : defaultFontFamily;
+        const isBold = weightRaw ? (weightRaw === 'bold' || Number(weightRaw) >= 600) : defaultBold;
         const isItalic = Boolean(styleRaw && styleRaw.toLowerCase() === 'italic');
         const isUnderline = Boolean(decoRaw && decoRaw.toLowerCase().includes('underline'));
 
@@ -138,7 +158,7 @@ function parseRichHtmlContent(html, scaleY = 2) {
           style: {
             fill: hexColor,
             fontSize: pxSize,
-            fontFamily: family || 'Segoe UI',
+            fontFamily: family || defaultFontFamily,
             fontWeight: isBold ? 'bold' : 'normal',
             fontStyle: isItalic ? 'italic' : 'normal',
             underline: isUnderline
@@ -154,35 +174,55 @@ function parseRichHtmlContent(html, scaleY = 2) {
     lineRunStyles.push(spanStyles);
   }
 
-  // Construir mapa styles de Fabric.js por línea/carácter para preservar colores mixtos en párrafos
+  const baseStyle = {
+    fill: firstColor || defaultColor,
+    fontSize: firstFontSize || defaultFontSize,
+    fontFamily: firstFontFamily || defaultFontFamily,
+    fontWeight: firstBold ? 'bold' : 'normal',
+    fontStyle: firstItalic ? 'italic' : 'normal',
+    underline: firstUnderline
+  };
+
+  // Solo conservar estilos por carácter para propiedades que realmente difieran del estilo base
   const fabricStyles = {};
   lineRunStyles.forEach((runs, lineIdx) => {
     if (!runs.length) return;
-    fabricStyles[lineIdx] = {};
     for (const run of runs) {
-      for (let c = run.start; c < run.end; c++) {
-        fabricStyles[lineIdx][c] = run.style;
+      const diff = {};
+      if (run.style.fill !== baseStyle.fill) diff.fill = run.style.fill;
+      if (run.style.fontSize !== baseStyle.fontSize) diff.fontSize = run.style.fontSize;
+      if (run.style.fontFamily !== baseStyle.fontFamily) diff.fontFamily = run.style.fontFamily;
+      if (run.style.fontWeight !== baseStyle.fontWeight) diff.fontWeight = run.style.fontWeight;
+      if (run.style.fontStyle !== baseStyle.fontStyle) diff.fontStyle = run.style.fontStyle;
+      if (run.style.underline !== baseStyle.underline) diff.underline = run.style.underline;
+
+      if (Object.keys(diff).length > 0) {
+        if (!fabricStyles[lineIdx]) fabricStyles[lineIdx] = {};
+        for (let c = run.start; c < run.end; c++) {
+          fabricStyles[lineIdx][c] = { ...diff };
+        }
       }
     }
   });
 
   return {
     text: lines.join('\n'),
-    fontSize: firstFontSize || Math.round(24 * scaleY),
-    fontFamily: firstFontFamily || 'Segoe UI',
-    fontWeight: firstBold ? 'bold' : 'normal',
-    fontStyle: firstItalic ? 'italic' : 'normal',
-    underline: firstUnderline,
-    color: firstColor || '#FFFFFF',
+    fontSize: baseStyle.fontSize,
+    fontFamily: baseStyle.fontFamily,
+    fontWeight: baseStyle.fontWeight,
+    fontStyle: baseStyle.fontStyle,
+    underline: baseStyle.underline,
+    color: baseStyle.fill,
     textAlign: firstAlign || 'left',
     stylesByChar: Object.keys(fabricStyles).length ? fabricStyles : null
   };
 }
 
 function normalizeFill(fill) {
-  if (!fill || !fill.type) return null;
+  if (!fill || !fill.type || fill.type === 'noFill') return null;
   if (fill.type === 'color') {
-    return { type: 'color', color: normalizeHex(fill.value, '#0F172A') };
+    const parsed = parseColorAndAlpha(fill.value, '#0F172A');
+    return { type: 'color', color: parsed.color, opacity: parsed.opacity };
   }
   if (fill.type === 'gradient' && fill.value) {
     return {
@@ -190,17 +230,21 @@ function normalizeFill(fill) {
       path: fill.value.path || 'line',
       rot: Number(fill.value.rot || 0),
       colors: Array.isArray(fill.value.colors)
-        ? fill.value.colors.map(c => ({
-            pos: parseFloat(c.pos) || 0,
-            color: normalizeHex(c.color, '#0F172A')
-          }))
+        ? fill.value.colors.map(c => {
+            const parsed = parseColorAndAlpha(c.color, '#0F172A');
+            return {
+              pos: parseFloat(c.pos) || 0,
+              color: parsed.color,
+              opacity: parsed.opacity
+            };
+          })
         : []
     };
   }
-  if (fill.type === 'image' && fill.value?.base64) {
+  if (fill.type === 'image' && (fill.value?.base64 || fill.value?.picBase64)) {
     return {
       type: 'image',
-      src: fill.value.base64,
+      src: fill.value.base64 || fill.value.picBase64,
       opacity: fill.value.opacity !== undefined ? Number(fill.value.opacity) : 1
     };
   }
@@ -211,7 +255,7 @@ function flattenElements(elements = [], offsetX = 0, offsetY = 0) {
   const flat = [];
   for (const el of (Array.isArray(elements) ? elements : [])) {
     if (!el) continue;
-    if (el.type === 'group' && Array.isArray(el.elements)) {
+    if ((el.type === 'group' || el.type === 'diagram') && Array.isArray(el.elements)) {
       const sub = flattenElements(
         el.elements,
         offsetX + (Number(el.left) || 0),
@@ -229,26 +273,175 @@ function flattenElements(elements = [], offsetX = 0, offsetY = 0) {
   return flat;
 }
 
-function mapElementToSceneObjects(el, sx, sy, indexPrefix = '') {
+function isLayoutPlaceholderPrompt(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return false;
+  return /^(haga\s+clic\s+para\s+(agregar|añadir|editar|modificar|escribir)|clic\s+para\s+(agregar|editar)|click\s+to\s+(add|edit))/i.test(clean);
+}
+
+function estimateTextBlockHeight(text, widthPx, fontSizePx) {
+  const safeW = Math.max(80, Number(widthPx) || 400);
+  const fSize = Math.max(14, Number(fontSizePx) || 32);
+  const avgCharW = fSize * 0.47;
+  const paragraphs = String(text || '').split(/\r?\n/);
+  let totalLines = 0;
+  for (const p of paragraphs) {
+    const lineW = Math.max(1, p.length) * avgCharW;
+    totalLines += Math.max(1, Math.ceil(lineW / safeW));
+  }
+  return Math.max(fSize * 1.2, totalLines * fSize * 1.2);
+}
+
+function mapTableToSceneObjects(el, sx, sy, indexPrefix) {
+  const objects = [];
+  const data = Array.isArray(el.data) ? el.data : [];
+  if (!data.length) return objects;
+
+  const totalLeft = Number(el.left || 0) * sx;
+  const totalTop = Number(el.top || 0) * sy;
+  const colWidths = Array.isArray(el.colWidths) && el.colWidths.length
+    ? el.colWidths.map(w => Number(w || 100) * sx)
+    : data[0].map(() => (Number(el.width || 400) * sx) / Math.max(1, data[0].length));
+  const rowHeights = Array.isArray(el.rowHeights) && el.rowHeights.length
+    ? el.rowHeights.map(h => Number(h || 40) * sy)
+    : data.map(() => (Number(el.height || 120) * sy) / Math.max(1, data.length));
+
+  const baseOrder = Number(el.order || 0);
+  let curY = totalTop;
+
+  for (let r = 0; r < data.length; r++) {
+    const row = Array.isArray(data[r]) ? data[r] : [];
+    const rowH = rowHeights[r] || 60;
+    let curX = totalLeft;
+
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c] || {};
+      const colW = colWidths[c] || 180;
+      if (cell.vMerge || cell.hMerge) {
+        curX += colW;
+        continue;
+      }
+
+      const spanCols = Math.max(1, Number(cell.colSpan || 1));
+      const spanRows = Math.max(1, Number(cell.rowSpan || 1));
+      let cellW = 0;
+      for (let sc = 0; sc < spanCols && (c + sc) < colWidths.length; sc++) cellW += colWidths[c + sc] || colW;
+      let cellH = 0;
+      for (let sr = 0; sr < spanRows && (r + sr) < rowHeights.length; sr++) cellH += rowHeights[r + sr] || rowH;
+      cellW = Math.max(20, cellW || colW);
+      cellH = Math.max(20, cellH || rowH);
+
+      const bgParsed = cell.fillColor ? parseColorAndAlpha(cell.fillColor, '#1E293B') : null;
+      const borderInfo = cell.borders?.bottom || cell.borders?.top || cell.borders?.left || cell.borders?.right || {};
+      const hasBorder = Number(borderInfo.borderWidth || 0) > 0;
+
+      objects.push({
+        id: `tbl_cell_${indexPrefix}_${r}_${c}`,
+        kind: 'shape',
+        shapType: 'rect',
+        left: Number(curX.toFixed(2)),
+        top: Number(curY.toFixed(2)),
+        width: Number(cellW.toFixed(2)),
+        height: Number(cellH.toFixed(2)),
+        angle: 0,
+        opacity: bgParsed ? bgParsed.opacity : 1,
+        fill: bgParsed ? { type: 'color', color: bgParsed.color, opacity: bgParsed.opacity } : { type: 'color', color: '#FFFFFF', opacity: 0.92 },
+        borderColor: hasBorder ? normalizeHex(borderInfo.borderColor, '#CBD5E1') : '#94A3B8',
+        borderWidth: hasBorder ? Math.max(1, Math.round(borderInfo.borderWidth * ((sx + sy) / 2))) : 1,
+        order: baseOrder + r * 0.01 + c * 0.001,
+        name: `Celda ${r + 1},${c + 1}`
+      });
+
+      const rich = parseRichHtmlContent(cell.text, sy, {
+        fontSize: Math.round(14 * sy),
+        color: cell.fontColor ? normalizeHex(cell.fontColor, '#0F172A') : '#0F172A',
+        bold: Boolean(cell.fontBold)
+      });
+
+      if (rich.text.trim()) {
+        const padX = Number(cell.margins?.l || 6) * sx;
+        const padY = Number(cell.margins?.t || 4) * sy;
+        const padR = Number(cell.margins?.r || 6) * sx;
+        const availW = Math.max(30, cellW - padX - padR);
+        const estH = estimateTextBlockHeight(rich.text, availW, rich.fontSize);
+        let textTop = curY + padY;
+        if (cell.vAlign === 'mid' || cell.vAlign === 'middle') {
+          textTop = curY + Math.max(padY, (cellH - estH) / 2);
+        } else if (cell.vAlign === 'down' || cell.vAlign === 'bottom') {
+          textTop = curY + Math.max(padY, cellH - estH - padY);
+        }
+
+        objects.push({
+          id: `tbl_txt_${indexPrefix}_${r}_${c}`,
+          kind: 'textbox',
+          left: Number((curX + padX).toFixed(2)),
+          top: Number(textTop.toFixed(2)),
+          width: Number(availW.toFixed(2)),
+          height: Number(Math.max(24, estH).toFixed(2)),
+          angle: 0,
+          opacity: 1,
+          backgroundColor: 'transparent',
+          text: rich.text,
+          fontSize: rich.fontSize,
+          fontFamily: rich.fontFamily,
+          fontWeight: rich.fontWeight,
+          fontStyle: rich.fontStyle,
+          underline: rich.underline,
+          color: rich.color,
+          textAlign: rich.textAlign,
+          stylesByChar: rich.stylesByChar,
+          order: baseOrder + r * 0.01 + c * 0.001 + 0.0005,
+          name: `Tabla (${r + 1},${c + 1})`
+        });
+      }
+
+      curX += colW;
+    }
+    curY += rowH;
+  }
+
+  return objects;
+}
+
+function mapBorderDashType(borderType) {
+  const b = String(borderType || '').toLowerCase();
+  if (b.includes('dot')) return 'dotted';
+  if (b.includes('dash')) return 'dashed';
+  return 'solid';
+}
+
+function mapElementToSceneObjects(el, sx, sy, indexPrefix = '', { isLayout = false } = {}) {
+  if (el.type === 'table') {
+    return mapTableToSceneObjects(el, sx, sy, indexPrefix);
+  }
+
   const left = Number(((Number(el.left) || 0) * sx).toFixed(2));
   const top = Number(((Number(el.top) || 0) * sy).toFixed(2));
-  const width = Math.max(8, Number(((Number(el.width) || 40) * sx).toFixed(2)));
-  const height = Math.max(8, Number(((Number(el.height) || 20) * sy).toFixed(2)));
+  const rawW = Number(el.width) || 0;
+  const rawH = Number(el.height) || 0;
+  const isLine = el.shapType === 'line';
+  const width = isLine ? Math.max(0, Number((rawW * sx).toFixed(2))) : Math.max(8, Number(((rawW || 40) * sx).toFixed(2)));
+  const height = isLine ? Math.max(0, Number((rawH * sy).toFixed(2))) : Math.max(8, Number(((rawH || 20) * sy).toFixed(2)));
   const angle = Number(el.rotate || 0);
   const scaleAvg = (sx + sy) / 2;
   const order = Number(el.order || 0);
+  const flipX = Boolean(el.isFlipH);
+  const flipY = Boolean(el.isFlipV);
+  const baseOpacity = el.opacity !== undefined ? Math.max(0, Math.min(1, Number(el.opacity))) : 1;
 
-  if (el.type === 'image' && (el.base64 || el.blob)) {
+  if (el.type === 'image' && (el.base64 || el.blob || el.src)) {
     return [{
       id: `obj_${indexPrefix}_${el.id || Math.random().toString(36).slice(2, 7)}`,
       kind: 'image',
       left,
       top,
-      width,
-      height,
+      width: Math.max(12, width),
+      height: Math.max(12, height),
       angle,
-      opacity: el.opacity !== undefined ? Number(el.opacity) : 1,
-      src: el.base64 || el.blob,
+      flipX,
+      flipY,
+      opacity: baseOpacity,
+      src: el.base64 || el.blob || el.src,
       borderColor: el.borderWidth ? normalizeHex(el.borderColor, '#FFFFFF') : null,
       borderWidth: el.borderWidth ? Number((el.borderWidth * scaleAvg).toFixed(2)) : 0,
       order,
@@ -263,39 +456,85 @@ function mapElementToSceneObjects(el, sx, sy, indexPrefix = '') {
     const isVisibleShape = Boolean(fill || hasBorder || (el.type === 'shape' && !el.content));
 
     if (isVisibleShape && el.type === 'shape') {
-      objects.push({
-        id: `shp_${indexPrefix}_${el.id || Math.random().toString(36).slice(2, 7)}`,
-        kind: 'shape',
-        shapType: el.shapType || 'rect',
-        path: el.path || null,
-        pathViewBox: el.pathViewBox || null,
-        strokeOnly: Boolean(el.strokeOnly),
-        left,
-        top,
-        width,
-        height,
-        angle,
-        fill,
-        borderColor: hasBorder ? normalizeHex(el.borderColor, '#FFFFFF') : null,
-        borderWidth: hasBorder ? Math.max(1, Number((el.borderWidth * scaleAvg).toFixed(2))) : 0,
-        order,
-        name: el.name || 'Forma'
-      });
+      if (fill?.type === 'image' && fill.src) {
+        objects.push({
+          id: `imgshp_${indexPrefix}_${el.id || Math.random().toString(36).slice(2, 7)}`,
+          kind: 'image',
+          left,
+          top,
+          width: Math.max(12, width),
+          height: Math.max(12, height),
+          angle,
+          flipX,
+          flipY,
+          opacity: Number((baseOpacity * (fill.opacity ?? 1)).toFixed(3)),
+          src: fill.src,
+          borderColor: hasBorder ? normalizeHex(el.borderColor, '#FFFFFF') : null,
+          borderWidth: hasBorder ? Math.max(1, Number((el.borderWidth * scaleAvg).toFixed(2))) : 0,
+          order,
+          name: el.name || 'Imagen de forma'
+        });
+      } else {
+        const fillOpacity = fill?.type === 'color' && fill.opacity !== undefined ? fill.opacity : 1;
+        objects.push({
+          id: `shp_${indexPrefix}_${el.id || Math.random().toString(36).slice(2, 7)}`,
+          kind: 'shape',
+          shapType: el.shapType || 'rect',
+          path: el.path || null,
+          pathViewBox: el.pathViewBox || null,
+          strokeOnly: Boolean(el.strokeOnly),
+          left,
+          top,
+          width: isLine ? Math.max(2, width) : width,
+          height: isLine ? Math.max(2, height) : height,
+          rawWidth: width,
+          rawHeight: height,
+          angle,
+          flipX,
+          flipY,
+          opacity: Number((baseOpacity * fillOpacity).toFixed(3)),
+          fill,
+          borderColor: hasBorder ? normalizeHex(el.borderColor, '#FFFFFF') : null,
+          borderWidth: hasBorder ? Math.max(1, Number((el.borderWidth * scaleAvg).toFixed(2))) : 0,
+          borderDash: mapBorderDashType(el.borderType),
+          order,
+          name: el.name || (isLine ? 'Línea' : 'Forma')
+        });
+      }
     }
 
     const rich = parseRichHtmlContent(el.content, sy);
-    if (rich.text.trim().length > 0 || el.type === 'text') {
+    if (isLayout && isLayoutPlaceholderPrompt(rich.text)) {
+      return objects;
+    }
+
+    if (rich.text.trim().length > 0 || (el.type === 'text' && !isLayout)) {
       const insetL = Number(el.textInset?.l || 0) * sx;
       const insetT = Number(el.textInset?.t || 0) * sy;
       const insetR = Number(el.textInset?.r || 0) * sx;
+      const insetB = Number(el.textInset?.b || 0) * sy;
+      const textWidth = Math.max(60, Number((width - insetL - insetR).toFixed(2)));
+      const availH = Math.max(24, height - insetT - insetB);
+      const estTextH = estimateTextBlockHeight(rich.text || 'Texto', textWidth, rich.fontSize);
+
+      let textTop = top + insetT;
+      const vAlign = String(el.vAlign || 'up').toLowerCase();
+      if ((vAlign === 'mid' || vAlign === 'middle' || vAlign === 'ctr') && availH > estTextH) {
+        textTop = top + insetT + (availH - estTextH) / 2;
+      } else if ((vAlign === 'down' || vAlign === 'bottom' || vAlign === 'b') && availH > estTextH) {
+        textTop = top + height - insetB - estTextH;
+      }
+
       objects.push({
         id: `txt_${indexPrefix}_${el.id || Math.random().toString(36).slice(2, 7)}`,
         kind: 'textbox',
         left: Number((left + insetL).toFixed(2)),
-        top: Number((top + insetT).toFixed(2)),
-        width: Math.max(60, Number((width - insetL - insetR).toFixed(2))),
-        height,
+        top: Number(textTop.toFixed(2)),
+        width: textWidth,
+        height: Math.max(24, Number(Math.max(estTextH, availH).toFixed(2))),
         angle,
+        opacity: baseOpacity,
+        vAlign,
         backgroundColor: el.type === 'text' && fill?.type === 'color' ? fill.color : 'transparent',
         text: rich.text || 'Texto',
         fontSize: rich.fontSize,
@@ -327,7 +566,7 @@ async function parsePptxToEditorScene(pptxPath) {
 
   const buf = fs.readFileSync(pptxPath);
   const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  const parsed = await parsePptxRaw(arrayBuffer, { imageMode: 'base64', videoMode: 'none', audioMode: 'none' });
+  const parsed = await parsePptxRaw(arrayBuffer);
 
   const rawW = Number(parsed?.size?.width || 960);
   const rawH = Number(parsed?.size?.height || 540);
@@ -335,18 +574,18 @@ async function parsePptxToEditorScene(pptxPath) {
   const sy = CANVAS_H / rawH;
 
   const slides = (parsed?.slides || []).map((slide, idx) => {
-    const layoutEls = flattenElements(slide.layoutElements || []).map((el, i) => ({ ...el, _isLayout: true, _seq: i }));
-    const mainEls = flattenElements(slide.elements || []).map((el, i) => ({ ...el, _isLayout: false, _seq: i + 1000 }));
+    const layoutEls = flattenElements(slide.layoutElements || []).map((el, i) => ({ ...el, _seq: i }));
+    const mainEls = flattenElements(slide.elements || []).map((el, i) => ({ ...el, _seq: i + 1000 }));
 
     const layoutObjects = [];
     layoutEls.forEach((el, i) => {
-      layoutObjects.push(...mapElementToSceneObjects(el, sx, sy, `L${idx}_${i}`));
+      layoutObjects.push(...mapElementToSceneObjects(el, sx, sy, `L${idx}_${i}`, { isLayout: true }));
     });
     layoutObjects.sort((a, b) => (a.order || 0) - (b.order || 0));
 
     const slideObjects = [];
     mainEls.forEach((el, i) => {
-      slideObjects.push(...mapElementToSceneObjects(el, sx, sy, `S${idx}_${i}`));
+      slideObjects.push(...mapElementToSceneObjects(el, sx, sy, `S${idx}_${i}`, { isLayout: false }));
     });
     slideObjects.sort((a, b) => (a.order || 0) - (b.order || 0));
 
@@ -354,7 +593,7 @@ async function parsePptxToEditorScene(pptxPath) {
       slideIndex: idx,
       width: CANVAS_W,
       height: CANVAS_H,
-      fill: normalizeFill(slide.fill) || { type: 'color', color: '#0F172A' },
+      fill: normalizeFill(slide.fill) || { type: 'color', color: '#0F172A', opacity: 1 },
       objects: [...layoutObjects, ...slideObjects],
       note: slide.note || ''
     };
@@ -363,7 +602,9 @@ async function parsePptxToEditorScene(pptxPath) {
   return {
     width: CANVAS_W,
     height: CANVAS_H,
-    themeColors: Array.isArray(parsed?.themeColors) ? parsed.themeColors.map(c => normalizeHex(c, '#3B82F6')) : [],
+    themeColors: Array.isArray(parsed?.themeColors)
+      ? [...new Set(parsed.themeColors.map(c => normalizeHex(c, '#3B82F6')))]
+      : [],
     usedFonts: Array.isArray(parsed?.usedFonts) ? parsed.usedFonts : [],
     slides
   };
@@ -400,12 +641,29 @@ async function buildPptxFromEditorScenes(slidesData = [], outPptxPath) {
     for (const obj of (Array.isArray(s.objects) ? s.objects : [])) {
       const x = Number(((Number(obj.left) || 0) / PX_PER_IN).toFixed(3));
       const y = Number(((Number(obj.top) || 0) / PX_PER_IN).toFixed(3));
-      const w = Math.max(0.2, Number(((Number(obj.width) || 120) / PX_PER_IN).toFixed(3)));
-      const h = Math.max(0.15, Number(((Number(obj.height) || 60) / PX_PER_IN).toFixed(3)));
+      const rawW = obj.kind === 'shape' && obj.shapType === 'line' && obj.rawWidth !== undefined ? obj.rawWidth : obj.width;
+      const rawH = obj.kind === 'shape' && obj.shapType === 'line' && obj.rawHeight !== undefined ? obj.rawHeight : obj.height;
+      const w = obj.kind === 'shape' && obj.shapType === 'line'
+        ? Number(((Number(rawW) || 0) / PX_PER_IN).toFixed(3))
+        : Math.max(0.15, Number(((Number(obj.width) || 120) / PX_PER_IN).toFixed(3)));
+      const h = obj.kind === 'shape' && obj.shapType === 'line'
+        ? Number(((Number(rawH) || 0) / PX_PER_IN).toFixed(3))
+        : Math.max(0.12, Number(((Number(obj.height) || 60) / PX_PER_IN).toFixed(3)));
       const rotate = Number(obj.angle || 0);
+      const opacity = obj.opacity !== undefined ? Math.max(0, Math.min(1, Number(obj.opacity))) : 1;
+      const transparency = opacity < 1 ? Math.round((1 - opacity) * 100) : 0;
 
       if (obj.kind === 'image' && obj.src) {
-        const imgOpts = { x, y, w, h, rotate };
+        const imgOpts = {
+          x,
+          y,
+          w,
+          h,
+          rotate,
+          flipH: Boolean(obj.flipX),
+          flipV: Boolean(obj.flipY)
+        };
+        if (transparency > 0) imgOpts.transparency = transparency;
         if (obj.src.startsWith('data:')) {
           imgOpts.data = obj.src;
           slide.addImage(imgOpts);
@@ -420,14 +678,33 @@ async function buildPptxFromEditorScenes(slidesData = [], outPptxPath) {
         else if (obj.shapType === 'triangle') shapeType = pres.ShapeType.triangle;
         else if (obj.shapType === 'line') shapeType = pres.ShapeType.line;
 
-        const shpOpts = { x, y, w, h, rotate };
-        if (obj.fill?.type === 'color' && obj.fill.color && obj.fill.color !== 'transparent') {
-          shpOpts.fill = { color: normalizeHex(obj.fill.color, '#2563EB').replace('#', '') };
+        const shpOpts = {
+          x,
+          y,
+          w,
+          h,
+          rotate,
+          flipH: Boolean(obj.flipX),
+          flipV: Boolean(obj.flipY)
+        };
+        if (obj.shapType !== 'line') {
+          if (obj.fill?.type === 'color' && obj.fill.color && obj.fill.color !== 'transparent') {
+            shpOpts.fill = {
+              color: normalizeHex(obj.fill.color, '#2563EB').replace('#', ''),
+              ...(transparency > 0 ? { transparency } : {})
+            };
+          } else if (obj.fill?.type === 'gradient' && Array.isArray(obj.fill.colors) && obj.fill.colors.length) {
+            shpOpts.fill = {
+              color: normalizeHex(obj.fill.colors[0].color, '#2563EB').replace('#', ''),
+              ...(transparency > 0 ? { transparency } : {})
+            };
+          }
         }
-        if (obj.borderColor && obj.borderWidth > 0) {
+        if ((obj.borderColor && obj.borderWidth > 0) || obj.shapType === 'line') {
           shpOpts.line = {
-            color: normalizeHex(obj.borderColor, '#FFFFFF').replace('#', ''),
-            width: Math.max(0.5, Number((obj.borderWidth / 2).toFixed(1)))
+            color: normalizeHex(obj.borderColor || '#FFFFFF', '#FFFFFF').replace('#', ''),
+            width: Math.max(0.5, Number(((obj.borderWidth || 2) / 2).toFixed(1))),
+            dashType: obj.borderDash === 'dotted' ? 'sysDot' : (obj.borderDash === 'dashed' ? 'dash' : 'solid')
           };
         }
         slide.addShape(shapeType, shpOpts);
@@ -441,13 +718,14 @@ async function buildPptxFromEditorScenes(slidesData = [], outPptxPath) {
           fontSize: Math.max(8, Math.round((Number(obj.fontSize || 48)) / 2)),
           fontFace: obj.fontFamily || 'Segoe UI',
           color: normalizeHex(obj.color || '#FFFFFF', '#FFFFFF').replace('#', ''),
-          bold: obj.fontWeight === 'bold' || obj.fontWeight === '700',
+          bold: obj.fontWeight === 'bold' || obj.fontWeight === '700' || Number(obj.fontWeight) >= 600,
           italic: obj.fontStyle === 'italic',
           underline: Boolean(obj.underline),
           align: ['left', 'center', 'right', 'justify'].includes(obj.textAlign) ? obj.textAlign : 'left',
           valign: 'top',
           margin: 2
         };
+        if (transparency > 0) txtOpts.transparency = transparency;
         if (obj.backgroundColor && obj.backgroundColor !== 'transparent') {
           txtOpts.fill = { color: normalizeHex(obj.backgroundColor, '#0F172A').replace('#', '') };
         }
@@ -475,6 +753,6 @@ module.exports = {
   parsePptxToEditorScene,
   buildPptxFromEditorScenes,
   parseRichHtmlContent,
+  parseColorAndAlpha,
   normalizeHex
 };
-

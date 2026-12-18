@@ -473,6 +473,74 @@ class PreachingService {
   }
 
   /**
+   * Construye la lista completa de escenas para exportar/sincronizar .pptx sin aplastar
+   * diapositivas que aún no hayan sido editadas manualmente.
+   */
+  async buildExportScenesForPresentation(preaching, folderAbs, overrideSlide = null) {
+    const originalPptxPath = path.join(folderAbs, 'original.pptx');
+    const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+    const untouchedSource = fs.existsSync(untouchedBackup)
+      ? untouchedBackup
+      : (fs.existsSync(originalPptxPath) ? originalPptxPath : null);
+
+    let untouchedSlides = null;
+    const needsUntouchedParsed = untouchedSource && preaching.slides.some((s, sIdx) => {
+      if (overrideSlide && overrideSlide.index === sIdx) return false;
+      return !(s.editorScene && s.editorScene.engine === 'fabric-v1');
+    });
+
+    if (needsUntouchedParsed) {
+      try {
+        const parsed = await PresentationConverter.extractPptxScene(untouchedSource);
+        untouchedSlides = parsed?.slides || null;
+      } catch (err) {
+        console.warn('[PreachingService] No se pudieron leer diapositivas base del PPTX:', err.message);
+      }
+    }
+
+    return preaching.slides.map((s, sIdx) => {
+      const baseS = (s.base_image_path || s.slide_image_path || '').replace(/^\/+/, '');
+      if (overrideSlide && overrideSlide.index === sIdx && overrideSlide.sceneData) {
+        const sc = overrideSlide.sceneData;
+        const needsFallbackImg = sc.hasBgImage && sc.fill?.type !== 'image';
+        return {
+          fill: needsFallbackImg ? null : sc.fill,
+          objects: sc.objects || [],
+          note: overrideSlide.notes !== undefined ? overrideSlide.notes : (s.notes || ''),
+          fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseS) : null
+        };
+      }
+
+      if (s.editorScene && s.editorScene.engine === 'fabric-v1') {
+        const needsFallbackImg = s.editorScene.hasBgImage && s.editorScene.fill?.type !== 'image';
+        return {
+          fill: needsFallbackImg ? null : s.editorScene.fill,
+          objects: s.editorScene.objects || [],
+          note: s.notes || '',
+          fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseS) : null
+        };
+      }
+
+      const rawUntouched = untouchedSlides?.[sIdx];
+      if (rawUntouched) {
+        return {
+          fill: rawUntouched.fill || null,
+          objects: rawUntouched.objects || [],
+          note: s.notes || rawUntouched.note || '',
+          fallbackImagePath: null
+        };
+      }
+
+      return {
+        fill: null,
+        objects: [],
+        note: s.notes || '',
+        fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
+      };
+    });
+  }
+
+  /**
    * Abre la presentación en LibreOffice Impress (MPL 2.0) y vigila cambios para recargar automáticamente al guardar
    */
   async openInLibreOfficeImpress(preachingId) {
@@ -484,26 +552,16 @@ class PreachingService {
     }
 
     const { relDir, folderAbs } = this.resolveSlideFolder(id, preaching.slides[0]);
-    let targetPptxPath = path.join(folderAbs, 'original.pptx');
+    const targetPptxPath = path.join(folderAbs, 'original.pptx');
+    const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+    const hasInlineEdits = preaching.slides.some(s => s.editorScene && s.editorScene.engine === 'fabric-v1');
 
-    // Si originalmente era PDF o lote de imágenes, generar un .pptx editable real usando PptxGenJS (MIT)
-    if (!fs.existsSync(targetPptxPath)) {
-      const scenes = preaching.slides.map((s) => {
-        if (s.editorScene && s.editorScene.engine === 'fabric-v1') {
-          return {
-            fill: s.editorScene.fill,
-            objects: s.editorScene.objects || [],
-            note: s.notes || '',
-            fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
-          };
-        }
-        return {
-          fill: null,
-          objects: [],
-          note: s.notes || '',
-          fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
-        };
-      });
+    // Si originalmente era PDF/imágenes o existen ediciones vectoriales en IMA, materializar .pptx actualizado antes de abrir
+    if (!fs.existsSync(targetPptxPath) || hasInlineEdits) {
+      if (fs.existsSync(targetPptxPath) && !fs.existsSync(untouchedBackup)) {
+        fs.copyFileSync(targetPptxPath, untouchedBackup);
+      }
+      const scenes = await this.buildExportScenesForPresentation(preaching, folderAbs);
       await PresentationConverter.exportScenesToPptx(scenes, targetPptxPath);
     }
 
@@ -519,17 +577,19 @@ class PreachingService {
       lastMtimeMs = fs.statSync(pptxPath).mtimeMs;
     } catch {}
 
+    const lockFile = path.join(folderAbs, `.~lock.${path.basename(pptxPath)}#`);
     this._impressWatcherState = { preachingId, pptxPath };
     let syncing = false;
     const pollFn = async () => {
       if (syncing || !fs.existsSync(pptxPath)) return;
       try {
         const stat = fs.statSync(pptxPath);
-        if (stat.mtimeMs > lastMtimeMs + 300) {
-          lastMtimeMs = stat.mtimeMs;
+        if (stat.size > 0 && stat.mtimeMs > lastMtimeMs + 300) {
           syncing = true;
-          // Esperar brevemente a que LibreOffice termine de escribir el ZIP por completo
-          await new Promise(r => setTimeout(r, 450));
+          // Esperar brevemente a que LibreOffice termine de escribir y liberar el archivo
+          await new Promise(r => setTimeout(r, 550));
+          const latestStat = fs.statSync(pptxPath);
+          lastMtimeMs = latestStat.mtimeMs;
           const updated = await this.syncFromLibreOfficeImpress(preachingId, { relDir, folderAbs, pptxPath });
           if (projectionService.operatorWindow && !projectionService.operatorWindow.isDestroyed()) {
             projectionService.operatorWindow.webContents.send('preaching:presentation-synced', updated);
@@ -537,7 +597,11 @@ class PreachingService {
           syncing = false;
         }
       } catch {
-        syncing = false;
+        if (!fs.existsSync(lockFile)) {
+          syncing = false;
+        } else {
+          syncing = false;
+        }
       }
     };
 
@@ -656,39 +720,17 @@ class PreachingService {
       nextImageRel = baseRel;
     }
 
-    // 2. Actualizar/respaldar .pptx exportable con PptxGenJS (MIT) cuando se solicite
+    // 2. Actualizar/respaldar .pptx exportable con PptxGenJS (MIT) preservando las demás diapositivas
     const originalPptxPath = path.join(folderAbs, 'original.pptx');
     if (exportToPptx && hasFabricScene) {
       const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
       if (fs.existsSync(originalPptxPath) && !fs.existsSync(untouchedBackup)) {
         fs.copyFileSync(originalPptxPath, untouchedBackup);
       }
-      const allSlidesForExport = preaching.slides.map((s, sIdx) => {
-        if (sIdx === idx) {
-          const needsFallbackImg = sceneData.hasBgImage && sceneData.fill?.type !== 'image';
-          return {
-            fill: needsFallbackImg ? null : sceneData.fill,
-            objects: sceneData.objects || [],
-            note: notes !== undefined ? notes : s.notes,
-            fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseRel.replace(/^\/+/, '')) : null
-          };
-        }
-        if (s.editorScene && s.editorScene.engine === 'fabric-v1') {
-          const baseS = (s.base_image_path || s.slide_image_path || '').replace(/^\/+/, '');
-          const needsFallbackImg = s.editorScene.hasBgImage && s.editorScene.fill?.type !== 'image';
-          return {
-            fill: needsFallbackImg ? null : s.editorScene.fill,
-            objects: s.editorScene.objects || [],
-            note: s.notes || '',
-            fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseS) : null
-          };
-        }
-        return {
-          fill: null,
-          objects: [],
-          note: s.notes || '',
-          fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
-        };
+      const allSlidesForExport = await this.buildExportScenesForPresentation(preaching, folderAbs, {
+        index: idx,
+        sceneData,
+        notes
       });
       await PresentationConverter.exportScenesToPptx(allSlidesForExport, originalPptxPath);
     }

@@ -20,9 +20,10 @@ const SELECTION_STYLE = {
  * e integración directa con LibreOffice Impress (MPL 2.0) para editar libremente sin parches.
  */
 export class PreachingSlideEditorModal {
-  constructor({ onSaved, onExternalSync } = {}) {
+  constructor({ onSaved, onExternalSync, onSlideActivated } = {}) {
     this.onSaved = typeof onSaved === 'function' ? onSaved : () => {};
     this.onExternalSync = typeof onExternalSync === 'function' ? onExternalSync : () => {};
+    this.onSlideActivated = typeof onSlideActivated === 'function' ? onSlideActivated : () => {};
     this.preaching = null;
     this.slideIndex = 0;
     this.slide = null;
@@ -31,6 +32,11 @@ export class PreachingSlideEditorModal {
     this._historyPaused = false;
     this._undoStack = [];
     this._redoStack = [];
+    this._cleanSnapshot = null;
+    this._cleanMetaSnapshot = null;
+    this._pendingNavIndex = null;
+    this._eyedropperActive = false;
+    this._lastPickedColor = null;
     this.canvas = null;
 
     this.modalEl = document.getElementById('slideEditorModal');
@@ -41,18 +47,28 @@ export class PreachingSlideEditorModal {
     this.btnRestore = document.getElementById('btnRestoreSlideOriginal');
     this.chkExportPptx = document.getElementById('chkExportToPptx');
     this.titleLabel = document.getElementById('slideEditorTitleBadge');
+    this.btnSlidePrev = document.getElementById('btnEditorSlidePrev');
+    this.btnSlideNext = document.getElementById('btnEditorSlideNext');
+    this.dirtyBanner = document.getElementById('editorDirtyBanner');
+    this.btnDirtySaveGo = document.getElementById('btnEditorDirtySaveGo');
+    this.btnDirtyDiscardGo = document.getElementById('btnEditorDirtyDiscardGo');
+    this.btnDirtyStay = document.getElementById('btnEditorDirtyStay');
     this.statusLabel = document.getElementById('slideEditorStatusText');
 
-    // Escenario y guías
+    // Escenario, guías y cuentagotas
     this.stageContainer = document.getElementById('editorStageContainer');
     this.canvasEl = document.getElementById('editorFabricCanvas');
     this.guideVertical = document.getElementById('editorGuideVertical');
     this.guideHorizontal = document.getElementById('editorGuideHorizontal');
+    this.eyedropperBadge = document.getElementById('editorEyedropperBadge');
+    this.eyedropperDot = document.getElementById('editorEyedropperDot');
+    this.eyedropperHex = document.getElementById('editorEyedropperHex');
 
     // Cinta de herramientas PowerPoint
     this.btnAddText = document.getElementById('btnEditorAddText');
     this.shapeButtons = Array.from(document.querySelectorAll('.editor-add-shape-btn'));
     this.btnAddImage = document.getElementById('btnEditorAddImage');
+    this.btnEyedropper = document.getElementById('btnEditorEyedropper');
     this.btnUndo = document.getElementById('btnEditorUndo');
     this.btnRedo = document.getElementById('btnEditorRedo');
     this.btnOpenImpress = document.getElementById('btnEditorOpenImpress');
@@ -69,6 +85,7 @@ export class PreachingSlideEditorModal {
     this.inputObjText = document.getElementById('inputEditorObjText');
     this.selectFontFamily = document.getElementById('selectEditorFontFamily');
     this.rangeFontSize = document.getElementById('rangeEditorFontSize');
+    this.inputFontSizeNum = document.getElementById('inputEditorFontSizeNum');
     this.labelFontSize = document.getElementById('labelEditorFontSize');
     this.inputTextColor = document.getElementById('inputEditorTextColor');
     this.labelTextHex = document.getElementById('labelEditorTextHex');
@@ -92,6 +109,8 @@ export class PreachingSlideEditorModal {
     this.rangeAngle = document.getElementById('rangeEditorAngle');
     this.labelAngle = document.getElementById('labelEditorAngle');
     this.posButtons = Array.from(document.querySelectorAll('.editor-pos-btn'));
+    this.btnStepUp = document.getElementById('btnEditorStepUp');
+    this.btnStepDown = document.getElementById('btnEditorStepDown');
     this.btnBringFront = document.getElementById('btnEditorBringFront');
     this.btnSendBack = document.getElementById('btnEditorSendBack');
     this.btnDuplicateObj = document.getElementById('btnEditorDuplicate');
@@ -123,7 +142,12 @@ export class PreachingSlideEditorModal {
       preserveObjectStacking: true,
       selection: true
     });
-    this.canvas.setDimensions({ width: '100%', height: '100%' }, { cssOnly: true });
+    this.syncCanvasViewportSize();
+
+    if (typeof ResizeObserver === 'function' && this.stageContainer) {
+      this._resizeObserver = new ResizeObserver(() => this.syncCanvasViewportSize());
+      this._resizeObserver.observe(this.stageContainer);
+    }
 
     const refreshSelectionUI = () => {
       this.syncInspector();
@@ -143,6 +167,15 @@ export class PreachingSlideEditorModal {
         this.inputObjText.value = obj.text || '';
       }
       this.renderLayerList();
+    });
+
+    this.canvas.on('text:selection:changed', () => {
+      this.syncInspector();
+    });
+
+    this.canvas.on('text:editing:exited', () => {
+      this.pushHistory();
+      refreshSelectionUI();
     });
 
     this.canvas.on('object:moving', (opt) => {
@@ -166,8 +199,12 @@ export class PreachingSlideEditorModal {
       if (this.guideHorizontal) this.guideHorizontal.style.display = snappedY ? 'block' : 'none';
     });
 
-    this.canvas.on('object:modified', () => {
+    this.canvas.on('object:modified', (opt) => {
       this.hideSnapGuides();
+      const target = opt?.target;
+      if (target && this.isTextbox(target) && (target.scaleX !== 1 || target.scaleY !== 1)) {
+        this.normalizeTextboxScale(target);
+      }
       this.pushHistory();
       refreshSelectionUI();
     });
@@ -191,6 +228,43 @@ export class PreachingSlideEditorModal {
     });
   }
 
+  syncCanvasViewportSize() {
+    if (!this.canvas) return;
+    this.canvas.setDimensions({ width: '100%', height: '100%' }, { cssOnly: true });
+    this.canvas.calcOffset();
+  }
+
+  normalizeTextboxScale(tb) {
+    if (!this.isTextbox(tb)) return;
+    const sx = Number(tb.scaleX || 1);
+    const sy = Number(tb.scaleY || 1);
+    if (sx === 1 && sy === 1) return;
+
+    const nextWidth = Math.max(80, Math.round((tb.width || 400) * sx));
+    const nextFontSize = Math.max(12, Math.min(260, Math.round((tb.fontSize || 54) * sy)));
+
+    if (tb.styles && sy !== 1) {
+      for (const lineKey of Object.keys(tb.styles)) {
+        const lineObj = tb.styles[lineKey];
+        if (!lineObj) continue;
+        for (const charKey of Object.keys(lineObj)) {
+          if (lineObj[charKey]?.fontSize) {
+            lineObj[charKey].fontSize = Math.max(12, Math.min(260, Math.round(lineObj[charKey].fontSize * sy)));
+          }
+        }
+      }
+    }
+
+    tb.set({
+      width: nextWidth,
+      fontSize: nextFontSize,
+      scaleX: 1,
+      scaleY: 1
+    });
+    if (typeof tb.initDimensions === 'function') tb.initDimensions();
+    tb.setCoords();
+  }
+
   isOpen() {
     return Boolean(this.modalEl && this.modalEl.style.display !== 'none');
   }
@@ -210,12 +284,170 @@ export class PreachingSlideEditorModal {
     if (this.guideHorizontal) this.guideHorizontal.style.display = 'none';
   }
 
+  buildFabricGradient(gradDesc, width, height) {
+    const colors = Array.isArray(gradDesc?.colors) ? gradDesc.colors : [];
+    if (colors.length < 2) return null;
+    const angleRad = ((Number(gradDesc.rot || 0)) * Math.PI) / 180;
+    const cos = Math.cos(angleRad);
+    const sin = Math.sin(angleRad);
+    const cx = width / 2;
+    const cy = height / 2;
+    const halfLen = Math.max(width, height) / 2;
+    return new fabric.Gradient({
+      type: gradDesc.path === 'circle' ? 'radial' : 'linear',
+      coords: gradDesc.path === 'circle'
+        ? { x1: cx, y1: cy, r1: 0, x2: cx, y2: cy, r2: halfLen }
+        : {
+            x1: cx - cos * halfLen,
+            y1: cy - sin * halfLen,
+            x2: cx + cos * halfLen,
+            y2: cy + sin * halfLen
+          },
+      colorStops: colors.map((c, i) => ({
+        offset: Math.max(0, Math.min(1, Number(c.pos) > 1 ? Number(c.pos) / 100 : (Number.isFinite(Number(c.pos)) ? Number(c.pos) : i / (colors.length - 1)))),
+        color: c.color
+      }))
+    });
+  }
+
+  getMetaSnapshot() {
+    return JSON.stringify({
+      title: this.inputSlideTitle?.value || '',
+      text: this.inputSlideText?.value || '',
+      notes: this.inputSlideNotes?.value || ''
+    });
+  }
+
+  isDirty() {
+    const currentScene = this._undoStack[this._undoStack.length - 1];
+    const sceneChanged = Boolean(this._cleanSnapshot && currentScene && currentScene !== this._cleanSnapshot);
+    const metaChanged = Boolean(this._cleanMetaSnapshot && this.getMetaSnapshot() !== this._cleanMetaSnapshot);
+    return sceneChanged || metaChanged;
+  }
+
+  hideDirtyBanner() {
+    this._pendingNavIndex = null;
+    if (this.dirtyBanner) this.dirtyBanner.style.display = 'none';
+  }
+
+  requestNavigateSlide(targetIdx) {
+    if (!this.preaching || !Array.isArray(this.preaching.slides)) return;
+    const clamped = Math.max(0, Math.min(this.preaching.slides.length - 1, targetIdx));
+    if (clamped === this.slideIndex) return;
+
+    if (!this.isDirty()) {
+      this.onSlideActivated(clamped);
+      this.open(this.preaching, clamped);
+      return;
+    }
+
+    this._pendingNavIndex = clamped;
+    if (this.dirtyBanner) this.dirtyBanner.style.display = 'flex';
+  }
+
+  toggleEyedropper(forceState = null) {
+    const next = forceState !== null ? Boolean(forceState) : !this._eyedropperActive;
+    this._eyedropperActive = next;
+    this.btnEyedropper?.classList.toggle('active', next);
+    this.stageContainer?.classList.toggle('eyedropper-active', next);
+    if (!next && this.eyedropperBadge) {
+      this.eyedropperBadge.style.display = 'none';
+    }
+    if (this.canvas) {
+      this.canvas.selection = !next;
+      if (next) this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
+    }
+    if (this.statusLabel && next) {
+      this.statusLabel.textContent = 'Cuentagotas activo: haz clic sobre cualquier píxel de la diapositiva';
+    }
+  }
+
+  sampleColorAtClientPoint(clientX, clientY) {
+    if (!this.canvas || !this.stageContainer) return null;
+    const lower = this.canvas.lowerCanvasEl;
+    if (!lower) return null;
+    const rect = this.stageContainer.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const normX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const normY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    const px = Math.min(lower.width - 1, Math.max(0, Math.round(normX * lower.width)));
+    const py = Math.min(lower.height - 1, Math.max(0, Math.round(normY * lower.height)));
+
+    try {
+      const ctx = lower.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(px, py, 1, 1).data;
+      const hex = `#${[data[0], data[1], data[2]].map(v => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+      return {
+        hex,
+        localX: Math.round(clientX - rect.left),
+        localY: Math.round(clientY - rect.top)
+      };
+    } catch {
+      return null;
+    }
+  }
+
   bindEvents() {
     if (!this.modalEl) return;
 
     this.btnClose?.addEventListener('click', () => this.close());
     this.btnCancel?.addEventListener('click', () => this.close());
     this.backdropEl?.addEventListener('click', () => this.close());
+
+    // Navegación entre diapositivas dentro del editor
+    this.btnSlidePrev?.addEventListener('click', () => this.requestNavigateSlide(this.slideIndex - 1));
+    this.btnSlideNext?.addEventListener('click', () => this.requestNavigateSlide(this.slideIndex + 1));
+    this.btnDirtySaveGo?.addEventListener('click', async () => {
+      const target = this._pendingNavIndex;
+      this.hideDirtyBanner();
+      const savedOk = await this.save({ closeAfterSave: false });
+      if (savedOk && target !== null && this.preaching) {
+        this.onSlideActivated(target);
+        await this.open(this.preaching, target);
+      }
+    });
+    this.btnDirtyDiscardGo?.addEventListener('click', () => {
+      const target = this._pendingNavIndex;
+      this.hideDirtyBanner();
+      if (target !== null && this.preaching) {
+        this.onSlideActivated(target);
+        this.open(this.preaching, target);
+      }
+    });
+    this.btnDirtyStay?.addEventListener('click', () => this.hideDirtyBanner());
+
+    // Cuentagotas en lienzo
+    this.btnEyedropper?.addEventListener('click', () => this.toggleEyedropper());
+    this.stageContainer?.addEventListener('mousemove', (e) => {
+      if (!this._eyedropperActive || !this.eyedropperBadge) return;
+      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY);
+      if (!sample) return;
+      this.eyedropperBadge.style.display = 'inline-flex';
+      this.eyedropperBadge.style.left = `${sample.localX}px`;
+      this.eyedropperBadge.style.top = `${sample.localY}px`;
+      if (this.eyedropperDot) this.eyedropperDot.style.backgroundColor = sample.hex;
+      if (this.eyedropperHex) this.eyedropperHex.textContent = sample.hex;
+    });
+    this.stageContainer?.addEventListener('mouseleave', () => {
+      if (this.eyedropperBadge) this.eyedropperBadge.style.display = 'none';
+    });
+    this.stageContainer?.addEventListener('mousedown', (e) => {
+      if (!this._eyedropperActive) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const sample = this.sampleColorAtClientPoint(e.clientX, e.clientY);
+      this.toggleEyedropper(false);
+      if (!sample) return;
+      this._lastPickedColor = sample.hex;
+      if (this.inputTextColor) this.inputTextColor.value = sample.hex;
+      if (this.inputFillColor) this.inputFillColor.value = sample.hex;
+      if (this.inputSlideBgColor) this.inputSlideBgColor.value = sample.hex;
+      if (this.labelTextHex) this.labelTextHex.textContent = sample.hex;
+      if (this.statusLabel) {
+        this.statusLabel.textContent = `Color muestreado: ${sample.hex} (listo para formas, texto o fondo)`;
+      }
+    }, true);
 
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen()) return;
@@ -225,7 +457,9 @@ export class PreachingSlideEditorModal {
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (isEditingTextOnCanvas) {
+        if (this._eyedropperActive) {
+          this.toggleEyedropper(false);
+        } else if (isEditingTextOnCanvas) {
           activeObj.exitEditing();
           this.canvas.requestRenderAll();
           this.syncInspector();
@@ -260,19 +494,27 @@ export class PreachingSlideEditorModal {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         activeObj.set('left', (activeObj.left || 0) - step);
+        activeObj.setCoords();
         this.canvas.requestRenderAll();
+        this.pushHistory();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         activeObj.set('left', (activeObj.left || 0) + step);
+        activeObj.setCoords();
         this.canvas.requestRenderAll();
+        this.pushHistory();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         activeObj.set('top', (activeObj.top || 0) - step);
+        activeObj.setCoords();
         this.canvas.requestRenderAll();
+        this.pushHistory();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         activeObj.set('top', (activeObj.top || 0) + step);
+        activeObj.setCoords();
         this.canvas.requestRenderAll();
+        this.pushHistory();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         this.deleteSelected();
@@ -292,56 +534,59 @@ export class PreachingSlideEditorModal {
     this.btnOpenImpress?.addEventListener('click', () => this.openInImpress());
     this.btnSyncImpress?.addEventListener('click', () => this.syncFromImpress());
 
-    // Propiedades de texto
+    // Propiedades de texto (soporta edición global y selección parcial dentro del Textbox)
     this.inputObjText?.addEventListener('input', () => {
       const obj = this.canvas?.getActiveObject();
       if (!this.isTextbox(obj)) return;
       obj.set('text', this.inputObjText.value);
+      obj.setCoords();
       this.canvas.requestRenderAll();
       this.renderLayerList();
     });
+    this.inputObjText?.addEventListener('change', () => this.pushHistory());
 
     this.selectFontFamily?.addEventListener('change', () => {
-      this.applyPropsToActive({ fontFamily: this.selectFontFamily.value });
+      this.applyTextFormat({ fontFamily: this.selectFontFamily.value });
     });
 
-    this.rangeFontSize?.addEventListener('input', () => {
-      const val = Number(this.rangeFontSize.value) || 54;
+    const applyFontSizePx = (rawVal, record = true) => {
+      const val = Math.max(12, Math.min(260, Math.round(Number(rawVal) || 54)));
+      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(240, val)));
+      if (this.inputFontSizeNum) this.inputFontSizeNum.value = String(val);
       if (this.labelFontSize) this.labelFontSize.textContent = `${val}px`;
-      const obj = this.canvas?.getActiveObject();
-      if (this.isTextbox(obj)) {
-        obj.set({ fontSize: val, scaleX: 1, scaleY: 1 });
-        this.canvas.requestRenderAll();
-        this.pushHistory();
-      }
-    });
+      this.applyTextFormat({ fontSize: val }, record);
+    };
+
+    this.rangeFontSize?.addEventListener('input', () => applyFontSizePx(this.rangeFontSize.value, false));
+    this.rangeFontSize?.addEventListener('change', () => applyFontSizePx(this.rangeFontSize.value, true));
+    this.inputFontSizeNum?.addEventListener('change', () => applyFontSizePx(this.inputFontSizeNum.value, true));
 
     const onTextColorChange = () => {
       const hex = String(this.inputTextColor.value || '#FFFFFF').toUpperCase();
       if (this.labelTextHex) this.labelTextHex.textContent = hex;
-      this.applyPropsToActive({ fill: hex });
+      this.applyTextFormat({ fill: hex });
       this.syncSwatchHighlights(hex);
     };
     this.inputTextColor?.addEventListener('input', onTextColorChange);
     this.inputTextColor?.addEventListener('change', onTextColorChange);
 
     this.btnBold?.addEventListener('click', () => {
-      const obj = this.canvas?.getActiveObject();
-      if (!this.isTextbox(obj)) return;
-      const isBold = obj.fontWeight === 'bold' || obj.fontWeight === '700' || obj.fontWeight >= 600;
-      this.applyPropsToActive({ fontWeight: isBold ? 'normal' : 'bold' });
+      const style = this.getEffectiveTextSelectionOrObjectStyle();
+      if (!style) return;
+      const isBold = style.fontWeight === 'bold' || style.fontWeight === '700' || Number(style.fontWeight) >= 600;
+      this.applyTextFormat({ fontWeight: isBold ? 'normal' : 'bold' });
     });
 
     this.btnItalic?.addEventListener('click', () => {
-      const obj = this.canvas?.getActiveObject();
-      if (!this.isTextbox(obj)) return;
-      this.applyPropsToActive({ fontStyle: obj.fontStyle === 'italic' ? 'normal' : 'italic' });
+      const style = this.getEffectiveTextSelectionOrObjectStyle();
+      if (!style) return;
+      this.applyTextFormat({ fontStyle: style.fontStyle === 'italic' ? 'normal' : 'italic' });
     });
 
     this.btnUnderline?.addEventListener('click', () => {
-      const obj = this.canvas?.getActiveObject();
-      if (!this.isTextbox(obj)) return;
-      this.applyPropsToActive({ underline: !obj.underline });
+      const style = this.getEffectiveTextSelectionOrObjectStyle();
+      if (!style) return;
+      this.applyTextFormat({ underline: !style.underline });
     });
 
     this.btnShadow?.addEventListener('click', () => {
@@ -397,6 +642,7 @@ export class PreachingSlideEditorModal {
       const obj = this.canvas?.getActiveObject();
       if (obj) {
         obj.rotate(deg);
+        obj.setCoords();
         this.canvas.requestRenderAll();
       }
     });
@@ -416,6 +662,24 @@ export class PreachingSlideEditorModal {
         this.canvas.requestRenderAll();
         this.pushHistory();
       });
+    });
+
+    this.btnStepUp?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!obj || typeof this.canvas.bringObjectForward !== 'function') return;
+      this.canvas.bringObjectForward(obj);
+      this.canvas.requestRenderAll();
+      this.pushHistory();
+      this.renderLayerList();
+    });
+
+    this.btnStepDown?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!obj || typeof this.canvas.sendObjectBackwards !== 'function') return;
+      this.canvas.sendObjectBackwards(obj);
+      this.canvas.requestRenderAll();
+      this.pushHistory();
+      this.renderLayerList();
     });
 
     this.btnBringFront?.addEventListener('click', () => {
@@ -464,41 +728,51 @@ export class PreachingSlideEditorModal {
         } else {
           if (this.inputTextColor) this.inputTextColor.value = hex;
           if (this.labelTextHex) this.labelTextHex.textContent = hex;
-          this.applyPropsToActive({ fill: hex });
+          this.applyTextFormat({ fill: hex });
           this.syncSwatchHighlights(hex);
         }
       });
     });
 
     this.btnRestore?.addEventListener('click', () => this.restoreOriginal());
-    this.btnSave?.addEventListener('click', () => this.save());
+    this.btnSave?.addEventListener('click', () => this.save({ closeAfterSave: true }));
   }
 
   async open(preaching, slideIndex) {
     if (!this.modalEl || !preaching || !Array.isArray(preaching.slides)) return;
-    const slide = preaching.slides[slideIndex];
+    const total = preaching.slides.length;
+    const safeIdx = Math.max(0, Math.min(total - 1, Number(slideIndex) || 0));
+    const slide = preaching.slides[safeIdx];
     if (!slide) return;
 
     this.preaching = preaching;
-    this.slideIndex = slideIndex;
+    this.slideIndex = safeIdx;
     this.slide = slide;
     this._undoStack = [];
     this._redoStack = [];
+    this._cleanSnapshot = null;
+    this.hideDirtyBanner();
+    this.toggleEyedropper(false);
     this.updateHistoryButtons();
 
     if (this.titleLabel) {
-      this.titleLabel.textContent = `Diapositiva #${slideIndex + 1} de ${preaching.slide_count || preaching.slides.length}`;
+      this.titleLabel.textContent = `Diapositiva #${safeIdx + 1} de ${preaching.slide_count || total}`;
     }
+    if (this.btnSlidePrev) this.btnSlidePrev.disabled = safeIdx <= 0;
+    if (this.btnSlideNext) this.btnSlideNext.disabled = safeIdx >= total - 1;
+
     if (this.inputSlideTitle) this.inputSlideTitle.value = slide.slide_title || slide.title || '';
     if (this.inputSlideText) this.inputSlideText.value = slide.slide_text || slide.text || '';
     if (this.inputSlideNotes) this.inputSlideNotes.value = slide.notes || '';
+    this._cleanMetaSnapshot = this.getMetaSnapshot();
 
     this.modalEl.style.display = 'flex';
+    this.syncCanvasViewportSize();
 
     // Pedir escena real PowerPoint (pptxtojson) o imagen al backend
     let sceneRes = null;
     if (window.bibleAPI?.preaching?.getEditorScene) {
-      sceneRes = await window.bibleAPI.preaching.getEditorScene(preaching.id, slideIndex);
+      sceneRes = await window.bibleAPI.preaching.getEditorScene(preaching.id, safeIdx);
     }
 
     this.sceneMeta = {
@@ -523,17 +797,33 @@ export class PreachingSlideEditorModal {
     }
 
     await this.loadSceneIntoCanvas(sceneRes?.scene, sceneRes?.baseImageUrl || slide.base_image_url || slide.image_url);
+    this.syncCanvasViewportSize();
+    requestAnimationFrame(() => this.syncCanvasViewportSize());
     this.renderThemePalette();
     this.renderLayerList();
     this.syncInspector();
     this.pushHistory(true);
+    this._cleanSnapshot = this._undoStack[0] || null;
   }
 
   close() {
     if (!this.modalEl) return;
+    this.hideDirtyBanner();
+    this.toggleEyedropper(false);
     this.hideSnapGuides();
     this.canvas?.discardActiveObject();
     this.modalEl.style.display = 'none';
+  }
+
+  async handleExternalSync(updatedPres) {
+    if (!this.isOpen() || !updatedPres || this.preaching?.id !== updatedPres.id) return;
+    this.preaching = updatedPres;
+    const total = updatedPres.slides?.length || 1;
+    const safeIdx = Math.max(0, Math.min(total - 1, this.slideIndex));
+    await this.open(updatedPres, safeIdx);
+    if (this.statusLabel) {
+      this.statusLabel.textContent = 'Sincronizado automáticamente desde LibreOffice Impress';
+    }
   }
 
   async loadSceneIntoCanvas(scene, fallbackBgUrl) {
@@ -551,6 +841,9 @@ export class PreachingSlideEditorModal {
           o.set(SELECTION_STYLE);
           o.setCoords();
         });
+        if (typeof this.canvas.backgroundColor === 'string' && this.inputSlideBgColor) {
+          this.inputSlideBgColor.value = this.canvas.backgroundColor.startsWith('#') ? this.canvas.backgroundColor : '#0F172A';
+        }
         this.canvas.requestRenderAll();
         return;
       }
@@ -561,25 +854,8 @@ export class PreachingSlideEditorModal {
         this.canvas.backgroundColor = fill.color;
         if (this.inputSlideBgColor) this.inputSlideBgColor.value = fill.color;
       } else if (fill?.type === 'gradient' && Array.isArray(fill.colors) && fill.colors.length >= 2) {
-        const angleRad = ((Number(fill.rot || 0)) * Math.PI) / 180;
-        const cos = Math.cos(angleRad);
-        const sin = Math.sin(angleRad);
-        const cx = CANVAS_W / 2;
-        const cy = CANVAS_H / 2;
-        const halfLen = Math.max(CANVAS_W, CANVAS_H) / 2;
-        this.canvas.backgroundColor = new fabric.Gradient({
-          type: 'linear',
-          coords: {
-            x1: cx - cos * halfLen,
-            y1: cy - sin * halfLen,
-            x2: cx + cos * halfLen,
-            y2: cy + sin * halfLen
-          },
-          colorStops: fill.colors.map((c, i) => ({
-            offset: Math.max(0, Math.min(1, Number(c.pos) > 1 ? Number(c.pos) / 100 : (Number.isFinite(Number(c.pos)) ? Number(c.pos) : i / (fill.colors.length - 1)))),
-            color: c.color
-          }))
-        });
+        const bgGrad = this.buildFabricGradient(fill, CANVAS_W, CANVAS_H);
+        if (bgGrad) this.canvas.backgroundColor = bgGrad;
         if (this.inputSlideBgColor) this.inputSlideBgColor.value = fill.colors[0].color || '#0F172A';
       } else if (fill?.type === 'image' && fill.src) {
         await this.applyBackgroundImageUrl(fill.src, fill.opacity ?? 1);
@@ -587,7 +863,7 @@ export class PreachingSlideEditorModal {
         await this.applyBackgroundImageUrl(fill?.url || fallbackBgUrl, 1);
       }
 
-      // 3. Cargar cada objeto real de PowerPoint (formas, imágenes sueltas y cuadros de texto editables)
+      // 3. Cargar cada objeto real de PowerPoint (tablas, formas, imágenes y cuadros de texto)
       const objects = Array.isArray(scene?.objects) ? scene.objects : [];
       for (const desc of objects) {
         const fabricObj = await this.createFabricObjectFromDescriptor(desc);
@@ -637,6 +913,8 @@ export class PreachingSlideEditorModal {
       left: Number(desc.left || 0),
       top: Number(desc.top || 0),
       angle: Number(desc.angle || 0),
+      flipX: Boolean(desc.flipX),
+      flipY: Boolean(desc.flipY),
       opacity: desc.opacity !== undefined ? Number(desc.opacity) : 1
     };
 
@@ -660,33 +938,60 @@ export class PreachingSlideEditorModal {
     }
 
     if (desc.kind === 'shape') {
-      const fill = desc.fill?.type === 'color'
-        ? desc.fill.color
-        : (desc.fill?.type === 'gradient' && desc.fill.colors?.[0]?.color)
-          ? desc.fill.colors[0].color
-          : (desc.strokeOnly ? 'transparent' : 'transparent');
-      const stroke = desc.borderColor || (desc.strokeOnly ? '#FFFFFF' : undefined);
-      const strokeWidth = desc.borderWidth || (desc.strokeOnly ? 3 : 0);
-      const w = Math.max(12, Number(desc.width || 220));
-      const h = Math.max(12, Number(desc.height || 120));
+      const w = Math.max(4, Number(desc.width || 220));
+      const h = Math.max(4, Number(desc.height || 120));
+
+      let fill = 'transparent';
+      if (desc.fill?.type === 'gradient' && desc.fill.colors?.length >= 2) {
+        fill = this.buildFabricGradient(desc.fill, w, h) || desc.fill.colors[0].color;
+      } else if (desc.fill?.type === 'color' && desc.fill.color) {
+        fill = desc.fill.color;
+      }
+
+      const stroke = desc.borderColor || (desc.strokeOnly || desc.shapType === 'line' ? '#FFFFFF' : undefined);
+      const strokeWidth = desc.borderWidth || (desc.strokeOnly || desc.shapType === 'line' ? 3 : 0);
+      const strokeDashArray = desc.borderDash === 'dotted' ? [4, 8] : (desc.borderDash === 'dashed' ? [18, 10] : null);
 
       let shape;
       if (desc.shapType === 'ellipse' || desc.shapType === 'circle') {
-        shape = new fabric.Ellipse({ ...common, rx: w / 2, ry: h / 2, fill, stroke, strokeWidth });
+        shape = new fabric.Ellipse({ ...common, rx: w / 2, ry: h / 2, fill, stroke, strokeWidth, strokeDashArray });
       } else if (desc.shapType === 'triangle') {
-        shape = new fabric.Triangle({ ...common, width: w, height: h, fill, stroke, strokeWidth });
-      } else if (desc.shapType === 'line') {
-        shape = new fabric.Line([0, 0, w, 0], { ...common, stroke: stroke || fill || '#FFFFFF', strokeWidth: Math.max(4, strokeWidth) });
+        shape = new fabric.Triangle({ ...common, width: w, height: h, fill, stroke, strokeWidth, strokeDashArray });
       } else if (desc.path && desc.shapType !== 'rect' && desc.shapType !== 'roundRect') {
-        shape = new fabric.Path(desc.path, { ...common, fill, stroke, strokeWidth });
+        const isLine = desc.shapType === 'line';
+        shape = new fabric.Path(desc.path, {
+          ...common,
+          fill: isLine ? 'transparent' : fill,
+          stroke,
+          strokeWidth: isLine ? Math.max(3, strokeWidth) : strokeWidth,
+          strokeDashArray
+        });
         const vbW = desc.pathViewBox?.width || shape.width || w;
         const vbH = desc.pathViewBox?.height || shape.height || h;
-        shape.set({ scaleX: w / vbW, scaleY: h / vbH });
+        shape.set({
+          scaleX: vbW > 0 ? (desc.rawWidth ?? w) / vbW : 1,
+          scaleY: vbH > 0 ? (desc.rawHeight ?? h) / vbH : 1
+        });
+      } else if (desc.shapType === 'line') {
+        const rw = desc.rawWidth ?? w;
+        const rh = desc.rawHeight ?? 0;
+        shape = new fabric.Line([0, 0, rw, rh], {
+          ...common,
+          fill: undefined,
+          stroke: stroke || '#FFFFFF',
+          strokeWidth: Math.max(4, strokeWidth),
+          strokeDashArray
+        });
       } else {
         const radius = desc.shapType === 'roundRect' ? Math.min(28, Math.round(Math.min(w, h) * 0.14)) : 0;
-        shape = new fabric.Rect({ ...common, width: w, height: h, rx: radius, ry: radius, fill, stroke, strokeWidth });
+        shape = new fabric.Rect({ ...common, width: w, height: h, rx: radius, ry: radius, fill, stroke, strokeWidth, strokeDashArray });
       }
-      shape._imaMeta = { kind: 'shape', shapType: desc.shapType || 'rect', name: desc.name || 'Forma' };
+      shape._imaMeta = {
+        kind: 'shape',
+        shapType: desc.shapType || 'rect',
+        name: desc.name || 'Forma',
+        borderDash: desc.borderDash || 'solid'
+      };
       return shape;
     }
 
@@ -694,7 +999,7 @@ export class PreachingSlideEditorModal {
       const tb = new fabric.Textbox(String(desc.text || 'Texto'), {
         ...common,
         width: Math.max(80, Number(desc.width || 900)),
-        fontSize: Math.max(14, Number(desc.fontSize || 54)),
+        fontSize: Math.max(12, Number(desc.fontSize || 54)),
         fontFamily: desc.fontFamily || 'Segoe UI',
         fontWeight: desc.fontWeight || 'normal',
         fontStyle: desc.fontStyle || 'normal',
@@ -743,15 +1048,18 @@ export class PreachingSlideEditorModal {
 
   addShapeObject(shapeType = 'rect') {
     if (!this.canvas) return null;
+    const defaultFill = this._lastPickedColor || '#2563EB';
+    const defaultStroke = this._lastPickedColor ? 'transparent' : '#FFFFFF';
+    const defaultStrokeWidth = this._lastPickedColor ? 0 : 4;
     const common = {
       ...SELECTION_STYLE,
       originX: 'left',
       originY: 'top',
       left: 710,
       top: 390,
-      fill: '#2563EB',
-      stroke: '#FFFFFF',
-      strokeWidth: 4
+      fill: defaultFill,
+      stroke: defaultStroke,
+      strokeWidth: defaultStrokeWidth
     };
 
     let obj;
@@ -760,7 +1068,14 @@ export class PreachingSlideEditorModal {
     } else if (shapeType === 'triangle') {
       obj = new fabric.Triangle({ ...common, width: 360, height: 320 });
     } else if (shapeType === 'line') {
-      obj = new fabric.Line([0, 0, 560, 0], { ...common, left: 680, top: 540, fill: undefined, strokeWidth: 8 });
+      obj = new fabric.Line([0, 0, 560, 0], {
+        ...common,
+        left: 680,
+        top: 540,
+        fill: undefined,
+        stroke: this._lastPickedColor || '#FFFFFF',
+        strokeWidth: 8
+      });
     } else if (shapeType === 'roundRect') {
       obj = new fabric.Rect({ ...common, width: 500, height: 280, rx: 28, ry: 28 });
     } else {
@@ -812,35 +1127,92 @@ export class PreachingSlideEditorModal {
 
   setSlideBackgroundColor(hex) {
     if (!this.canvas) return;
+    // Al elegir color sólido explícito, retirar cualquier imagen de fondo previa para que el color sea 100% visible
+    this.canvas.backgroundImage = null;
     this.canvas.backgroundColor = hex;
     this.canvas.requestRenderAll();
     this.pushHistory();
   }
 
+  getEffectiveTextSelectionOrObjectStyle() {
+    const obj = this.canvas?.getActiveObject();
+    if (!this.isTextbox(obj)) return null;
+    if (obj.isEditing && typeof obj.selectionStart === 'number' && typeof obj.selectionEnd === 'number' && obj.selectionStart < obj.selectionEnd) {
+      const selStyles = typeof obj.getSelectionStyles === 'function' ? obj.getSelectionStyles() : [];
+      const first = selStyles[0] || {};
+      return {
+        fontFamily: first.fontFamily ?? obj.fontFamily ?? 'Segoe UI',
+        fontSize: first.fontSize ?? Math.round((obj.fontSize || 54) * (obj.scaleY || 1)),
+        fontWeight: first.fontWeight ?? obj.fontWeight ?? 'normal',
+        fontStyle: first.fontStyle ?? obj.fontStyle ?? 'normal',
+        underline: first.underline !== undefined ? first.underline : Boolean(obj.underline),
+        fill: first.fill ?? (typeof obj.fill === 'string' ? obj.fill : '#FFFFFF')
+      };
+    }
+    return {
+      fontFamily: obj.fontFamily || 'Segoe UI',
+      fontSize: Math.round((obj.fontSize || 54) * (obj.scaleY || 1)),
+      fontWeight: obj.fontWeight || 'normal',
+      fontStyle: obj.fontStyle || 'normal',
+      underline: Boolean(obj.underline),
+      fill: typeof obj.fill === 'string' ? obj.fill : '#FFFFFF'
+    };
+  }
+
+  applyTextFormat(styleProps = {}, recordHistory = true) {
+    const obj = this.canvas?.getActiveObject();
+    if (!this.isTextbox(obj)) return;
+
+    // 1. Si está editando inline y tiene texto seleccionado, aplicar SOLO al fragmento seleccionado
+    if (obj.isEditing && typeof obj.selectionStart === 'number' && typeof obj.selectionEnd === 'number' && obj.selectionStart < obj.selectionEnd) {
+      if (typeof obj.setSelectionStyles === 'function') {
+        obj.setSelectionStyles(styleProps);
+        if (typeof obj.initDimensions === 'function') obj.initDimensions();
+        obj.setCoords();
+        this.canvas.requestRenderAll();
+        if (recordHistory) this.pushHistory();
+        this.syncInspector();
+        return;
+      }
+    }
+
+    // 2. Edición global del cuadro: limpiar overrides previos por carácter para esas claves para que siempre responda
+    if (obj.styles) {
+      const propKeys = Object.keys(styleProps);
+      for (const lineKey of Object.keys(obj.styles)) {
+        const lineObj = obj.styles[lineKey];
+        if (!lineObj) continue;
+        for (const charKey of Object.keys(lineObj)) {
+          for (const k of propKeys) {
+            if (lineObj[charKey]?.[k] !== undefined) {
+              delete lineObj[charKey][k];
+            }
+          }
+          if (Object.keys(lineObj[charKey]).length === 0) {
+            delete lineObj[charKey];
+          }
+        }
+        if (Object.keys(lineObj).length === 0) {
+          delete obj.styles[lineKey];
+        }
+      }
+    }
+
+    if (styleProps.fontSize !== undefined) {
+      obj.set({ ...styleProps, scaleX: 1, scaleY: 1 });
+    } else {
+      obj.set(styleProps);
+    }
+    if (typeof obj.initDimensions === 'function') obj.initDimensions();
+    obj.setCoords();
+    this.canvas.requestRenderAll();
+    if (recordHistory) this.pushHistory();
+    this.syncInspector();
+  }
+
   applyPropsToActive(props = {}, recordHistory = true) {
     const obj = this.canvas?.getActiveObject();
     if (!obj) return;
-    if (this.isTextbox(obj) && obj.styles && props.fill) {
-      // Limpiar color previo por carácter para que el cambio de color global aplique a todo el cuadro
-      for (const lineKey of Object.keys(obj.styles)) {
-        const lineObj = obj.styles[lineKey];
-        if (!lineObj) continue;
-        for (const charKey of Object.keys(lineObj)) {
-          if (lineObj[charKey]?.fill !== undefined) {
-            delete lineObj[charKey].fill;
-          }
-        }
-      }
-    }
-    if (this.isTextbox(obj) && obj.styles && props.fontFamily) {
-      for (const lineKey of Object.keys(obj.styles)) {
-        const lineObj = obj.styles[lineKey];
-        if (!lineObj) continue;
-        for (const charKey of Object.keys(lineObj)) {
-          if (lineObj[charKey]?.fontFamily !== undefined) delete lineObj[charKey].fontFamily;
-        }
-      }
-    }
     obj.set(props);
     obj.setCoords();
     this.canvas.requestRenderAll();
@@ -898,7 +1270,10 @@ export class PreachingSlideEditorModal {
     const prev = this._undoStack[this._undoStack.length - 1];
     this._historyPaused = true;
     await this.canvas.loadFromJSON(JSON.parse(prev));
-    this.canvas.getObjects().forEach(o => o.set(SELECTION_STYLE));
+    this.canvas.getObjects().forEach(o => {
+      o.set(SELECTION_STYLE);
+      o.setCoords();
+    });
     this.canvas.requestRenderAll();
     this._historyPaused = false;
     this.updateHistoryButtons();
@@ -913,7 +1288,10 @@ export class PreachingSlideEditorModal {
     this._historyPaused = true;
     await this.canvas.loadFromJSON(JSON.parse(next));
     const objs = this.canvas.getObjects();
-    objs.forEach(o => o.set(SELECTION_STYLE));
+    objs.forEach(o => {
+      o.set(SELECTION_STYLE);
+      o.setCoords();
+    });
     if (objs.length > 0) {
       this.canvas.setActiveObject(objs[objs.length - 1]);
     }
@@ -947,7 +1325,7 @@ export class PreachingSlideEditorModal {
       sw.addEventListener('click', (e) => {
         if (e.altKey) {
           const obj = this.canvas?.getActiveObject();
-          if (this.isTextbox(obj)) this.applyPropsToActive({ fill: hex });
+          if (this.isTextbox(obj)) this.applyTextFormat({ fill: hex });
           else if (this.isShapeObj(obj)) this.applyPropsToActive({ fill: hex });
         } else {
           if (this.inputSlideBgColor) this.inputSlideBgColor.value = hex;
@@ -967,7 +1345,7 @@ export class PreachingSlideEditorModal {
     if (!objs.length) {
       const empty = document.createElement('div');
       empty.className = 'editor-layers-empty';
-      empty.textContent = 'Diapositiva sin objetos sueltos encima. Usa "+ Texto", "Formas" o "+ Imagen" arriba.';
+      empty.textContent = 'Diapositiva sin objetos sueltos encima. Usa "+ Texto", "Formas", "+ Imagen" o "Cuentagotas" arriba.';
       this.layerListContainer.appendChild(empty);
       return;
     }
@@ -1024,34 +1402,48 @@ export class PreachingSlideEditorModal {
       if (this.inputObjText && document.activeElement !== this.inputObjText) {
         this.inputObjText.value = obj.text || '';
       }
-      if (this.selectFontFamily) {
-        const fam = String(obj.fontFamily || 'Segoe UI').split(',')[0].replace(/['"]/g, '').trim();
+      const eff = this.getEffectiveTextSelectionOrObjectStyle();
+      if (this.selectFontFamily && eff) {
+        const fam = String(eff.fontFamily || 'Segoe UI').split(',')[0].replace(/['"]/g, '').trim();
         const opt = Array.from(this.selectFontFamily.options).find(o => o.value.toLowerCase() === fam.toLowerCase());
         if (opt) this.selectFontFamily.value = opt.value;
       }
-      const effSize = Math.round((obj.fontSize || 54) * (obj.scaleY || 1));
-      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(16, Math.min(200, effSize)));
+      const effSize = eff ? eff.fontSize : Math.round((obj.fontSize || 54) * (obj.scaleY || 1));
+      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(240, effSize)));
+      if (this.inputFontSizeNum && document.activeElement !== this.inputFontSizeNum) {
+        this.inputFontSizeNum.value = String(Math.max(12, Math.min(260, effSize)));
+      }
       if (this.labelFontSize) this.labelFontSize.textContent = `${effSize}px`;
 
-      const hexColor = typeof obj.fill === 'string' && obj.fill.startsWith('#') ? obj.fill.toUpperCase() : '#FFFFFF';
+      const hexColor = typeof eff?.fill === 'string' && eff.fill.startsWith('#') ? eff.fill.toUpperCase() : '#FFFFFF';
       if (this.inputTextColor) this.inputTextColor.value = hexColor;
       if (this.labelTextHex) this.labelTextHex.textContent = hexColor;
       this.syncSwatchHighlights(hexColor);
 
-      const isBold = obj.fontWeight === 'bold' || obj.fontWeight === '700' || Number(obj.fontWeight) >= 600;
+      const isBold = eff && (eff.fontWeight === 'bold' || eff.fontWeight === '700' || Number(eff.fontWeight) >= 600);
       this.btnBold?.classList.toggle('active', Boolean(isBold));
-      this.btnItalic?.classList.toggle('active', obj.fontStyle === 'italic');
-      this.btnUnderline?.classList.toggle('active', Boolean(obj.underline));
+      this.btnItalic?.classList.toggle('active', eff?.fontStyle === 'italic');
+      this.btnUnderline?.classList.toggle('active', Boolean(eff?.underline));
       this.btnShadow?.classList.toggle('active', Boolean(obj.shadow));
       this.alignButtons.forEach((btn) => {
         btn.classList.toggle('active', (btn.dataset.align || 'left') === (obj.textAlign || 'left'));
       });
+      if (this.inputTextBoxBg) {
+        const bgVal = typeof obj.backgroundColor === 'string' && obj.backgroundColor.startsWith('#')
+          ? obj.backgroundColor
+          : '#0F172A';
+        this.inputTextBoxBg.value = bgVal;
+      }
     }
 
     if (isShape) {
-      const fillHex = typeof obj.fill === 'string' && obj.fill.startsWith('#') ? obj.fill : '#2563EB';
+      const hasGradientFill = Boolean(obj.fill && typeof obj.fill === 'object' && Array.isArray(obj.fill.colorStops));
+      const fillHex = hasGradientFill
+        ? (obj.fill.colorStops[0]?.color || '#2563EB')
+        : (typeof obj.fill === 'string' && obj.fill.startsWith('#') ? obj.fill : '#2563EB');
       const strokeHex = typeof obj.stroke === 'string' && obj.stroke.startsWith('#') ? obj.stroke : '#FFFFFF';
       if (this.inputFillColor) this.inputFillColor.value = fillHex;
+      this.btnClearShapeFill?.classList.toggle('active', obj.fill === 'transparent' || !obj.fill);
       if (this.inputStrokeColor) this.inputStrokeColor.value = strokeHex;
       if (this.inputStrokeWidth) this.inputStrokeWidth.value = String(Math.round(obj.strokeWidth || 0));
     }
@@ -1105,9 +1497,21 @@ export class PreachingSlideEditorModal {
           width,
           height,
           angle,
+          flipX: Boolean(obj.flipX),
+          flipY: Boolean(obj.flipY),
           opacity,
           src: src.startsWith('data:') ? src : undefined
         };
+      }
+
+      let fill = null;
+      if (obj.fill && typeof obj.fill === 'object' && Array.isArray(obj.fill.colorStops)) {
+        fill = {
+          type: 'gradient',
+          colors: obj.fill.colorStops.map(s => ({ pos: s.offset, color: s.color }))
+        };
+      } else if (typeof obj.fill === 'string' && obj.fill.startsWith('#')) {
+        fill = { type: 'color', color: obj.fill };
       }
 
       return {
@@ -1118,19 +1522,31 @@ export class PreachingSlideEditorModal {
         width,
         height,
         angle,
+        flipX: Boolean(obj.flipX),
+        flipY: Boolean(obj.flipY),
         opacity,
-        fill: typeof obj.fill === 'string' && obj.fill.startsWith('#') ? { type: 'color', color: obj.fill } : null,
+        fill,
         borderColor: typeof obj.stroke === 'string' && obj.stroke.startsWith('#') ? obj.stroke : null,
-        borderWidth: Number(obj.strokeWidth || 0)
+        borderWidth: Number(obj.strokeWidth || 0),
+        borderDash: obj._imaMeta?.borderDash || 'solid'
       };
     });
 
-    const bgColorStr = typeof this.canvas.backgroundColor === 'string' ? this.canvas.backgroundColor : '#0F172A';
+    const bgColor = this.canvas.backgroundColor;
+    let fill;
     const bgImg = this.canvas.backgroundImage;
     const bgImgSrc = bgImg && typeof bgImg.getSrc === 'function' ? bgImg.getSrc() : '';
-    const fill = bgImgSrc.startsWith('data:')
-      ? { type: 'image', src: bgImgSrc }
-      : { type: 'color', color: bgColorStr };
+    if (bgImgSrc.startsWith('data:')) {
+      fill = { type: 'image', src: bgImgSrc };
+    } else if (bgColor && typeof bgColor === 'object' && Array.isArray(bgColor.colorStops)) {
+      fill = {
+        type: 'gradient',
+        colors: bgColor.colorStops.map(s => ({ pos: s.offset, color: s.color }))
+      };
+    } else {
+      fill = { type: 'color', color: typeof bgColor === 'string' ? bgColor : '#0F172A' };
+    }
+
     return {
       engine: 'fabric-v1',
       width: CANVAS_W,
@@ -1186,8 +1602,8 @@ export class PreachingSlideEditorModal {
     }
   }
 
-  async save() {
-    if (this.isSaving || !this.preaching || !window.bibleAPI?.preaching?.updateSlide) return;
+  async save({ closeAfterSave = true } = {}) {
+    if (this.isSaving || !this.preaching || !window.bibleAPI?.preaching?.updateSlide) return false;
     this.isSaving = true;
     if (this.btnSave) {
       this.btnSave.disabled = true;
@@ -1198,6 +1614,9 @@ export class PreachingSlideEditorModal {
       const activeObj = this.canvas?.getActiveObject();
       if (activeObj?.isEditing) {
         activeObj.exitEditing();
+      }
+      if (activeObj && this.isTextbox(activeObj)) {
+        this.normalizeTextboxScale(activeObj);
       }
 
       const sceneData = this.serializeSceneForBackend();
@@ -1219,11 +1638,21 @@ export class PreachingSlideEditorModal {
         exportToPptx: Boolean(this.chkExportPptx?.checked)
       });
 
-      this.close();
+      if (result?.presentation) {
+        this.preaching = result.presentation;
+      }
+      this._cleanSnapshot = this._undoStack[this._undoStack.length - 1] || this._cleanSnapshot;
+      this._cleanMetaSnapshot = this.getMetaSnapshot();
+
       this.onSaved(result);
+      if (closeAfterSave) {
+        this.close();
+      }
+      return true;
     } catch (err) {
       console.error('[SlideEditor] Error al guardar cambios de diapositiva:', err);
       alert(`No se pudo guardar la diapositiva: ${err.message}`);
+      return false;
     } finally {
       this.isSaving = false;
       if (this.btnSave) {
