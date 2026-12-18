@@ -233,8 +233,7 @@ class PreachingService {
       baseImagePath: `${folderName}/${s.baseImagePath || s.imagePath}`,
       title: s.title || null,
       text: s.text || null,
-      notes: s.notes || null,
-      pptShapes: Array.isArray(s.pptShapes) ? s.pptShapes : []
+      notes: s.notes || null
     }));
 
     const created = this.repo.create({
@@ -380,7 +379,8 @@ class PreachingService {
 
     const { folderAbs } = this.resolveSlideFolder(id, slide);
     const originalPptxPath = path.join(folderAbs, 'original.pptx');
-    const hasPptxFile = fs.existsSync(originalPptxPath);
+    const untouchedPptxPath = path.join(folderAbs, 'original.untouched.pptx');
+    const hasPptxFile = fs.existsSync(originalPptxPath) || fs.existsSync(untouchedPptxPath);
     const hasLibreOffice = Boolean(PresentationConverter.findLibreOfficeExecutable());
 
     // 1. Si ya fue editada con el editor vectorial Fabric.js, devolver la escena guardada tal cual
@@ -396,9 +396,10 @@ class PreachingService {
     }
 
     // 2. Si es una presentación PowerPoint (.pptx), extraer sus objetos reales nativos (sin parches)
-    if (hasPptxFile) {
+    const sceneSourcePptx = fs.existsSync(untouchedPptxPath) ? untouchedPptxPath : originalPptxPath;
+    if (fs.existsSync(sceneSourcePptx)) {
       try {
-        const extracted = await PresentationConverter.extractPptxScene(originalPptxPath, idx);
+        const extracted = await PresentationConverter.extractPptxScene(sceneSourcePptx, idx);
         if (extracted && extracted.slide) {
           return {
             mode: 'pptx-scene',
@@ -413,8 +414,7 @@ class PreachingService {
               themeColors: extracted.themeColors || [],
               usedFonts: extracted.usedFonts || [],
               fill: extracted.slide.fill,
-              objects: extracted.slide.objects || [],
-              legacyOverlays: slide.overlays || []
+              objects: extracted.slide.objects || []
             }
           };
         }
@@ -436,8 +436,7 @@ class PreachingService {
         height: 1080,
         themeColors: ['#FFFFFF', '#FACC15', '#38BDF8', '#2563EB', '#10B981', '#0F172A'],
         fill: { type: 'image-ref', url: slide.base_image_url || slide.image_url || null },
-        objects: [],
-        legacyOverlays: slide.overlays || []
+        objects: []
       }
     };
   }
@@ -582,10 +581,14 @@ class PreachingService {
           baseImagePath: `${relDir}/${newName}`,
           title: s.title || null,
           text: s.text || null,
-          notes: s.notes || null,
-          pptShapes: Array.isArray(s.pptShapes) ? s.pptShapes : []
+          notes: s.notes || null
         };
       });
+
+      const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+      if (fs.existsSync(untouchedBackup)) {
+        try { fs.unlinkSync(untouchedBackup); } catch {}
+      }
 
       this.repo.replacePresentationSlides(id, formattedSlides);
       const updated = this.getById(id);
@@ -604,8 +607,8 @@ class PreachingService {
   }
 
   /**
-   * Edita una diapositiva existente (escena vectorial Fabric.js estilo PowerPoint, XML de .pptx, títulos y notas)
-   * conservando intacto el archivo base original para permitir restaurar cuando el operador lo desee.
+   * Edita una diapositiva mediante la escena vectorial Fabric.js estilo PowerPoint (MIT),
+   * exporta opcionalmente el .pptx real con PptxGenJS y conserva intacto el original para restaurar.
    */
   async updateSlide(payload = {}) {
     this.init();
@@ -615,11 +618,9 @@ class PreachingService {
       slideTitle,
       slideText,
       notes,
-      overlays = [],
       sceneData = null,
-      pptShapes = null,
-      patchPptx = false,
-      compositePngBase64 = null
+      compositePngBase64 = null,
+      exportToPptx = false
     } = payload;
 
     const id = Number(preachingId);
@@ -638,60 +639,12 @@ class PreachingService {
     const { relDir, folderAbs } = this.resolveSlideFolder(id, slide);
 
     const hasFabricScene = Boolean(sceneData && typeof sceneData === 'object' && sceneData.engine === 'fabric-v1');
-    const normalizedOverlays = hasFabricScene ? sceneData : (Array.isArray(overlays) ? overlays : []);
-    const hasVisualChanges = hasFabricScene
-      ? Boolean(compositePngBase64)
-      : (Array.isArray(overlays) && overlays.length > 0);
-    let nextPptShapes = Array.isArray(pptShapes) ? pptShapes : slide.pptShapes;
     let nextImageRel = prevRel;
-    let pptxPatched = false;
-    let pptxRerendered = false;
     const padNum = String(idx + 1).padStart(3, '0');
     const editStamp = Date.now();
 
-    // 1. Si el operador modificó formas OpenXML del .pptx original y solicitó parcheo directo
-    const originalPptxPath = path.join(folderAbs, 'original.pptx');
-    if (patchPptx && Array.isArray(pptShapes) && pptShapes.length > 0 && fs.existsSync(originalPptxPath)) {
-      const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
-      if (!fs.existsSync(untouchedBackup)) {
-        fs.copyFileSync(originalPptxPath, untouchedBackup);
-      }
-
-      const patchedMeta = PresentationConverter.patchPptxSlideText(originalPptxPath, idx, pptShapes, originalPptxPath);
-      if (patchedMeta && Array.isArray(patchedMeta.pptShapes)) {
-        nextPptShapes = patchedMeta.pptShapes;
-      }
-      pptxPatched = true;
-
-      // Re-renderizar la diapositiva individual desde PowerPoint COM o LibreOffice si no hay escena Fabric renderizada
-      if (!hasVisualChanges) {
-        const renderedName = `slide-${padNum}-edit-${editStamp}.png`;
-        const renderResult = await PresentationConverter.rerenderSinglePptxSlide(
-          originalPptxPath,
-          idx,
-          folderAbs,
-          renderedName
-        );
-        if (renderResult?.rendered) {
-          nextImageRel = `${relDir}/${renderedName}`;
-          pptxRerendered = true;
-        } else if (/\.svg$/i.test(baseRel) && typeof PresentationConverter.generateSlideSvg === 'function') {
-          const svgName = `slide-${padNum}-edit-${editStamp}.svg`;
-          const svgContent = PresentationConverter.generateSlideSvg({
-            slideNumber: idx + 1,
-            totalSlides: preaching.slide_count || preaching.slides.length || 1,
-            title: slideTitle !== undefined ? slideTitle : (patchedMeta?.title || slide.slide_title),
-            text: slideText !== undefined ? slideText : (patchedMeta?.text || slide.slide_text)
-          });
-          fs.writeFileSync(path.join(folderAbs, svgName), svgContent, 'utf8');
-          nextImageRel = `${relDir}/${svgName}`;
-          pptxRerendered = true;
-        }
-      }
-    }
-
-    // 2. Render compuesto 1920x1080 desde el editor vectorial Fabric.js (o capas legacy)
-    if (compositePngBase64 && typeof compositePngBase64 === 'string' && hasVisualChanges) {
+    // 1. Render compuesto 1920x1080 desde el editor vectorial Fabric.js
+    if (hasFabricScene && compositePngBase64 && typeof compositePngBase64 === 'string') {
       const cleanB64 = compositePngBase64.replace(/^data:image\/[a-z0-9+.-]+;base64,/i, '');
       const imgBuf = Buffer.from(cleanB64, 'base64');
       if (imgBuf.length > 64) {
@@ -699,12 +652,13 @@ class PreachingService {
         fs.writeFileSync(path.join(folderAbs, editFilename), imgBuf);
         nextImageRel = `${relDir}/${editFilename}`;
       }
-    } else if (!hasVisualChanges && !pptxRerendered) {
+    } else if (!hasFabricScene) {
       nextImageRel = baseRel;
     }
 
-    // 3. Si es una presentación editable con escena Fabric y existe original.pptx (sin edición manual externa), actualizar/respaldar .pptx exportable con PptxGenJS cuando se solicite
-    if (payload.exportToPptx && hasFabricScene) {
+    // 2. Actualizar/respaldar .pptx exportable con PptxGenJS (MIT) cuando se solicite
+    const originalPptxPath = path.join(folderAbs, 'original.pptx');
+    if (exportToPptx && hasFabricScene) {
       const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
       if (fs.existsSync(originalPptxPath) && !fs.existsSync(untouchedBackup)) {
         fs.copyFileSync(originalPptxPath, untouchedBackup);
@@ -747,8 +701,7 @@ class PreachingService {
       slideTitle: slideTitle !== undefined ? slideTitle : slide.slide_title,
       slideText: slideText !== undefined ? slideText : slide.slide_text,
       notes: notes !== undefined ? notes : slide.notes,
-      overlaysJson: normalizedOverlays,
-      pptShapesJson: nextPptShapes
+      editorSceneJson: hasFabricScene ? sceneData : null
     });
 
     // Actualizar proyección en vivo suavemente sin disparar transición si esta diapositiva está al aire
@@ -763,9 +716,7 @@ class PreachingService {
 
     return {
       presentation: this.getById(id),
-      slide: updatedSlide,
-      pptxPatched,
-      pptxRerendered
+      slide: updatedSlide
     };
   }
 
@@ -788,10 +739,8 @@ class PreachingService {
     let restoredTitle = slide.slide_title;
     let restoredText = slide.slide_text;
     let restoredNotes = slide.notes;
-    let restoredPptShapes = slide.pptShapes;
 
     const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
-    const originalPptx = path.join(folderAbs, 'original.pptx');
     if (fs.existsSync(untouchedBackup)) {
       const metaList = PresentationConverter.extractPptxMetadata(untouchedBackup);
       const meta = metaList[idx];
@@ -799,10 +748,6 @@ class PreachingService {
         restoredTitle = meta.title;
         restoredText = meta.text;
         restoredNotes = meta.notes;
-        restoredPptShapes = meta.pptShapes;
-        if (fs.existsSync(originalPptx) && Array.isArray(meta.pptShapes) && meta.pptShapes.length > 0) {
-          PresentationConverter.patchPptxSlideText(originalPptx, idx, meta.pptShapes, originalPptx);
-        }
       }
     }
 
@@ -814,8 +759,7 @@ class PreachingService {
       slideTitle: restoredTitle,
       slideText: restoredText,
       notes: restoredNotes,
-      overlaysJson: null,
-      pptShapesJson: restoredPptShapes
+      editorSceneJson: null
     });
 
     const liveState = projectionService.getState?.();

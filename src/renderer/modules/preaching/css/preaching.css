@@ -538,12 +538,6 @@
   align-items: center;
 }
 
-#btnEditorEyedropper.active {
-  background-color: var(--accent-primary);
-  color: #FFFFFF;
-  border-color: var(--accent-primary);
-}
-
 .editor-stage-container {
   position: relative;
   width: 100%;
@@ -553,19 +547,6 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   user-select: none;
-}
-
-.editor-stage-container.eyedropper-active,
-.editor-stage-container.eyedropper-active * {
-  cursor: crosshair !important;
-}
-
-.editor-stage-bg {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-  pointer-events: none;
 }
 
 .editor-snap-guide {
@@ -606,147 +587,9 @@
   box-shadow: 0 0 8px rgba(232, 121, 249, 0.85);
 }
 
-.editor-stage-overlays {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  z-index: 4;
-}
-
-.editor-stage-overlay {
-  position: absolute;
-  box-sizing: border-box;
-  cursor: move;
-  border: 1px dashed rgba(255, 255, 255, 0.32);
-  word-break: break-word;
-  white-space: pre-wrap;
-  transition: border-color 80ms ease;
-}
-
-.editor-stage-overlay:hover {
-  border-color: rgba(139, 92, 246, 0.85);
-}
-
-.editor-stage-overlay.selected {
-  border: 2px solid #8B5CF6;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
-}
-
-.editor-stage-overlay.editing {
-  cursor: text;
-  border: 2px solid #EC4899;
-  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.32);
-}
-
-.editor-stage-overlay-text {
-  outline: none;
-  min-height: 1em;
-}
-
-.editor-stage-overlay.editing .editor-stage-overlay-text {
-  cursor: text;
-  user-select: text;
-}
-
-.editor-handle {
-  position: absolute;
-  display: none;
-  z-index: 5;
-  background-color: #FFFFFF;
-  border: 2px solid #7C3AED;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-}
-
-.editor-stage-overlay.selected .editor-handle {
-  display: block;
-}
-
-.editor-stage-overlay.editing .editor-handle {
-  display: none;
-}
-
-.editor-handle-nw,
-.editor-handle-ne,
-.editor-handle-sw,
-.editor-handle-se {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-}
-
-.editor-handle-nw { left: -6px; top: -6px; cursor: nwse-resize; }
-.editor-handle-ne { right: -6px; top: -6px; cursor: nesw-resize; }
-.editor-handle-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
-.editor-handle-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
-
-.editor-handle-w,
-.editor-handle-e {
-  width: 6px;
-  height: 20px;
-  border-radius: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  cursor: ew-resize;
-}
-
-.editor-handle-w { left: -4px; }
-.editor-handle-e { right: -4px; }
-
-.editor-position-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border-subtle);
-}
-
-.editor-position-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.editor-num-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.editor-num-field label {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
 .editor-num-input {
   padding: 4px 6px !important;
   font-size: 11.5px !important;
-}
-
-.editor-eyedropper-badge {
-  position: absolute;
-  z-index: 8;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background-color: rgba(15, 23, 42, 0.92);
-  color: #FFFFFF;
-  font-size: 10.5px;
-  font-weight: 700;
-  font-family: var(--font-family-mono);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  transform: translate(14px, 14px);
-}
-
-.editor-eyedropper-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid #FFFFFF;
 }
 
 .editor-color-picker-wrap {
@@ -952,42 +795,6 @@
   background-color: var(--accent-primary);
   color: #FFFFFF;
   border-color: var(--accent-primary);
-}
-
-.editor-pptx-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.editor-pptx-shapes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.editor-pptx-shape-card {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-}
-
-.editor-pptx-shape-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.editor-pptx-shape-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-primary);
 }
 
 .btn-xs {

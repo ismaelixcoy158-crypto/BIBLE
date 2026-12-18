@@ -19,20 +19,6 @@ class PreachingRepository {
     `).all();
   }
 
-  /**
-   * Obtiene una presentación con todas sus diapositivas
-   */
-  static _safeParseJsonArray(raw) {
-    if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-
   static _safeParseEditorScene(raw) {
     if (!raw) return null;
     if (typeof raw === 'object' && !Array.isArray(raw) && raw.engine) return raw;
@@ -50,16 +36,12 @@ class PreachingRepository {
   static _enrichSlideRow(s) {
     if (!s) return null;
     const editorScene = PreachingRepository._safeParseEditorScene(s.overlays_json);
-    const overlays = editorScene ? [] : PreachingRepository._safeParseJsonArray(s.overlays_json);
-    const pptShapes = PreachingRepository._safeParseJsonArray(s.ppt_shapes_json);
     const basePath = s.base_image_path || s.slide_image_path;
     return {
       ...s,
       base_image_path: basePath,
       editorScene,
-      overlays,
-      pptShapes,
-      isEdited: Boolean(editorScene || overlays.length > 0 || (basePath && s.slide_image_path !== basePath))
+      isEdited: Boolean(editorScene || (basePath && s.slide_image_path !== basePath))
     };
   }
 
@@ -68,7 +50,7 @@ class PreachingRepository {
     if (!preaching) return null;
 
     const rawSlides = this.db.prepare(`
-      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json, ppt_shapes_json
+      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       FROM preaching_slides 
       WHERE preaching_id = ? 
       ORDER BY slide_index ASC
@@ -84,7 +66,7 @@ class PreachingRepository {
 
   getSlide(preachingId, slideIndex) {
     const s = this.db.prepare(`
-      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json, ppt_shapes_json
+      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       FROM preaching_slides
       WHERE preaching_id = ? AND slide_index = ?
     `).get(preachingId, slideIndex);
@@ -105,9 +87,9 @@ class PreachingRepository {
 
     const insertSlideStmt = this.db.prepare(`
       INSERT INTO preaching_slides (
-        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json, ppt_shapes_json
+        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const createTransaction = this.db.transaction(() => {
@@ -127,8 +109,10 @@ class PreachingRepository {
       slides.forEach((slide, index) => {
         const imgPath = slide.imagePath || slide.slide_image_path || `slide_${index}.jpg`;
         const basePath = slide.baseImagePath || slide.base_image_path || imgPath;
-        const overlaysJson = slide.overlaysJson || (Array.isArray(slide.overlays) && slide.overlays.length ? JSON.stringify(slide.overlays) : null);
-        const pptShapesJson = slide.pptShapesJson || (Array.isArray(slide.pptShapes) && slide.pptShapes.length ? JSON.stringify(slide.pptShapes) : null);
+        const rawScene = slide.editorSceneJson !== undefined ? slide.editorSceneJson : slide.editorScene;
+        const editorSceneJson = rawScene
+          ? (typeof rawScene === 'object' ? JSON.stringify(rawScene) : rawScene)
+          : null;
         insertSlideStmt.run(
           preachingId,
           index,
@@ -137,8 +121,7 @@ class PreachingRepository {
           slide.title || slide.slide_title || null,
           slide.text || slide.slide_text || null,
           slide.notes || null,
-          overlaysJson,
-          pptShapesJson
+          editorSceneJson
         );
       });
 
@@ -176,7 +159,7 @@ class PreachingRepository {
   }
 
   /**
-   * Actualiza el contenido editable, imagen compuesta o formas de una diapositiva específica
+   * Actualiza el contenido editable, imagen compuesta o escena Fabric de una diapositiva específica
    */
   updateSlideContent(preachingId, slideIndex, fields = {}) {
     const existing = this.getSlide(preachingId, slideIndex);
@@ -191,12 +174,10 @@ class PreachingRepository {
     const slideTitle = fields.slideTitle !== undefined ? fields.slideTitle : existing.slide_title;
     const slideText = fields.slideText !== undefined ? fields.slideText : existing.slide_text;
     const notes = fields.notes !== undefined ? fields.notes : existing.notes;
-    const overlaysJson = fields.overlaysJson !== undefined
-      ? ((fields.overlaysJson && typeof fields.overlaysJson === 'object') ? JSON.stringify(fields.overlaysJson) : fields.overlaysJson)
+    const incomingScene = fields.editorSceneJson !== undefined ? fields.editorSceneJson : fields.overlaysJson;
+    const editorSceneJson = incomingScene !== undefined
+      ? ((incomingScene && typeof incomingScene === 'object') ? JSON.stringify(incomingScene) : incomingScene)
       : existing.overlays_json;
-    const pptShapesJson = fields.pptShapesJson !== undefined
-      ? (Array.isArray(fields.pptShapesJson) ? JSON.stringify(fields.pptShapesJson) : fields.pptShapesJson)
-      : existing.ppt_shapes_json;
 
     const tx = this.db.transaction(() => {
       this.db.prepare(`
@@ -206,8 +187,7 @@ class PreachingRepository {
             slide_title = ?,
             slide_text = ?,
             notes = ?,
-            overlays_json = ?,
-            ppt_shapes_json = ?
+            overlays_json = ?
         WHERE preaching_id = ? AND slide_index = ?
       `).run(
         slideImagePath,
@@ -215,8 +195,7 @@ class PreachingRepository {
         slideTitle,
         slideText,
         notes,
-        overlaysJson || null,
-        pptShapesJson || null,
+        editorSceneJson || null,
         preachingId,
         slideIndex
       );
@@ -237,9 +216,9 @@ class PreachingRepository {
     const deleteStmt = this.db.prepare('DELETE FROM preaching_slides WHERE preaching_id = ?');
     const insertStmt = this.db.prepare(`
       INSERT INTO preaching_slides (
-        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json, ppt_shapes_json
+        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const tx = this.db.transaction(() => {
@@ -247,7 +226,6 @@ class PreachingRepository {
       slides.forEach((slide, index) => {
         const imgPath = slide.imagePath || slide.slide_image_path || `slide_${index}.png`;
         const basePath = slide.baseImagePath || slide.base_image_path || imgPath;
-        const pptShapesJson = slide.pptShapesJson || (Array.isArray(slide.pptShapes) && slide.pptShapes.length ? JSON.stringify(slide.pptShapes) : null);
         insertStmt.run(
           preachingId,
           index,
@@ -256,8 +234,7 @@ class PreachingRepository {
           slide.title || slide.slide_title || null,
           slide.text || slide.slide_text || null,
           slide.notes || null,
-          null,
-          pptShapesJson
+          null
         );
       });
 
