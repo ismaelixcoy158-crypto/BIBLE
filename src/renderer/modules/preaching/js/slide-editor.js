@@ -35,6 +35,11 @@ export class PreachingSlideEditorModal {
     this.stageContainer = document.getElementById('editorStageContainer');
     this.stageBgImg = document.getElementById('editorStageBgImg');
     this.stageOverlaysLayer = document.getElementById('editorStageOverlays');
+    this.guideVertical = document.getElementById('editorGuideVertical');
+    this.guideHorizontal = document.getElementById('editorGuideHorizontal');
+    this.eyedropperBadge = document.getElementById('editorEyedropperBadge');
+    this.eyedropperDot = document.getElementById('editorEyedropperDot');
+    this.eyedropperHex = document.getElementById('editorEyedropperHex');
 
     // Controles de capas sobre imagen
     this.btnAddText = document.getElementById('btnEditorAddText');
@@ -46,26 +51,45 @@ export class PreachingSlideEditorModal {
     this.inputOverlayText = document.getElementById('inputOverlayText');
     this.selectOverlayBgMode = document.getElementById('selectOverlayBgMode');
     this.inputOverlayBgColor = document.getElementById('inputOverlayBgColor');
+    this.labelBgHex = document.getElementById('labelEditorBgHex');
+    this.rangeBgOpacity = document.getElementById('rangeOverlayBgOpacity');
+    this.labelBgOpacity = document.getElementById('labelEditorBgOpacity');
+    this.rangePadding = document.getElementById('rangeOverlayPadding');
+    this.labelPadding = document.getElementById('labelEditorPadding');
+    this.rangeRadius = document.getElementById('rangeOverlayRadius');
+    this.labelRadius = document.getElementById('labelEditorRadius');
     this.btnEyedropper = document.getElementById('btnEditorEyedropper');
     this.inputOverlayFontFamily = document.getElementById('selectOverlayFontFamily');
     this.inputOverlayFontSize = document.getElementById('rangeOverlayFontSize');
     this.labelFontSizeVal = document.getElementById('labelEditorFontSize');
     this.inputOverlayTextColor = document.getElementById('inputOverlayTextColor');
+    this.labelTextHex = document.getElementById('labelEditorTextHex');
+    this.slidePaletteWrap = document.getElementById('editorSlidePaletteWrap');
+    this.slidePaletteRow = document.getElementById('editorSlidePaletteRow');
     this.btnToggleBold = document.getElementById('btnEditorBold');
     this.btnToggleItalic = document.getElementById('btnEditorItalic');
     this.btnToggleShadow = document.getElementById('btnEditorShadow');
+    this.btnDuplicateOverlay = document.getElementById('btnEditorDuplicate');
+    this.btnBringFront = document.getElementById('btnEditorBringFront');
     this.btnDeleteOverlay = document.getElementById('btnEditorDeleteOverlay');
     this.alignButtons = Array.from(document.querySelectorAll('.editor-align-btn'));
     this.swatchButtons = Array.from(document.querySelectorAll('.editor-color-swatch'));
+    this.inputPosX = document.getElementById('inputOverlayPosX');
+    this.inputPosY = document.getElementById('inputOverlayPosY');
+    this.inputWidth = document.getElementById('inputOverlayWidth');
+    this.posButtons = Array.from(document.querySelectorAll('.editor-pos-btn'));
 
     // Sección PPTX y metadatos / notas
     this.pptxShapesSection = document.getElementById('editorPptxShapesSection');
     this.pptxShapesList = document.getElementById('editorPptxShapesList');
+    this.btnConvertAllPptx = document.getElementById('btnEditorConvertAllPptx');
     this.inputSlideTitle = document.getElementById('inputEditorSlideTitle');
     this.inputSlideText = document.getElementById('inputEditorSlideText');
     this.inputSlideNotes = document.getElementById('inputEditorSlideNotes');
 
     this._dragState = null;
+    this._editingOverlayId = null;
+    this._suppressNextStageClick = false;
     this._stageResizeObserver = null;
     this.bindEvents();
   }
@@ -83,13 +107,49 @@ export class PreachingSlideEditorModal {
 
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen()) return;
+
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (this.isEyedropperActive) {
+        if (this._editingOverlayId) {
+          this.exitInlineEdit();
+        } else if (this.isEyedropperActive) {
           this.setEyedropperActive(false);
         } else {
           this.close();
         }
+        return;
+      }
+
+      // Si está escribiendo dentro de un cuadro o input, no interferir con atajos del lienzo
+      if (this._editingOverlayId || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        return;
+      }
+
+      const ov = this.getSelectedOverlay();
+      if (!ov) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        this.duplicateSelectedOverlay();
+        return;
+      }
+
+      const step = e.shiftKey ? 2 : 0.5;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.updateActiveOverlay({ xPct: Number(Math.max(0, ov.xPct - step).toFixed(2)) });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.updateActiveOverlay({ xPct: Number(Math.min(95, ov.xPct + step).toFixed(2)) });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.updateActiveOverlay({ yPct: Number(Math.max(0, ov.yPct - step).toFixed(2)) });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.updateActiveOverlay({ yPct: Number(Math.min(95, ov.yPct + step).toFixed(2)) });
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        this.btnDeleteOverlay?.click();
       }
     });
 
@@ -107,12 +167,35 @@ export class PreachingSlideEditorModal {
       this.setEyedropperActive(!this.isEyedropperActive);
     });
 
+    this.stageContainer?.addEventListener('pointermove', (e) => {
+      if (!this.isEyedropperActive || !this.eyedropperBadge) return;
+      const rect = this.stageContainer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
+      const sampled = this.sampleColorAtPercent((relX / rect.width) * 100, (relY / rect.height) * 100);
+      this.eyedropperBadge.style.display = 'inline-flex';
+      this.eyedropperBadge.style.left = `${Math.max(0, Math.min(rect.width - 96, relX))}px`;
+      this.eyedropperBadge.style.top = `${Math.max(0, Math.min(rect.height - 34, relY))}px`;
+      if (this.eyedropperDot) this.eyedropperDot.style.backgroundColor = sampled.hex;
+      if (this.eyedropperHex) this.eyedropperHex.textContent = sampled.hex;
+    });
+
+    this.stageContainer?.addEventListener('pointerleave', () => {
+      if (this.eyedropperBadge) this.eyedropperBadge.style.display = 'none';
+    });
+
     this.stageContainer?.addEventListener('click', (e) => {
+      if (this._suppressNextStageClick) {
+        this._suppressNextStageClick = false;
+        return;
+      }
       if (this.isEyedropperActive) {
         this.pickColorFromStageEvent(e);
         return;
       }
       if (e.target === this.stageContainer || e.target === this.stageBgImg || e.target === this.stageOverlaysLayer) {
+        this._editingOverlayId = null;
         this.selectedOverlayId = null;
         this.syncOverlayInspector();
         this.renderStageOverlays();
@@ -132,14 +215,42 @@ export class PreachingSlideEditorModal {
       this.updateActiveOverlay(patch);
     });
 
-    this.inputOverlayBgColor?.addEventListener('input', () => {
+    const handleBgColorPick = () => {
       const ov = this.getSelectedOverlay();
-      const patch = { bgColor: this.inputOverlayBgColor.value };
+      const val = String(this.inputOverlayBgColor.value || '#0F172A').toUpperCase();
+      const patch = { bgColor: val };
       if (ov && ov.bgMode === 'transparent') {
         patch.bgMode = 'solid';
         patch.bgOpacity = 100;
       }
       this.updateActiveOverlay(patch);
+    };
+    this.inputOverlayBgColor?.addEventListener('input', handleBgColorPick);
+    this.inputOverlayBgColor?.addEventListener('change', handleBgColorPick);
+
+    this.rangeBgOpacity?.addEventListener('input', () => {
+      const ov = this.getSelectedOverlay();
+      const op = Number(this.rangeBgOpacity.value);
+      if (this.labelBgOpacity) this.labelBgOpacity.textContent = `${op}%`;
+      const patch = { bgOpacity: op };
+      if (op > 0 && ov && ov.bgMode === 'transparent') {
+        patch.bgMode = op < 98 ? 'pill' : 'solid';
+      } else if (op === 0 && ov) {
+        patch.bgMode = 'transparent';
+      }
+      this.updateActiveOverlay(patch);
+    });
+
+    this.rangePadding?.addEventListener('input', () => {
+      const val = Number(this.rangePadding.value) || 18;
+      if (this.labelPadding) this.labelPadding.textContent = `${val}px`;
+      this.updateActiveOverlay({ padding: val });
+    });
+
+    this.rangeRadius?.addEventListener('input', () => {
+      const val = Number(this.rangeRadius.value) || 0;
+      if (this.labelRadius) this.labelRadius.textContent = `${val}px`;
+      this.updateActiveOverlay({ borderRadius: val });
     });
 
     this.inputOverlayFontFamily?.addEventListener('change', () => {
@@ -152,9 +263,12 @@ export class PreachingSlideEditorModal {
       this.updateActiveOverlay({ fontSize: size });
     });
 
-    this.inputOverlayTextColor?.addEventListener('input', () => {
-      this.updateActiveOverlay({ textColor: this.inputOverlayTextColor.value });
-    });
+    const handleTextColorPick = () => {
+      const val = String(this.inputOverlayTextColor.value || '#FFFFFF').toUpperCase();
+      this.updateActiveOverlay({ textColor: val });
+    };
+    this.inputOverlayTextColor?.addEventListener('input', handleTextColorPick);
+    this.inputOverlayTextColor?.addEventListener('change', handleTextColorPick);
 
     this.swatchButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -188,6 +302,45 @@ export class PreachingSlideEditorModal {
         const align = btn.dataset.align || 'center';
         this.updateActiveOverlay({ align });
       });
+    });
+
+    this.inputPosX?.addEventListener('input', () => {
+      const ov = this.getSelectedOverlay();
+      if (!ov) return;
+      const val = Number(this.inputPosX.value);
+      if (Number.isFinite(val)) {
+        this.updateActiveOverlay({ xPct: Number(Math.max(0, Math.min(95, val)).toFixed(2)) });
+      }
+    });
+
+    this.inputPosY?.addEventListener('input', () => {
+      const ov = this.getSelectedOverlay();
+      if (!ov) return;
+      const val = Number(this.inputPosY.value);
+      if (Number.isFinite(val)) {
+        this.updateActiveOverlay({ yPct: Number(Math.max(0, Math.min(95, val)).toFixed(2)) });
+      }
+    });
+
+    this.inputWidth?.addEventListener('input', () => {
+      const ov = this.getSelectedOverlay();
+      if (!ov) return;
+      const val = Number(this.inputWidth.value);
+      if (Number.isFinite(val)) {
+        this.updateActiveOverlay({ wPct: Number(Math.max(10, Math.min(100 - ov.xPct, val)).toFixed(2)) });
+      }
+    });
+
+    this.posButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.applyQuickPosition(btn.dataset.pos);
+      });
+    });
+
+    this.btnDuplicateOverlay?.addEventListener('click', () => this.duplicateSelectedOverlay());
+    this.btnBringFront?.addEventListener('click', () => this.bringSelectedToFront());
+    this.btnConvertAllPptx?.addEventListener('click', () => {
+      this.pptShapes.forEach((shape) => this.convertPptxShapeToOverlay(shape));
     });
 
     this.btnDeleteOverlay?.addEventListener('click', () => {
@@ -264,14 +417,57 @@ export class PreachingSlideEditorModal {
     // Cargar siempre la imagen base original sin editar para permitir edición limpia y muestreo exacto de color
     const baseSrc = slide.base_image_url || slide.image_url || '';
     await this.loadBaseImageIntoCanvas(baseSrc);
+    this.renderSlidePalette();
     this.renderStageOverlays();
   }
 
   close() {
     if (!this.modalEl) return;
     this._dragState = null;
+    this._editingOverlayId = null;
+    this._suppressNextStageClick = false;
+    this.hideSnapGuides();
     this.setEyedropperActive(false);
     this.modalEl.style.display = 'none';
+  }
+
+  hideSnapGuides() {
+    if (this.guideVertical) this.guideVertical.style.display = 'none';
+    if (this.guideHorizontal) this.guideHorizontal.style.display = 'none';
+  }
+
+  applyQuickPosition(posKey) {
+    const ov = this.getSelectedOverlay();
+    if (!ov) return;
+
+    const stageRect = this.stageContainer?.getBoundingClientRect();
+    const boxEl = this.stageOverlaysLayer?.querySelector(`[data-overlay-id="${ov.id}"]`);
+    const boxRect = boxEl?.getBoundingClientRect();
+    const boxHPct = (stageRect?.height && boxRect?.height)
+      ? (boxRect.height / stageRect.height) * 100
+      : 14;
+
+    if (posKey === 'left') {
+      this.updateActiveOverlay({ xPct: 4 });
+    } else if (posKey === 'center-h') {
+      this.updateActiveOverlay({ xPct: Number(Math.max(0, 50 - (ov.wPct || 68) / 2).toFixed(2)) });
+    } else if (posKey === 'right') {
+      this.updateActiveOverlay({ xPct: Number(Math.max(0, 96 - (ov.wPct || 68)).toFixed(2)) });
+    } else if (posKey === 'top') {
+      this.updateActiveOverlay({ yPct: 6 });
+    } else if (posKey === 'center-v') {
+      this.updateActiveOverlay({ yPct: Number(Math.max(0, Math.min(92, 50 - boxHPct / 2)).toFixed(2)) });
+    } else if (posKey === 'bottom') {
+      this.updateActiveOverlay({ yPct: Number(Math.max(6, Math.min(92, 94 - boxHPct)).toFixed(2)) });
+    }
+  }
+
+  exitInlineEdit() {
+    if (!this._editingOverlayId) return;
+    this._editingOverlayId = null;
+    this.renderStageOverlays();
+    this.renderLayerList();
+    this.syncOverlayInspector();
   }
 
   async loadBaseImageIntoCanvas(imageUrl) {
@@ -328,12 +524,72 @@ export class PreachingSlideEditorModal {
 
   setEyedropperActive(active) {
     this.isEyedropperActive = Boolean(active);
+    if (!this.isEyedropperActive && this.eyedropperBadge) {
+      this.eyedropperBadge.style.display = 'none';
+    }
     if (this.stageContainer) {
       this.stageContainer.classList.toggle('eyedropper-active', this.isEyedropperActive);
     }
     if (this.btnEyedropper) {
       this.btnEyedropper.classList.toggle('active', this.isEyedropperActive);
     }
+  }
+
+  extractSlidePaletteColors(maxColors = 6) {
+    if (!this.baseImageLoaded) return [];
+    const counts = new Map();
+    try {
+      const cols = 16;
+      const rows = 9;
+      for (let r = 1; r < rows; r++) {
+        for (let c = 1; c < cols; c++) {
+          const px = Math.round((c / cols) * 1919);
+          const py = Math.round((r / rows) * 1079);
+          const d = this.stageCtx.getImageData(px, py, 1, 1).data;
+          // Cuantizar levemente para agrupar gradientes cercanos
+          const qr = Math.min(255, Math.round(d[0] / 8) * 8);
+          const qg = Math.min(255, Math.round(d[1] / 8) * 8);
+          const qb = Math.min(255, Math.round(d[2] / 8) * 8);
+          const toHex = (v) => v.toString(16).padStart(2, '0').toUpperCase();
+          const hex = `#${toHex(qr)}${toHex(qg)}${toHex(qb)}`;
+          counts.set(hex, (counts.get(hex) || 0) + 1);
+        }
+      }
+      return Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, maxColors)
+        .map(([hex]) => hex);
+    } catch {
+      return [];
+    }
+  }
+
+  renderSlidePalette() {
+    if (!this.slidePaletteWrap || !this.slidePaletteRow) return;
+    this.slidePaletteRow.innerHTML = '';
+    const colors = this.extractSlidePaletteColors(6);
+    if (!colors.length) {
+      this.slidePaletteWrap.style.display = 'none';
+      return;
+    }
+
+    this.slidePaletteWrap.style.display = 'flex';
+    colors.forEach((hex) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'editor-color-swatch';
+      sw.style.background = hex;
+      sw.title = `${hex} — Clic: usar como fondo/parche | Alt+Clic: color de letra`;
+      sw.addEventListener('click', (e) => {
+        if (e.altKey) {
+          if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = hex;
+          this.updateActiveOverlay({ textColor: hex });
+        } else {
+          this.updateActiveOverlay({ bgColor: hex, bgMode: 'solid', bgOpacity: 100 });
+        }
+      });
+      this.slidePaletteRow.appendChild(sw);
+    });
   }
 
   pickColorFromStageEvent(e) {
@@ -429,6 +685,54 @@ export class PreachingSlideEditorModal {
     this.syncOverlayInspector();
   }
 
+  convertPptxShapeToOverlay(shape) {
+    if (!shape) return;
+    const xPct = Number.isFinite(Number(shape.xPct)) ? Math.max(2, Math.min(85, Number(shape.xPct))) : 12;
+    const yPct = Number.isFinite(Number(shape.yPct)) ? Math.max(2, Math.min(85, Number(shape.yPct))) : 25;
+    const wPct = Number.isFinite(Number(shape.wPct)) ? Math.max(18, Math.min(94, Number(shape.wPct))) : 76;
+    const sampleX = Math.max(0.5, xPct - 0.5);
+    const sampleY = Math.max(0.5, yPct - 0.5);
+    const probe = this.sampleColorAtPercent(sampleX, sampleY);
+
+    return this.addOverlay({
+      text: shape.text || '',
+      xPct,
+      yPct,
+      wPct,
+      fontSize: shape.isTitle ? 58 : 44,
+      align: shape.isTitle ? 'center' : 'left',
+      bgMode: 'solid',
+      bgColor: probe.hex,
+      textColor: shape.fontColor || (probe.isLight ? '#0F172A' : '#FFFFFF')
+    });
+  }
+
+  duplicateSelectedOverlay() {
+    const ov = this.getSelectedOverlay();
+    if (!ov) return null;
+    const copy = {
+      ...ov,
+      id: `ov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      xPct: Number(Math.min(88, (Number(ov.xPct) || 16) + 3).toFixed(2)),
+      yPct: Number(Math.min(88, (Number(ov.yPct) || 34) + 5).toFixed(2))
+    };
+    this.overlays.push(copy);
+    this.selectedOverlayId = copy.id;
+    this.renderLayerList();
+    this.renderStageOverlays();
+    this.syncOverlayInspector();
+    return copy;
+  }
+
+  bringSelectedToFront() {
+    const idx = this.overlays.findIndex(o => o.id === this.selectedOverlayId);
+    if (idx < 0 || idx === this.overlays.length - 1) return;
+    const [moved] = this.overlays.splice(idx, 1);
+    this.overlays.push(moved);
+    this.renderLayerList();
+    this.renderStageOverlays();
+  }
+
   renderPptxShapesEditor() {
     if (!this.pptxShapesSection || !this.pptxShapesList) return;
     this.pptxShapesList.innerHTML = '';
@@ -453,28 +757,11 @@ export class PreachingSlideEditorModal {
 
       const btnCover = document.createElement('button');
       btnCover.type = 'button';
-      btnCover.className = 'btn btn-xs btn-secondary';
-      btnCover.textContent = 'Parchear en imagen';
-      btnCover.title = 'Coloca un parche del color de fondo con este texto sobre la diapositiva';
+      btnCover.className = 'btn btn-xs btn-primary';
+      btnCover.textContent = 'Editar en lienzo (Canva)';
+      btnCover.title = 'Coloca un parche del color de fondo con este texto sobre la diapositiva para moverlo, cambiar color o tipografía';
       btnCover.addEventListener('click', () => {
-        const xPct = Number.isFinite(Number(shape.xPct)) ? Math.max(2, Math.min(85, Number(shape.xPct))) : 12;
-        const yPct = Number.isFinite(Number(shape.yPct)) ? Math.max(2, Math.min(85, Number(shape.yPct))) : 25;
-        const wPct = Number.isFinite(Number(shape.wPct)) ? Math.max(18, Math.min(94, Number(shape.wPct))) : 76;
-        const sampleX = Math.max(0.5, xPct - 0.5);
-        const sampleY = Math.max(0.5, yPct - 0.5);
-        const probe = this.sampleColorAtPercent(sampleX, sampleY);
-
-        this.addOverlay({
-          text: shape.text || '',
-          xPct,
-          yPct,
-          wPct,
-          fontSize: shape.isTitle ? 58 : 44,
-          align: shape.isTitle ? 'center' : 'left',
-          bgMode: 'solid',
-          bgColor: probe.hex,
-          textColor: shape.fontColor || (probe.isLight ? '#0F172A' : '#FFFFFF')
-        });
+        this.convertPptxShapeToOverlay(this.pptShapes[idx] || shape);
       });
 
       header.appendChild(label);
@@ -541,11 +828,32 @@ export class PreachingSlideEditorModal {
       this.inputOverlayText.value = ov.text;
     }
     if (this.selectOverlayBgMode) this.selectOverlayBgMode.value = ov.bgMode || 'transparent';
-    if (this.inputOverlayBgColor) this.inputOverlayBgColor.value = ov.bgColor || '#0F172A';
+    const bgHex = String(ov.bgColor || '#0F172A').toUpperCase();
+    if (this.inputOverlayBgColor) this.inputOverlayBgColor.value = bgHex;
+    if (this.labelBgHex) this.labelBgHex.textContent = bgHex;
+
+    const bgOp = Number.isFinite(Number(ov.bgOpacity)) ? Number(ov.bgOpacity) : (ov.bgMode === 'solid' ? 100 : ov.bgMode === 'pill' ? 84 : 0);
+    if (this.rangeBgOpacity) this.rangeBgOpacity.value = String(bgOp);
+    if (this.labelBgOpacity) this.labelBgOpacity.textContent = `${bgOp}%`;
+
+    const pad = Number.isFinite(Number(ov.padding)) ? Number(ov.padding) : 18;
+    if (this.rangePadding) this.rangePadding.value = String(pad);
+    if (this.labelPadding) this.labelPadding.textContent = `${pad}px`;
+
+    const rad = Number.isFinite(Number(ov.borderRadius)) ? Number(ov.borderRadius) : 12;
+    if (this.rangeRadius) this.rangeRadius.value = String(rad);
+    if (this.labelRadius) this.labelRadius.textContent = `${rad}px`;
+
     if (this.inputOverlayFontFamily) this.inputOverlayFontFamily.value = ov.fontFamily || 'sans';
     if (this.inputOverlayFontSize) this.inputOverlayFontSize.value = String(ov.fontSize || 48);
     if (this.labelFontSizeVal) this.labelFontSizeVal.textContent = `${ov.fontSize || 48}px`;
-    if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = ov.textColor || '#FFFFFF';
+
+    const txtHex = String(ov.textColor || '#FFFFFF').toUpperCase();
+    if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = txtHex;
+    if (this.labelTextHex) this.labelTextHex.textContent = txtHex;
+    this.swatchButtons.forEach((btn) => {
+      btn.classList.toggle('active', String(btn.dataset.color || '').toUpperCase() === txtHex);
+    });
 
     this.btnToggleBold?.classList.toggle('active', ov.fontWeight === '700');
     this.btnToggleItalic?.classList.toggle('active', ov.fontStyle === 'italic');
@@ -553,6 +861,16 @@ export class PreachingSlideEditorModal {
     this.alignButtons.forEach(btn => {
       btn.classList.toggle('active', (btn.dataset.align || 'center') === (ov.align || 'center'));
     });
+
+    if (this.inputPosX && document.activeElement !== this.inputPosX) {
+      this.inputPosX.value = String(Number(ov.xPct ?? 16).toFixed(1));
+    }
+    if (this.inputPosY && document.activeElement !== this.inputPosY) {
+      this.inputPosY.value = String(Number(ov.yPct ?? 34).toFixed(1));
+    }
+    if (this.inputWidth && document.activeElement !== this.inputWidth) {
+      this.inputWidth.value = String(Number(ov.wPct ?? 68).toFixed(1));
+    }
   }
 
   static getCssFontFamily(key) {
@@ -579,8 +897,9 @@ export class PreachingSlideEditorModal {
     const scale = stageWidth / 1920;
 
     this.overlays.forEach((ov) => {
+      const isEditingThis = this._editingOverlayId === ov.id;
       const box = document.createElement('div');
-      box.className = `editor-stage-overlay ${ov.id === this.selectedOverlayId ? 'selected' : ''}`;
+      box.className = `editor-stage-overlay ${ov.id === this.selectedOverlayId ? 'selected' : ''} ${isEditingThis ? 'editing' : ''}`.trim();
       box.dataset.overlayId = ov.id;
       box.style.left = `${ov.xPct}%`;
       box.style.top = `${ov.yPct}%`;
@@ -608,40 +927,103 @@ export class PreachingSlideEditorModal {
       const content = document.createElement('div');
       content.className = 'editor-stage-overlay-text';
       content.textContent = ov.text || '';
+      if (isEditingThis) {
+        content.contentEditable = 'true';
+        content.spellcheck = false;
+      }
       box.appendChild(content);
 
-      const resizeHandle = document.createElement('div');
-      resizeHandle.className = 'editor-overlay-resize-handle';
-      resizeHandle.title = 'Arrastra para ajustar ancho';
-      box.appendChild(resizeHandle);
+      const handles = [
+        { cls: 'editor-handle-nw', mode: 'nw', title: 'Escalar texto y cuadro' },
+        { cls: 'editor-handle-ne', mode: 'ne', title: 'Escalar texto y cuadro' },
+        { cls: 'editor-handle-sw', mode: 'sw', title: 'Escalar texto y cuadro' },
+        { cls: 'editor-handle-se', mode: 'se', title: 'Escalar texto y cuadro' },
+        { cls: 'editor-handle-w', mode: 'w', title: 'Ajustar ancho izquierdo' },
+        { cls: 'editor-handle-e', mode: 'e', title: 'Ajustar ancho derecho' }
+      ];
+      handles.forEach((h) => {
+        const handleEl = document.createElement('div');
+        handleEl.className = `editor-handle ${h.cls}`;
+        handleEl.dataset.resizeMode = h.mode;
+        handleEl.title = h.title;
+        box.appendChild(handleEl);
+      });
+
+      if (isEditingThis) {
+        content.addEventListener('input', () => {
+          const rawText = content.innerText.replace(/\r/g, '');
+          ov.text = rawText;
+          if (this.inputOverlayText && this.inputOverlayText.value !== rawText) {
+            this.inputOverlayText.value = rawText;
+          }
+          this.renderLayerList();
+        });
+        content.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.exitInlineEdit();
+            return;
+          }
+          e.stopPropagation();
+        });
+        content.addEventListener('pointerdown', (e) => e.stopPropagation());
+      }
 
       box.addEventListener('pointerdown', (e) => {
         if (this.isEyedropperActive) return;
         e.stopPropagation();
+
+        if (this._editingOverlayId === ov.id) {
+          return;
+        }
+        if (this._editingOverlayId && this._editingOverlayId !== ov.id) {
+          this._editingOverlayId = null;
+        }
+
+        const handleMode = e.target?.dataset?.resizeMode || null;
         this.selectedOverlayId = ov.id;
         this.renderLayerList();
         this.syncOverlayInspector();
         Array.from(this.stageOverlaysLayer.children).forEach((el) => {
           el.classList.toggle('selected', el.dataset.overlayId === ov.id);
+          el.classList.remove('editing');
         });
 
-        const mode = e.target === resizeHandle ? 'resize' : 'move';
         this._dragState = {
-          mode,
+          mode: handleMode || 'move',
           overlayId: ov.id,
+          boxEl: box,
           startX: e.clientX,
           startY: e.clientY,
+          moved: false,
           origXPct: ov.xPct,
           origYPct: ov.yPct,
-          origWPct: ov.wPct
+          origWPct: ov.wPct,
+          origFontSize: ov.fontSize || 48
         };
       });
 
       box.addEventListener('dblclick', (e) => {
+        if (this.isEyedropperActive) return;
         e.stopPropagation();
+        this._dragState = null;
         this.selectedOverlayId = ov.id;
+        this._editingOverlayId = ov.id;
         this.syncOverlayInspector();
-        this.inputOverlayText?.focus();
+        this.renderStageOverlays();
+        const editable = this.stageOverlaysLayer.querySelector(`[data-overlay-id="${ov.id}"] .editor-stage-overlay-text`);
+        if (editable) {
+          editable.focus();
+          try {
+            const range = document.createRange();
+            range.selectNodeContents(editable);
+            range.collapse(false);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          } catch {}
+        }
       });
 
       this.stageOverlaysLayer.appendChild(box);
@@ -653,24 +1035,95 @@ export class PreachingSlideEditorModal {
     const rect = this.stageContainer.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    const ov = this.overlays.find(o => o.id === this._dragState.overlayId);
-    if (!ov) return;
+    const st = this._dragState;
+    const ov = this.overlays.find(o => o.id === st.overlayId);
+    if (!ov || !st.boxEl) return;
 
-    const dxPct = ((e.clientX - this._dragState.startX) / rect.width) * 100;
-    const dyPct = ((e.clientY - this._dragState.startY) / rect.height) * 100;
-
-    if (this._dragState.mode === 'move') {
-      ov.xPct = Number(Math.max(0, Math.min(95, this._dragState.origXPct + dxPct)).toFixed(2));
-      ov.yPct = Number(Math.max(0, Math.min(95, this._dragState.origYPct + dyPct)).toFixed(2));
-    } else {
-      ov.wPct = Number(Math.max(10, Math.min(100 - ov.xPct, this._dragState.origWPct + dxPct)).toFixed(2));
+    const dxPx = e.clientX - st.startX;
+    const dyPx = e.clientY - st.startY;
+    if (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2) {
+      st.moved = true;
     }
 
-    this.renderStageOverlays();
+    const dxPct = (dxPx / rect.width) * 100;
+    const dyPct = (dyPx / rect.height) * 100;
+    const scale = rect.width / 1920;
+
+    if (st.mode === 'move') {
+      let nextX = Math.max(0, Math.min(96 - Math.min(40, ov.wPct), st.origXPct + dxPct));
+      let nextY = Math.max(0, Math.min(95, st.origYPct + dyPct));
+
+      // Guías magnéticas de centrado horizontal y vertical estilo Canva (±1.2%)
+      const boxRect = st.boxEl.getBoundingClientRect();
+      const boxHPct = (boxRect.height / rect.height) * 100;
+      const centerX = nextX + ov.wPct / 2;
+      const centerY = nextY + boxHPct / 2;
+
+      if (Math.abs(centerX - 50) <= 1.2) {
+        nextX = Math.max(0, 50 - ov.wPct / 2);
+        if (this.guideVertical) this.guideVertical.style.display = 'block';
+      } else if (this.guideVertical) {
+        this.guideVertical.style.display = 'none';
+      }
+
+      if (Math.abs(centerY - 50) <= 1.2) {
+        nextY = Math.max(0, 50 - boxHPct / 2);
+        if (this.guideHorizontal) this.guideHorizontal.style.display = 'block';
+      } else if (this.guideHorizontal) {
+        this.guideHorizontal.style.display = 'none';
+      }
+
+      ov.xPct = Number(nextX.toFixed(2));
+      ov.yPct = Number(nextY.toFixed(2));
+      st.boxEl.style.left = `${ov.xPct}%`;
+      st.boxEl.style.top = `${ov.yPct}%`;
+    } else if (st.mode === 'e') {
+      ov.wPct = Number(Math.max(10, Math.min(100 - ov.xPct, st.origWPct + dxPct)).toFixed(2));
+      st.boxEl.style.width = `${ov.wPct}%`;
+    } else if (st.mode === 'w') {
+      const rightEdge = st.origXPct + st.origWPct;
+      const nextX = Math.max(0, Math.min(rightEdge - 10, st.origXPct + dxPct));
+      ov.xPct = Number(nextX.toFixed(2));
+      ov.wPct = Number((rightEdge - nextX).toFixed(2));
+      st.boxEl.style.left = `${ov.xPct}%`;
+      st.boxEl.style.width = `${ov.wPct}%`;
+    } else {
+      // Esquinas: escalar ancho y tamaño de letra proporcionalmente como Canva
+      let nextW = st.origWPct;
+      let nextX = st.origXPct;
+      if (st.mode === 'se' || st.mode === 'ne') {
+        nextW = Math.max(12, Math.min(100 - st.origXPct, st.origWPct + dxPct));
+      } else {
+        const rightEdge = st.origXPct + st.origWPct;
+        nextX = Math.max(0, Math.min(rightEdge - 12, st.origXPct + dxPct));
+        nextW = rightEdge - nextX;
+      }
+      const ratio = nextW / Math.max(10, st.origWPct);
+      const scaledFont = Math.round(Math.max(18, Math.min(160, st.origFontSize * ratio)));
+      ov.xPct = Number(nextX.toFixed(2));
+      ov.wPct = Number(nextW.toFixed(2));
+      ov.fontSize = scaledFont;
+
+      st.boxEl.style.left = `${ov.xPct}%`;
+      st.boxEl.style.width = `${ov.wPct}%`;
+      st.boxEl.style.fontSize = `${Math.max(8, scaledFont * scale)}px`;
+      if (this.inputOverlayFontSize) this.inputOverlayFontSize.value = String(Math.min(130, Math.max(22, scaledFont)));
+      if (this.labelFontSizeVal) this.labelFontSizeVal.textContent = `${scaledFont}px`;
+    }
+
+    if (this.inputPosX) this.inputPosX.value = String(Number(ov.xPct).toFixed(1));
+    if (this.inputPosY) this.inputPosY.value = String(Number(ov.yPct).toFixed(1));
+    if (this.inputWidth) this.inputWidth.value = String(Number(ov.wPct).toFixed(1));
   }
 
   handlePointerUp() {
+    if (this._dragState?.moved) {
+      this._suppressNextStageClick = true;
+      this.renderLayerList();
+      this.syncOverlayInspector();
+    }
     this._dragState = null;
+    this.hideSnapGuides();
   }
 
   wrapTextLines(ctx, text, maxWidth) {
