@@ -58,7 +58,8 @@ export class PreachingController {
     this.btnDownloadLibreOffice = document.getElementById('btnDownloadLibreOffice');
 
     this.slideEditorModal = new PreachingSlideEditorModal({
-      onSaved: (result) => this.handleSlideEdited(result)
+      onSaved: (result) => this.handleSlideEdited(result),
+      onExternalSync: (updated) => this.handlePresentationSynced(updated)
     });
 
     this.init();
@@ -590,6 +591,28 @@ export class PreachingController {
         this.prev();
       }
     });
+
+    // Sincronización automática desde LibreOffice Impress al guardar Ctrl+S
+    if (window.bibleAPI?.preaching?.onPresentationSynced) {
+      window.bibleAPI.preaching.onPresentationSynced((updated) => {
+        this.handlePresentationSynced(updated);
+      });
+    }
+  }
+
+  handlePresentationSynced(updatedPres) {
+    if (!updatedPres || this.currentPreaching?.id !== updatedPres.id) return;
+    this.currentPreaching = updatedPres;
+    const total = updatedPres.slides?.length || 0;
+    this.activeSlideIndex = Math.max(0, Math.min(total - 1, this.activeSlideIndex));
+    this.renderSlides(updatedPres.slides || []);
+    this.updateIndicator();
+    if (this.isProjecting && typeof this.projectedSlideIndex === 'number') {
+      this.projectedSlideIndex = Math.max(0, Math.min(total - 1, this.projectedSlideIndex));
+      this.highlightProjectedSlideCard(this.projectedSlideIndex);
+      const cards = this.slidesContainer.querySelectorAll('.deck-slide-card');
+      cards.forEach((card, idx) => card.classList.toggle('active', idx === this.activeSlideIndex));
+    }
   }
 
   openSlideEditor(slideIndex = this.activeSlideIndex) {

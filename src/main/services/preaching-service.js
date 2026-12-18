@@ -367,7 +367,244 @@ class PreachingService {
   }
 
   /**
-   * Edita una diapositiva existente (texto de PowerPoint/XML, texto visual sobre imagen con parches, título/notas)
+   * Obtiene la escena editable real de una diapositiva (objetos PowerPoint reales vía pptxtojson MIT o escena Fabric guardada)
+   */
+  async getSlideEditorScene(preachingId, slideIndex) {
+    this.init();
+    const id = Number(preachingId);
+    const idx = Number(slideIndex);
+    const preaching = this.getById(id);
+    if (!preaching) throw new Error('Presentación no encontrada.');
+    const slide = preaching.slides?.[idx];
+    if (!slide) throw new Error(`Diapositiva #${idx + 1} no encontrada.`);
+
+    const { folderAbs } = this.resolveSlideFolder(id, slide);
+    const originalPptxPath = path.join(folderAbs, 'original.pptx');
+    const hasPptxFile = fs.existsSync(originalPptxPath);
+    const hasLibreOffice = Boolean(PresentationConverter.findLibreOfficeExecutable());
+
+    // 1. Si ya fue editada con el editor vectorial Fabric.js, devolver la escena guardada tal cual
+    if (slide.editorScene && slide.editorScene.engine === 'fabric-v1') {
+      return {
+        mode: 'fabric-saved',
+        hasPptxFile,
+        hasLibreOffice,
+        baseImageUrl: slide.base_image_url || slide.image_url || null,
+        imageUrl: slide.image_url || null,
+        scene: slide.editorScene
+      };
+    }
+
+    // 2. Si es una presentación PowerPoint (.pptx), extraer sus objetos reales nativos (sin parches)
+    if (hasPptxFile) {
+      try {
+        const extracted = await PresentationConverter.extractPptxScene(originalPptxPath, idx);
+        if (extracted && extracted.slide) {
+          return {
+            mode: 'pptx-scene',
+            hasPptxFile: true,
+            hasLibreOffice,
+            baseImageUrl: slide.base_image_url || slide.image_url || null,
+            imageUrl: slide.image_url || null,
+            scene: {
+              engine: 'fabric-v1',
+              width: extracted.width,
+              height: extracted.height,
+              themeColors: extracted.themeColors || [],
+              usedFonts: extracted.usedFonts || [],
+              fill: extracted.slide.fill,
+              objects: extracted.slide.objects || [],
+              legacyOverlays: slide.overlays || []
+            }
+          };
+        }
+      } catch (err) {
+        console.warn('[PreachingService] No se pudo extraer escena vectorial pptxtojson, usando imagen base:', err.message);
+      }
+    }
+
+    // 3. Presentación PDF / imágenes: cargar imagen base limpia + objetos editables libres encima
+    return {
+      mode: 'image-scene',
+      hasPptxFile,
+      hasLibreOffice,
+      baseImageUrl: slide.base_image_url || slide.image_url || null,
+      imageUrl: slide.image_url || null,
+      scene: {
+        engine: 'fabric-v1',
+        width: 1920,
+        height: 1080,
+        themeColors: ['#FFFFFF', '#FACC15', '#38BDF8', '#2563EB', '#10B981', '#0F172A'],
+        fill: { type: 'image-ref', url: slide.base_image_url || slide.image_url || null },
+        objects: [],
+        legacyOverlays: slide.overlays || []
+      }
+    };
+  }
+
+  /**
+   * Permite seleccionar una imagen desde el equipo para insertarla libremente dentro del lienzo estilo PowerPoint
+   */
+  async pickEditorImage() {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: 'Insertar Imagen en Diapositiva',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'] }
+      ]
+    });
+    if (canceled || !filePaths || !filePaths[0]) return null;
+    const fp = filePaths[0];
+    const ext = path.extname(fp).toLowerCase();
+    const mimeMap = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+      '.bmp': 'image/bmp'
+    };
+    const mime = mimeMap[ext] || 'image/png';
+    const b64 = fs.readFileSync(fp).toString('base64');
+    return {
+      filename: path.basename(fp),
+      dataUrl: `data:${mime};base64,${b64}`
+    };
+  }
+
+  /**
+   * Abre la presentación en LibreOffice Impress (MPL 2.0) y vigila cambios para recargar automáticamente al guardar
+   */
+  async openInLibreOfficeImpress(preachingId) {
+    this.init();
+    const id = Number(preachingId);
+    const preaching = this.repo.getById(id);
+    if (!preaching || !preaching.slides?.length) {
+      throw new Error('Presentación no encontrada.');
+    }
+
+    const { relDir, folderAbs } = this.resolveSlideFolder(id, preaching.slides[0]);
+    let targetPptxPath = path.join(folderAbs, 'original.pptx');
+
+    // Si originalmente era PDF o lote de imágenes, generar un .pptx editable real usando PptxGenJS (MIT)
+    if (!fs.existsSync(targetPptxPath)) {
+      const scenes = preaching.slides.map((s) => {
+        if (s.editorScene && s.editorScene.engine === 'fabric-v1') {
+          return {
+            fill: s.editorScene.fill,
+            objects: s.editorScene.objects || [],
+            note: s.notes || '',
+            fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
+          };
+        }
+        return {
+          fill: null,
+          objects: [],
+          note: s.notes || '',
+          fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
+        };
+      });
+      await PresentationConverter.exportScenesToPptx(scenes, targetPptxPath);
+    }
+
+    const launchRes = PresentationConverter.launchLibreOfficeImpress(targetPptxPath);
+    this.startImpressWatcher(id, targetPptxPath, relDir, folderAbs);
+    return launchRes;
+  }
+
+  startImpressWatcher(preachingId, pptxPath, relDir, folderAbs) {
+    this.stopImpressWatcher();
+    let lastMtimeMs = 0;
+    try {
+      lastMtimeMs = fs.statSync(pptxPath).mtimeMs;
+    } catch {}
+
+    this._impressWatcherState = { preachingId, pptxPath };
+    let syncing = false;
+    const pollFn = async () => {
+      if (syncing || !fs.existsSync(pptxPath)) return;
+      try {
+        const stat = fs.statSync(pptxPath);
+        if (stat.mtimeMs > lastMtimeMs + 300) {
+          lastMtimeMs = stat.mtimeMs;
+          syncing = true;
+          // Esperar brevemente a que LibreOffice termine de escribir el ZIP por completo
+          await new Promise(r => setTimeout(r, 450));
+          const updated = await this.syncFromLibreOfficeImpress(preachingId, { relDir, folderAbs, pptxPath });
+          if (projectionService.operatorWindow && !projectionService.operatorWindow.isDestroyed()) {
+            projectionService.operatorWindow.webContents.send('preaching:presentation-synced', updated);
+          }
+          syncing = false;
+        }
+      } catch {
+        syncing = false;
+      }
+    };
+
+    this._impressPollTimer = setInterval(pollFn, 1300);
+  }
+
+  stopImpressWatcher() {
+    if (this._impressPollTimer) {
+      clearInterval(this._impressPollTimer);
+      this._impressPollTimer = null;
+    }
+    this._impressWatcherState = null;
+  }
+
+  async syncFromLibreOfficeImpress(preachingId, ctx = null) {
+    this.init();
+    const id = Number(preachingId);
+    const preaching = this.repo.getById(id);
+    if (!preaching) throw new Error('Presentación no encontrada.');
+
+    const resolved = ctx || this.resolveSlideFolder(id, preaching.slides?.[0]);
+    const folderAbs = resolved.folderAbs;
+    const relDir = resolved.relDir;
+    const pptxPath = resolved.pptxPath || path.join(folderAbs, 'original.pptx');
+    if (!fs.existsSync(pptxPath)) {
+      throw new Error('No hay archivo PowerPoint (.pptx) asociado para sincronizar.');
+    }
+
+    // Re-renderizar diapositivas a una subcarpeta limpia temporal o directa con sello de versión
+    const tempOut = path.join(folderAbs, `_sync_${Date.now()}`);
+    fs.mkdirSync(tempOut, { recursive: true });
+    try {
+      const slidesData = await PresentationConverter.convertToSlides(pptxPath, tempOut);
+      const stamp = Date.now();
+      const formattedSlides = slidesData.map((s, idx) => {
+        const ext = path.extname(s.imagePath || '.png');
+        const newName = `slide-${String(idx + 1).padStart(3, '0')}-sync-${stamp}${ext}`;
+        fs.copyFileSync(path.join(tempOut, s.imagePath), path.join(folderAbs, newName));
+        return {
+          imagePath: `${relDir}/${newName}`,
+          baseImagePath: `${relDir}/${newName}`,
+          title: s.title || null,
+          text: s.text || null,
+          notes: s.notes || null,
+          pptShapes: Array.isArray(s.pptShapes) ? s.pptShapes : []
+        };
+      });
+
+      this.repo.replacePresentationSlides(id, formattedSlides);
+      const updated = this.getById(id);
+
+      const liveState = projectionService.getState?.();
+      if (liveState?.activeContent?.module === 'preaching' && this.activePresentationState?.preachingId === id) {
+        const safeIdx = Math.min(this.activePresentationState.slideIndex, Math.max(0, updated.slides.length - 1));
+        this.projectSlide(id, safeIdx, null, null, { suppressTransition: true });
+      }
+      return updated;
+    } finally {
+      if (fs.existsSync(tempOut)) {
+        try { fs.rmSync(tempOut, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+
+  /**
+   * Edita una diapositiva existente (escena vectorial Fabric.js estilo PowerPoint, XML de .pptx, títulos y notas)
    * conservando intacto el archivo base original para permitir restaurar cuando el operador lo desee.
    */
   async updateSlide(payload = {}) {
@@ -379,6 +616,7 @@ class PreachingService {
       slideText,
       notes,
       overlays = [],
+      sceneData = null,
       pptShapes = null,
       patchPptx = false,
       compositePngBase64 = null
@@ -399,7 +637,11 @@ class PreachingService {
     const prevRel = slide.slide_image_path;
     const { relDir, folderAbs } = this.resolveSlideFolder(id, slide);
 
-    const normalizedOverlays = Array.isArray(overlays) ? overlays : [];
+    const hasFabricScene = Boolean(sceneData && typeof sceneData === 'object' && sceneData.engine === 'fabric-v1');
+    const normalizedOverlays = hasFabricScene ? sceneData : (Array.isArray(overlays) ? overlays : []);
+    const hasVisualChanges = hasFabricScene
+      ? Boolean(compositePngBase64)
+      : (Array.isArray(overlays) && overlays.length > 0);
     let nextPptShapes = Array.isArray(pptShapes) ? pptShapes : slide.pptShapes;
     let nextImageRel = prevRel;
     let pptxPatched = false;
@@ -421,8 +663,8 @@ class PreachingService {
       }
       pptxPatched = true;
 
-      // Re-renderizar la diapositiva individual desde PowerPoint COM o LibreOffice si no hay capas visuales encima
-      if (normalizedOverlays.length === 0) {
+      // Re-renderizar la diapositiva individual desde PowerPoint COM o LibreOffice si no hay escena Fabric renderizada
+      if (!hasVisualChanges) {
         const renderedName = `slide-${padNum}-edit-${editStamp}.png`;
         const renderResult = await PresentationConverter.rerenderSinglePptxSlide(
           originalPptxPath,
@@ -448,8 +690,8 @@ class PreachingService {
       }
     }
 
-    // 2. Si existen cuadros/parches visuales o se envió una composición 1920x1080 desde el editor WYSIWYG
-    if (compositePngBase64 && typeof compositePngBase64 === 'string' && normalizedOverlays.length > 0) {
+    // 2. Render compuesto 1920x1080 desde el editor vectorial Fabric.js (o capas legacy)
+    if (compositePngBase64 && typeof compositePngBase64 === 'string' && hasVisualChanges) {
       const cleanB64 = compositePngBase64.replace(/^data:image\/[a-z0-9+.-]+;base64,/i, '');
       const imgBuf = Buffer.from(cleanB64, 'base64');
       if (imgBuf.length > 64) {
@@ -457,9 +699,44 @@ class PreachingService {
         fs.writeFileSync(path.join(folderAbs, editFilename), imgBuf);
         nextImageRel = `${relDir}/${editFilename}`;
       }
-    } else if (normalizedOverlays.length === 0 && !pptxRerendered) {
-      // Si el usuario quitó todos los cuadros sobre imagen y no hubo re-render XML, volver a la base original
+    } else if (!hasVisualChanges && !pptxRerendered) {
       nextImageRel = baseRel;
+    }
+
+    // 3. Si es una presentación editable con escena Fabric y existe original.pptx (sin edición manual externa), actualizar/respaldar .pptx exportable con PptxGenJS cuando se solicite
+    if (payload.exportToPptx && hasFabricScene) {
+      const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+      if (fs.existsSync(originalPptxPath) && !fs.existsSync(untouchedBackup)) {
+        fs.copyFileSync(originalPptxPath, untouchedBackup);
+      }
+      const allSlidesForExport = preaching.slides.map((s, sIdx) => {
+        if (sIdx === idx) {
+          const needsFallbackImg = sceneData.hasBgImage && sceneData.fill?.type !== 'image';
+          return {
+            fill: needsFallbackImg ? null : sceneData.fill,
+            objects: sceneData.objects || [],
+            note: notes !== undefined ? notes : s.notes,
+            fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseRel.replace(/^\/+/, '')) : null
+          };
+        }
+        if (s.editorScene && s.editorScene.engine === 'fabric-v1') {
+          const baseS = (s.base_image_path || s.slide_image_path || '').replace(/^\/+/, '');
+          const needsFallbackImg = s.editorScene.hasBgImage && s.editorScene.fill?.type !== 'image';
+          return {
+            fill: needsFallbackImg ? null : s.editorScene.fill,
+            objects: s.editorScene.objects || [],
+            note: s.notes || '',
+            fallbackImagePath: needsFallbackImg ? path.join(this.mediaDir, baseS) : null
+          };
+        }
+        return {
+          fill: null,
+          objects: [],
+          note: s.notes || '',
+          fallbackImagePath: path.join(this.mediaDir, (s.slide_image_path || '').replace(/^\/+/, ''))
+        };
+      });
+      await PresentationConverter.exportScenesToPptx(allSlidesForExport, originalPptxPath);
     }
 
     this.cleanupOldEditedVariant(folderAbs, prevRel, nextImageRel, baseRel);
@@ -654,6 +931,9 @@ class PreachingService {
 
   delete(id) {
     this.init();
+    if (this._impressWatcherState?.preachingId === id) {
+      this.stopImpressWatcher();
+    }
     // Eliminar carpeta de medios asociada si existe
     try {
       const presDir = path.join(this.mediaDir, `pres_${id}`);

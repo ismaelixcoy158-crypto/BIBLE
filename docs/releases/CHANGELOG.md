@@ -6,12 +6,12 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ## [0.2.48] — 2026-12-18 (Editor de Diapositivas en Vivo para PowerPoint, PDF e Imágenes)
 
-### Edición No Destructiva y Corrección Rápida en Predicación (`PreachingSlideEditorModal`, `PresentationConverter`, `PreachingService`)
-- **Editor WYSIWYG `16:9` Estilo Canva Integrado en Predicación (`slide-editor.js`, `preaching.html`, `preaching.css`, `preaching.js`):**
-  - Permite abrir cualquier diapositiva desde el botón **Editar Diapositiva** o el ícono en su tarjeta para escribir directo con doble clic, arrastrar con guías magnéticas de centrado, escalar tipografía desde las 4 esquinas o ajustar ancho desde bordes laterales en **Windows 10/11** y **Linux Mint**.
-  - Incluye extracción automática de colores de la diapositiva, paleta rápida + selector libre de color de texto y parche, controles de **Opacidad (`0–100%`)**, **Margen**, **Bordes**, **Cuentagotas con vista previa hex en vivo**, alineación rápida (`Centro H/V`), **Duplicar (`Ctrl+D`)** / **Al frente**, y exportación compuesta `1920x1080` PNG para TV, Mini-Monitor y Control Remoto Móvil.
-- **Extracción y Parcheo OpenXML de `.pptx` (`presentation-converter.js`, migración `018_preaching_slide_editor.sql`):**
-  - Extrae títulos, textos, notas y cuadros (`ppt_shapes_json`) en las tres rutas de importación PPTX (PowerPoint COM, LibreOffice y Motor Nativo), permitiendo editar el XML `<a:t>` manteniendo estilos originales y re-renderizar la diapositiva editada sin alterar el resto de la presentación.
+### Editor Profesional Estilo PowerPoint (Licencias Oficiales MIT + LibreOffice Impress MPL 2.0)
+- **Motor PowerPoint Completo Sin Parches (`slide-editor.js`, `pptx-scene-parser.js`, `fabric.min.mjs`, `pptxtojson.cjs`, `pptxgenjs`):**
+  - **Descomposición Vectorial Real de `.pptx` (`pptxtojson` MIT):** Carga cada diapositiva `.pptx` como objetos reales independientes (fondo sólido/degradado/imagen, formas vectoriales, imágenes incrustadas y cuadros de texto enriquecidos) dentro de un lienzo interactivo `1920x1080` con **Fabric.js 7.4.0 (MIT)**.
+  - **Herramientas Completas de Edición Libre:** Doble clic para editar texto directo en pantalla, tipografías, tamaños, colores (paleta rápida + colores del tema del PowerPoint), negrita, cursiva, subrayado, sombra, inserción de formas (`rectángulo`, `redondeado`, `círculo`, `triángulo`, `línea`) e imágenes desde el equipo, rotación, guías magnéticas de centrado, historial **Deshacer/Rehacer (`Ctrl+Z / Ctrl+Y`)**, **Duplicar (`Ctrl+D`)**, orden de capas y re-exportación a archivo `.pptx` real con **PptxGenJS (MIT)**.
+- **Integración Directa con LibreOffice Impress (`MPL 2.0` en Linux y Windows):**
+  - Botón **Abrir en LibreOffice Impress** desde el editor (`preaching-service.js`, `presentation-converter.js`) con detector automático de cambios que re-renderiza y actualiza miniaturas, Mini-Monitor y TV en cuanto el usuario presiona `Ctrl+S`.
 - **Respaldo Original y Actualización en Vivo (`preaching-service.js`, `projection-service.js`):**
   - Mantiene intacto el archivo original (`base_image_path` y `original.untouched.pptx`) permitiendo revertir cambios en un clic (**Restaurar Original**), y refresca suavemente la pantalla en vivo (`suppressTransition`) sin interrumpir ni sobrescribir transiciones activas como **Giro 3D**.
 

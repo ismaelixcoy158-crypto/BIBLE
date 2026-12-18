@@ -26,6 +26,9 @@
     "electron": "^33.2.0"
   },
   "dependencies": {
-    "better-sqlite3": "^11.5.0"
+    "better-sqlite3": "^11.5.0",
+    "fabric": "^7.4.0",
+    "pptxgenjs": "^4.0.1",
+    "pptxtojson": "^3.0.3"
   }
 }

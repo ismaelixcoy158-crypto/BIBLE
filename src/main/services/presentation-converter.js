@@ -1,7 +1,8 @@
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { parsePptxToEditorScene, buildPptxFromEditorScenes } = require('./pptx-scene-parser.js');
 
 /**
  * Descomprime un archivo ZIP o PPTX de forma 100% nativa y autónoma
@@ -1344,6 +1345,55 @@ try {
         try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
       }
     }
+  }
+
+  /**
+   * Extrae objetos editables reales de PowerPoint (.pptx) como escena vectorial 1920x1080 usando pptxtojson (MIT)
+   */
+  static async extractPptxScene(pptxPath, slideIndex = null) {
+    const parsed = await parsePptxToEditorScene(pptxPath);
+    if (typeof slideIndex === 'number' && slideIndex >= 0) {
+      return {
+        width: parsed.width,
+        height: parsed.height,
+        themeColors: parsed.themeColors,
+        usedFonts: parsed.usedFonts,
+        slideCount: parsed.slides.length,
+        slide: parsed.slides[slideIndex] || null
+      };
+    }
+    return parsed;
+  }
+
+  /**
+   * Genera o sobrescribe un archivo .pptx real desde escenas vectoriales editadas usando PptxGenJS (MIT)
+   */
+  static async exportScenesToPptx(scenes, outPptxPath) {
+    return await buildPptxFromEditorScenes(scenes, outPptxPath);
+  }
+
+  /**
+   * Abre un archivo .pptx directamente en LibreOffice Impress (MPL 2.0) en Linux o Windows
+   */
+  static launchLibreOfficeImpress(pptxPath) {
+    if (!pptxPath || !fs.existsSync(pptxPath)) {
+      throw new Error('Archivo PowerPoint (.pptx) no encontrado.');
+    }
+    const loExec = PresentationConverter.findLibreOfficeExecutable();
+    if (!loExec) {
+      throw new Error(
+        'LibreOffice Impress no está instalado en este equipo.\n\n' +
+        'Puedes usar el editor integrado tipo PowerPoint dentro de IMA o instalar LibreOffice gratis (licencia MPL 2.0) desde libreoffice.org.'
+      );
+    }
+
+    const args = ['--impress', '--norestore', pptxPath];
+    const child = spawn(loExec, args, {
+      detached: true,
+      stdio: 'ignore'
+    });
+    child.unref();
+    return { launched: true, executable: loExec, pptxPath };
   }
 }
 

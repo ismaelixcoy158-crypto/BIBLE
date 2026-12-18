@@ -1,26 +1,37 @@
+import * as fabric from '../../../vendor/fabric.min.mjs';
+
+const CANVAS_W = 1920;
+const CANVAS_H = 1080;
+
+const SELECTION_STYLE = {
+  borderColor: '#3B82F6',
+  borderScaleFactor: 2.5,
+  cornerColor: '#FFFFFF',
+  cornerStrokeColor: '#2563EB',
+  cornerStyle: 'circle',
+  cornerSize: 22,
+  transparentCorners: false,
+  padding: 6
+};
+
 /**
- * BIBLE / IMA — PreachingSlideEditorModal
- * Editor visual WYSIWYG (16:9 / 1920x1080) para corregir texto o agregar capas de texto y parches
- * directamente sobre diapositivas de PowerPoint (.pptx), PDF o imágenes dentro de Predicación.
+ * BIBLE / IMA — PreachingSlideEditorModal (Motor PowerPoint Profesional MIT)
+ * Utiliza Fabric.js (MIT) + escenas extraídas por pptxtojson (MIT) + exportación PptxGenJS (MIT)
+ * e integración directa con LibreOffice Impress (MPL 2.0) para editar libremente sin parches.
  */
 export class PreachingSlideEditorModal {
-  constructor({ onSaved } = {}) {
+  constructor({ onSaved, onExternalSync } = {}) {
     this.onSaved = typeof onSaved === 'function' ? onSaved : () => {};
+    this.onExternalSync = typeof onExternalSync === 'function' ? onExternalSync : () => {};
     this.preaching = null;
     this.slideIndex = 0;
     this.slide = null;
-    this.overlays = [];
-    this.selectedOverlayId = null;
-    this.pptShapes = [];
-    this.initialPptShapeTexts = [];
-    this.isEyedropperActive = false;
+    this.sceneMeta = { mode: 'image-scene', hasPptxFile: false, hasLibreOffice: false, themeColors: [] };
     this.isSaving = false;
-    this.baseImageLoaded = false;
-
-    this.stageCanvas = document.createElement('canvas');
-    this.stageCanvas.width = 1920;
-    this.stageCanvas.height = 1080;
-    this.stageCtx = this.stageCanvas.getContext('2d', { willReadFrequently: true });
+    this._historyPaused = false;
+    this._undoStack = [];
+    this._redoStack = [];
+    this.canvas = null;
 
     this.modalEl = document.getElementById('slideEditorModal');
     this.backdropEl = document.getElementById('slideEditorBackdrop');
@@ -28,74 +39,175 @@ export class PreachingSlideEditorModal {
     this.btnCancel = document.getElementById('btnCancelSlideEditor');
     this.btnSave = document.getElementById('btnSaveSlideEditor');
     this.btnRestore = document.getElementById('btnRestoreSlideOriginal');
+    this.chkExportPptx = document.getElementById('chkExportToPptx');
     this.titleLabel = document.getElementById('slideEditorTitleBadge');
     this.statusLabel = document.getElementById('slideEditorStatusText');
 
-    // Escenario 16:9 y vista previa
+    // Escenario y guías
     this.stageContainer = document.getElementById('editorStageContainer');
-    this.stageBgImg = document.getElementById('editorStageBgImg');
-    this.stageOverlaysLayer = document.getElementById('editorStageOverlays');
+    this.canvasEl = document.getElementById('editorFabricCanvas');
     this.guideVertical = document.getElementById('editorGuideVertical');
     this.guideHorizontal = document.getElementById('editorGuideHorizontal');
-    this.eyedropperBadge = document.getElementById('editorEyedropperBadge');
-    this.eyedropperDot = document.getElementById('editorEyedropperDot');
-    this.eyedropperHex = document.getElementById('editorEyedropperHex');
 
-    // Controles de capas sobre imagen
+    // Cinta de herramientas PowerPoint
     this.btnAddText = document.getElementById('btnEditorAddText');
-    this.btnAddPatch = document.getElementById('btnEditorAddPatch');
+    this.shapeButtons = Array.from(document.querySelectorAll('.editor-add-shape-btn'));
+    this.btnAddImage = document.getElementById('btnEditorAddImage');
+    this.btnUndo = document.getElementById('btnEditorUndo');
+    this.btnRedo = document.getElementById('btnEditorRedo');
+    this.btnOpenImpress = document.getElementById('btnEditorOpenImpress');
+    this.btnSyncImpress = document.getElementById('btnEditorSyncImpress');
+
+    // Capas e inspector
     this.layerListContainer = document.getElementById('editorLayersList');
-    this.overlayPropsCard = document.getElementById('editorOverlayPropsCard');
     this.overlayEmptyHint = document.getElementById('editorOverlayEmptyHint');
+    this.objectPropsCard = document.getElementById('editorObjectPropsCard');
+    this.textPropsGroup = document.getElementById('editorTextPropsGroup');
+    this.shapePropsGroup = document.getElementById('editorShapePropsGroup');
 
-    this.inputOverlayText = document.getElementById('inputOverlayText');
-    this.selectOverlayBgMode = document.getElementById('selectOverlayBgMode');
-    this.inputOverlayBgColor = document.getElementById('inputOverlayBgColor');
-    this.labelBgHex = document.getElementById('labelEditorBgHex');
-    this.rangeBgOpacity = document.getElementById('rangeOverlayBgOpacity');
-    this.labelBgOpacity = document.getElementById('labelEditorBgOpacity');
-    this.rangePadding = document.getElementById('rangeOverlayPadding');
-    this.labelPadding = document.getElementById('labelEditorPadding');
-    this.rangeRadius = document.getElementById('rangeOverlayRadius');
-    this.labelRadius = document.getElementById('labelEditorRadius');
-    this.btnEyedropper = document.getElementById('btnEditorEyedropper');
-    this.inputOverlayFontFamily = document.getElementById('selectOverlayFontFamily');
-    this.inputOverlayFontSize = document.getElementById('rangeOverlayFontSize');
-    this.labelFontSizeVal = document.getElementById('labelEditorFontSize');
-    this.inputOverlayTextColor = document.getElementById('inputOverlayTextColor');
+    // Propiedades de Texto
+    this.inputObjText = document.getElementById('inputEditorObjText');
+    this.selectFontFamily = document.getElementById('selectEditorFontFamily');
+    this.rangeFontSize = document.getElementById('rangeEditorFontSize');
+    this.labelFontSize = document.getElementById('labelEditorFontSize');
+    this.inputTextColor = document.getElementById('inputEditorTextColor');
     this.labelTextHex = document.getElementById('labelEditorTextHex');
-    this.slidePaletteWrap = document.getElementById('editorSlidePaletteWrap');
-    this.slidePaletteRow = document.getElementById('editorSlidePaletteRow');
-    this.btnToggleBold = document.getElementById('btnEditorBold');
-    this.btnToggleItalic = document.getElementById('btnEditorItalic');
-    this.btnToggleShadow = document.getElementById('btnEditorShadow');
-    this.btnDuplicateOverlay = document.getElementById('btnEditorDuplicate');
-    this.btnBringFront = document.getElementById('btnEditorBringFront');
-    this.btnDeleteOverlay = document.getElementById('btnEditorDeleteOverlay');
+    this.btnBold = document.getElementById('btnEditorBold');
+    this.btnItalic = document.getElementById('btnEditorItalic');
+    this.btnUnderline = document.getElementById('btnEditorUnderline');
+    this.btnShadow = document.getElementById('btnEditorShadow');
     this.alignButtons = Array.from(document.querySelectorAll('.editor-align-btn'));
-    this.swatchButtons = Array.from(document.querySelectorAll('.editor-color-swatch'));
-    this.inputPosX = document.getElementById('inputOverlayPosX');
-    this.inputPosY = document.getElementById('inputOverlayPosY');
-    this.inputWidth = document.getElementById('inputOverlayWidth');
-    this.posButtons = Array.from(document.querySelectorAll('.editor-pos-btn'));
+    this.inputTextBoxBg = document.getElementById('inputEditorTextBoxBg');
+    this.btnClearTextBoxBg = document.getElementById('btnEditorClearTextBoxBg');
 
-    // Sección PPTX y metadatos / notas
-    this.pptxShapesSection = document.getElementById('editorPptxShapesSection');
-    this.pptxShapesList = document.getElementById('editorPptxShapesList');
-    this.btnConvertAllPptx = document.getElementById('btnEditorConvertAllPptx');
+    // Propiedades de Forma
+    this.inputFillColor = document.getElementById('inputEditorFillColor');
+    this.btnClearShapeFill = document.getElementById('btnEditorClearShapeFill');
+    this.inputStrokeColor = document.getElementById('inputEditorStrokeColor');
+    this.inputStrokeWidth = document.getElementById('rangeEditorStrokeWidth');
+
+    // Comunes
+    this.rangeOpacity = document.getElementById('rangeEditorOpacity');
+    this.labelOpacity = document.getElementById('labelEditorOpacity');
+    this.rangeAngle = document.getElementById('rangeEditorAngle');
+    this.labelAngle = document.getElementById('labelEditorAngle');
+    this.posButtons = Array.from(document.querySelectorAll('.editor-pos-btn'));
+    this.btnBringFront = document.getElementById('btnEditorBringFront');
+    this.btnSendBack = document.getElementById('btnEditorSendBack');
+    this.btnDuplicateObj = document.getElementById('btnEditorDuplicate');
+    this.btnDeleteObj = document.getElementById('btnEditorDeleteObj');
+
+    // Fondo de Diapositiva y Tema
+    this.inputSlideBgColor = document.getElementById('inputEditorSlideBgColor');
+    this.btnSetSlideBgImg = document.getElementById('btnEditorSetSlideBgImg');
+    this.btnClearSlideBg = document.getElementById('btnEditorClearSlideBg');
+    this.themeColorsWrap = document.getElementById('editorThemeColorsWrap');
+    this.themeColorsRow = document.getElementById('editorThemeColorsRow');
+    this.swatchButtons = Array.from(document.querySelectorAll('.editor-color-swatch'));
+
+    // Fondo del Culto & Notas
     this.inputSlideTitle = document.getElementById('inputEditorSlideTitle');
     this.inputSlideText = document.getElementById('inputEditorSlideText');
     this.inputSlideNotes = document.getElementById('inputEditorSlideNotes');
 
-    this._dragState = null;
-    this._editingOverlayId = null;
-    this._suppressNextStageClick = false;
-    this._stageResizeObserver = null;
+    this.initCanvas();
     this.bindEvents();
+  }
+
+  initCanvas() {
+    if (!this.canvasEl || this.canvas) return;
+    this.canvas = new fabric.Canvas(this.canvasEl, {
+      width: CANVAS_W,
+      height: CANVAS_H,
+      backgroundColor: '#0F172A',
+      preserveObjectStacking: true,
+      selection: true
+    });
+    this.canvas.setDimensions({ width: '100%', height: '100%' }, { cssOnly: true });
+
+    const refreshSelectionUI = () => {
+      this.syncInspector();
+      this.renderLayerList();
+    };
+
+    this.canvas.on('selection:created', refreshSelectionUI);
+    this.canvas.on('selection:updated', refreshSelectionUI);
+    this.canvas.on('selection:cleared', () => {
+      this.hideSnapGuides();
+      refreshSelectionUI();
+    });
+
+    this.canvas.on('text:changed', () => {
+      const obj = this.canvas.getActiveObject();
+      if (obj && this.isTextbox(obj) && this.inputObjText) {
+        this.inputObjText.value = obj.text || '';
+      }
+      this.renderLayerList();
+    });
+
+    this.canvas.on('object:moving', (opt) => {
+      const obj = opt.target;
+      if (!obj) return;
+      const center = obj.getCenterPoint();
+      let snappedX = false;
+      let snappedY = false;
+
+      if (Math.abs(center.x - CANVAS_W / 2) <= 22) {
+        obj.setPositionByOrigin(new fabric.Point(CANVAS_W / 2, center.y), 'center', 'center');
+        snappedX = true;
+      }
+      if (Math.abs(center.y - CANVAS_H / 2) <= 18) {
+        const cur = obj.getCenterPoint();
+        obj.setPositionByOrigin(new fabric.Point(cur.x, CANVAS_H / 2), 'center', 'center');
+        snappedY = true;
+      }
+
+      if (this.guideVertical) this.guideVertical.style.display = snappedX ? 'block' : 'none';
+      if (this.guideHorizontal) this.guideHorizontal.style.display = snappedY ? 'block' : 'none';
+    });
+
+    this.canvas.on('object:modified', () => {
+      this.hideSnapGuides();
+      this.pushHistory();
+      refreshSelectionUI();
+    });
+
+    this.canvas.on('object:added', () => {
+      if (!this._historyPaused) {
+        this.pushHistory();
+        refreshSelectionUI();
+      }
+    });
+
+    this.canvas.on('object:removed', () => {
+      if (!this._historyPaused) {
+        this.pushHistory();
+        refreshSelectionUI();
+      }
+    });
+
+    this.canvas.on('mouse:up', () => {
+      this.hideSnapGuides();
+    });
   }
 
   isOpen() {
     return Boolean(this.modalEl && this.modalEl.style.display !== 'none');
+  }
+
+  isTextbox(obj) {
+    return Boolean(obj && (obj.type === 'textbox' || obj.type === 'Textbox' || obj.type === 'i-text' || obj.type === 'IText'));
+  }
+
+  isShapeObj(obj) {
+    if (!obj || this.isTextbox(obj)) return false;
+    const t = String(obj.type || '').toLowerCase();
+    return ['rect', 'ellipse', 'circle', 'triangle', 'line', 'path'].includes(t);
+  }
+
+  hideSnapGuides() {
+    if (this.guideVertical) this.guideVertical.style.display = 'none';
+    if (this.guideHorizontal) this.guideHorizontal.style.display = 'none';
   }
 
   bindEvents() {
@@ -107,256 +219,259 @@ export class PreachingSlideEditorModal {
 
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen()) return;
+      const activeObj = this.canvas?.getActiveObject();
+      const isEditingTextOnCanvas = Boolean(activeObj && activeObj.isEditing);
+      const isFormFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (this._editingOverlayId) {
-          this.exitInlineEdit();
-        } else if (this.isEyedropperActive) {
-          this.setEyedropperActive(false);
+        if (isEditingTextOnCanvas) {
+          activeObj.exitEditing();
+          this.canvas.requestRenderAll();
+          this.syncInspector();
         } else {
           this.close();
         }
         return;
       }
 
-      // Si está escribiendo dentro de un cuadro o input, no interferir con atajos del lienzo
-      if (this._editingOverlayId || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      if (isEditingTextOnCanvas || isFormFocused) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) this.redo();
+        else this.undo();
         return;
       }
-
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        this.redo();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        this.duplicateSelectedOverlay();
+        this.duplicateSelected();
         return;
       }
 
-      const step = e.shiftKey ? 2 : 0.5;
+      if (!activeObj) return;
+
+      const step = e.shiftKey ? 24 : 6;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        this.updateActiveOverlay({ xPct: Number(Math.max(0, ov.xPct - step).toFixed(2)) });
+        activeObj.set('left', (activeObj.left || 0) - step);
+        this.canvas.requestRenderAll();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        this.updateActiveOverlay({ xPct: Number(Math.min(95, ov.xPct + step).toFixed(2)) });
+        activeObj.set('left', (activeObj.left || 0) + step);
+        this.canvas.requestRenderAll();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        this.updateActiveOverlay({ yPct: Number(Math.max(0, ov.yPct - step).toFixed(2)) });
+        activeObj.set('top', (activeObj.top || 0) - step);
+        this.canvas.requestRenderAll();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        this.updateActiveOverlay({ yPct: Number(Math.min(95, ov.yPct + step).toFixed(2)) });
-      } else if (e.key === 'Delete') {
+        activeObj.set('top', (activeObj.top || 0) + step);
+        this.canvas.requestRenderAll();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        this.btnDeleteOverlay?.click();
+        this.deleteSelected();
       }
     });
 
-    if (typeof ResizeObserver !== 'undefined' && this.stageContainer) {
-      this._stageResizeObserver = new ResizeObserver(() => {
-        if (this.isOpen()) this.renderStageOverlays();
-      });
-      this._stageResizeObserver.observe(this.stageContainer);
-    }
+    // Herramientas de inserción
+    this.btnAddText?.addEventListener('click', () => this.addTextboxObject());
+    this.shapeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.addShapeObject(btn.dataset.shape || 'rect'));
+    });
+    this.btnAddImage?.addEventListener('click', () => this.addImageFromPicker());
+    this.btnUndo?.addEventListener('click', () => this.undo());
+    this.btnRedo?.addEventListener('click', () => this.redo());
 
-    this.btnAddText?.addEventListener('click', () => this.addOverlay({ bgMode: 'transparent' }));
-    this.btnAddPatch?.addEventListener('click', () => this.addOverlay({ bgMode: 'solid' }));
+    // LibreOffice Impress directo (MPL 2.0)
+    this.btnOpenImpress?.addEventListener('click', () => this.openInImpress());
+    this.btnSyncImpress?.addEventListener('click', () => this.syncFromImpress());
 
-    this.btnEyedropper?.addEventListener('click', () => {
-      this.setEyedropperActive(!this.isEyedropperActive);
+    // Propiedades de texto
+    this.inputObjText?.addEventListener('input', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!this.isTextbox(obj)) return;
+      obj.set('text', this.inputObjText.value);
+      this.canvas.requestRenderAll();
+      this.renderLayerList();
     });
 
-    this.stageContainer?.addEventListener('pointermove', (e) => {
-      if (!this.isEyedropperActive || !this.eyedropperBadge) return;
-      const rect = this.stageContainer.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const relX = e.clientX - rect.left;
-      const relY = e.clientY - rect.top;
-      const sampled = this.sampleColorAtPercent((relX / rect.width) * 100, (relY / rect.height) * 100);
-      this.eyedropperBadge.style.display = 'inline-flex';
-      this.eyedropperBadge.style.left = `${Math.max(0, Math.min(rect.width - 96, relX))}px`;
-      this.eyedropperBadge.style.top = `${Math.max(0, Math.min(rect.height - 34, relY))}px`;
-      if (this.eyedropperDot) this.eyedropperDot.style.backgroundColor = sampled.hex;
-      if (this.eyedropperHex) this.eyedropperHex.textContent = sampled.hex;
+    this.selectFontFamily?.addEventListener('change', () => {
+      this.applyPropsToActive({ fontFamily: this.selectFontFamily.value });
     });
 
-    this.stageContainer?.addEventListener('pointerleave', () => {
-      if (this.eyedropperBadge) this.eyedropperBadge.style.display = 'none';
-    });
-
-    this.stageContainer?.addEventListener('click', (e) => {
-      if (this._suppressNextStageClick) {
-        this._suppressNextStageClick = false;
-        return;
-      }
-      if (this.isEyedropperActive) {
-        this.pickColorFromStageEvent(e);
-        return;
-      }
-      if (e.target === this.stageContainer || e.target === this.stageBgImg || e.target === this.stageOverlaysLayer) {
-        this._editingOverlayId = null;
-        this.selectedOverlayId = null;
-        this.syncOverlayInspector();
-        this.renderStageOverlays();
+    this.rangeFontSize?.addEventListener('input', () => {
+      const val = Number(this.rangeFontSize.value) || 54;
+      if (this.labelFontSize) this.labelFontSize.textContent = `${val}px`;
+      const obj = this.canvas?.getActiveObject();
+      if (this.isTextbox(obj)) {
+        obj.set({ fontSize: val, scaleX: 1, scaleY: 1 });
+        this.canvas.requestRenderAll();
+        this.pushHistory();
       }
     });
 
-    this.inputOverlayText?.addEventListener('input', () => {
-      this.updateActiveOverlay({ text: this.inputOverlayText.value });
-    });
-
-    this.selectOverlayBgMode?.addEventListener('change', () => {
-      const bgMode = this.selectOverlayBgMode.value;
-      const patch = { bgMode };
-      if (bgMode === 'solid') patch.bgOpacity = 100;
-      else if (bgMode === 'pill') patch.bgOpacity = 84;
-      else patch.bgOpacity = 0;
-      this.updateActiveOverlay(patch);
-    });
-
-    const handleBgColorPick = () => {
-      const ov = this.getSelectedOverlay();
-      const val = String(this.inputOverlayBgColor.value || '#0F172A').toUpperCase();
-      const patch = { bgColor: val };
-      if (ov && ov.bgMode === 'transparent') {
-        patch.bgMode = 'solid';
-        patch.bgOpacity = 100;
-      }
-      this.updateActiveOverlay(patch);
+    const onTextColorChange = () => {
+      const hex = String(this.inputTextColor.value || '#FFFFFF').toUpperCase();
+      if (this.labelTextHex) this.labelTextHex.textContent = hex;
+      this.applyPropsToActive({ fill: hex });
+      this.syncSwatchHighlights(hex);
     };
-    this.inputOverlayBgColor?.addEventListener('input', handleBgColorPick);
-    this.inputOverlayBgColor?.addEventListener('change', handleBgColorPick);
+    this.inputTextColor?.addEventListener('input', onTextColorChange);
+    this.inputTextColor?.addEventListener('change', onTextColorChange);
 
-    this.rangeBgOpacity?.addEventListener('input', () => {
-      const ov = this.getSelectedOverlay();
-      const op = Number(this.rangeBgOpacity.value);
-      if (this.labelBgOpacity) this.labelBgOpacity.textContent = `${op}%`;
-      const patch = { bgOpacity: op };
-      if (op > 0 && ov && ov.bgMode === 'transparent') {
-        patch.bgMode = op < 98 ? 'pill' : 'solid';
-      } else if (op === 0 && ov) {
-        patch.bgMode = 'transparent';
-      }
-      this.updateActiveOverlay(patch);
+    this.btnBold?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!this.isTextbox(obj)) return;
+      const isBold = obj.fontWeight === 'bold' || obj.fontWeight === '700' || obj.fontWeight >= 600;
+      this.applyPropsToActive({ fontWeight: isBold ? 'normal' : 'bold' });
     });
 
-    this.rangePadding?.addEventListener('input', () => {
-      const val = Number(this.rangePadding.value) || 18;
-      if (this.labelPadding) this.labelPadding.textContent = `${val}px`;
-      this.updateActiveOverlay({ padding: val });
+    this.btnItalic?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!this.isTextbox(obj)) return;
+      this.applyPropsToActive({ fontStyle: obj.fontStyle === 'italic' ? 'normal' : 'italic' });
     });
 
-    this.rangeRadius?.addEventListener('input', () => {
-      const val = Number(this.rangeRadius.value) || 0;
-      if (this.labelRadius) this.labelRadius.textContent = `${val}px`;
-      this.updateActiveOverlay({ borderRadius: val });
+    this.btnUnderline?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!this.isTextbox(obj)) return;
+      this.applyPropsToActive({ underline: !obj.underline });
     });
 
-    this.inputOverlayFontFamily?.addEventListener('change', () => {
-      this.updateActiveOverlay({ fontFamily: this.inputOverlayFontFamily.value });
-    });
-
-    this.inputOverlayFontSize?.addEventListener('input', () => {
-      const size = Number(this.inputOverlayFontSize.value) || 48;
-      if (this.labelFontSizeVal) this.labelFontSizeVal.textContent = `${size}px`;
-      this.updateActiveOverlay({ fontSize: size });
-    });
-
-    const handleTextColorPick = () => {
-      const val = String(this.inputOverlayTextColor.value || '#FFFFFF').toUpperCase();
-      this.updateActiveOverlay({ textColor: val });
-    };
-    this.inputOverlayTextColor?.addEventListener('input', handleTextColorPick);
-    this.inputOverlayTextColor?.addEventListener('change', handleTextColorPick);
-
-    this.swatchButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const color = btn.dataset.color;
-        if (!color) return;
-        if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = color;
-        this.updateActiveOverlay({ textColor: color });
-      });
-    });
-
-    this.btnToggleBold?.addEventListener('click', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      this.updateActiveOverlay({ fontWeight: ov.fontWeight === '700' ? '500' : '700' });
-    });
-
-    this.btnToggleItalic?.addEventListener('click', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      this.updateActiveOverlay({ fontStyle: ov.fontStyle === 'italic' ? 'normal' : 'italic' });
-    });
-
-    this.btnToggleShadow?.addEventListener('click', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      this.updateActiveOverlay({ shadow: !ov.shadow });
+    this.btnShadow?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!obj) return;
+      const nextShadow = obj.shadow ? null : new fabric.Shadow({ color: 'rgba(0,0,0,0.82)', blur: 10, offsetX: 0, offsetY: 3 });
+      this.applyPropsToActive({ shadow: nextShadow });
     });
 
     this.alignButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const align = btn.dataset.align || 'center';
-        this.updateActiveOverlay({ align });
+        this.applyPropsToActive({ textAlign: btn.dataset.align || 'left' });
       });
     });
 
-    this.inputPosX?.addEventListener('input', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      const val = Number(this.inputPosX.value);
-      if (Number.isFinite(val)) {
-        this.updateActiveOverlay({ xPct: Number(Math.max(0, Math.min(95, val)).toFixed(2)) });
-      }
+    const onTextBgChange = () => {
+      this.applyPropsToActive({ backgroundColor: this.inputTextBoxBg.value });
+    };
+    this.inputTextBoxBg?.addEventListener('input', onTextBgChange);
+    this.inputTextBoxBg?.addEventListener('change', onTextBgChange);
+    this.btnClearTextBoxBg?.addEventListener('click', () => {
+      this.applyPropsToActive({ backgroundColor: '' });
     });
 
-    this.inputPosY?.addEventListener('input', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      const val = Number(this.inputPosY.value);
-      if (Number.isFinite(val)) {
-        this.updateActiveOverlay({ yPct: Number(Math.max(0, Math.min(95, val)).toFixed(2)) });
-      }
+    // Propiedades de forma
+    const onShapeFillChange = () => this.applyPropsToActive({ fill: this.inputFillColor.value });
+    this.inputFillColor?.addEventListener('input', onShapeFillChange);
+    this.inputFillColor?.addEventListener('change', onShapeFillChange);
+    this.btnClearShapeFill?.addEventListener('click', () => this.applyPropsToActive({ fill: 'transparent' }));
+
+    const onStrokeColorChange = () => {
+      const w = Number(this.inputStrokeWidth?.value) || 2;
+      this.applyPropsToActive({ stroke: this.inputStrokeColor.value, strokeWidth: w });
+    };
+    this.inputStrokeColor?.addEventListener('input', onStrokeColorChange);
+    this.inputStrokeColor?.addEventListener('change', onStrokeColorChange);
+    this.inputStrokeWidth?.addEventListener('input', () => {
+      const w = Math.max(0, Number(this.inputStrokeWidth.value) || 0);
+      this.applyPropsToActive({ strokeWidth: w });
     });
 
-    this.inputWidth?.addEventListener('input', () => {
-      const ov = this.getSelectedOverlay();
-      if (!ov) return;
-      const val = Number(this.inputWidth.value);
-      if (Number.isFinite(val)) {
-        this.updateActiveOverlay({ wPct: Number(Math.max(10, Math.min(100 - ov.xPct, val)).toFixed(2)) });
+    // Comunes: opacidad, rotación, posición, z-order
+    this.rangeOpacity?.addEventListener('input', () => {
+      const pct = Number(this.rangeOpacity.value) || 100;
+      if (this.labelOpacity) this.labelOpacity.textContent = `${pct}%`;
+      this.applyPropsToActive({ opacity: Math.max(0.05, Math.min(1, pct / 100)) }, false);
+    });
+    this.rangeOpacity?.addEventListener('change', () => this.pushHistory());
+
+    this.rangeAngle?.addEventListener('input', () => {
+      const deg = Number(this.rangeAngle.value) || 0;
+      if (this.labelAngle) this.labelAngle.textContent = `${deg}°`;
+      const obj = this.canvas?.getActiveObject();
+      if (obj) {
+        obj.rotate(deg);
+        this.canvas.requestRenderAll();
       }
     });
+    this.rangeAngle?.addEventListener('change', () => this.pushHistory());
 
     this.posButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.applyQuickPosition(btn.dataset.pos);
+        const obj = this.canvas?.getActiveObject();
+        if (!obj) return;
+        const center = obj.getCenterPoint();
+        if (btn.dataset.pos === 'center-h') {
+          obj.setPositionByOrigin(new fabric.Point(CANVAS_W / 2, center.y), 'center', 'center');
+        } else if (btn.dataset.pos === 'center-v') {
+          obj.setPositionByOrigin(new fabric.Point(center.x, CANVAS_H / 2), 'center', 'center');
+        }
+        obj.setCoords();
+        this.canvas.requestRenderAll();
+        this.pushHistory();
       });
     });
 
-    this.btnDuplicateOverlay?.addEventListener('click', () => this.duplicateSelectedOverlay());
-    this.btnBringFront?.addEventListener('click', () => this.bringSelectedToFront());
-    this.btnConvertAllPptx?.addEventListener('click', () => {
-      this.pptShapes.forEach((shape) => this.convertPptxShapeToOverlay(shape));
+    this.btnBringFront?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!obj) return;
+      this.canvas.bringObjectToFront(obj);
+      this.canvas.requestRenderAll();
+      this.pushHistory();
+      this.renderLayerList();
     });
 
-    this.btnDeleteOverlay?.addEventListener('click', () => {
-      if (!this.selectedOverlayId) return;
-      this.overlays = this.overlays.filter(o => o.id !== this.selectedOverlayId);
-      this.selectedOverlayId = this.overlays[0]?.id || null;
+    this.btnSendBack?.addEventListener('click', () => {
+      const obj = this.canvas?.getActiveObject();
+      if (!obj) return;
+      this.canvas.sendObjectToBack(obj);
+      this.canvas.requestRenderAll();
+      this.pushHistory();
       this.renderLayerList();
-      this.renderStageOverlays();
-      this.syncOverlayInspector();
+    });
+
+    this.btnDuplicateObj?.addEventListener('click', () => this.duplicateSelected());
+    this.btnDeleteObj?.addEventListener('click', () => this.deleteSelected());
+
+    // Fondo de diapositiva y swatches rápidos
+    const onSlideBgColor = () => {
+      this.setSlideBackgroundColor(this.inputSlideBgColor.value);
+    };
+    this.inputSlideBgColor?.addEventListener('input', onSlideBgColor);
+    this.inputSlideBgColor?.addEventListener('change', onSlideBgColor);
+
+    this.btnSetSlideBgImg?.addEventListener('click', () => this.setSlideBackgroundFromPicker());
+    this.btnClearSlideBg?.addEventListener('click', () => {
+      if (!this.canvas) return;
+      this.canvas.backgroundImage = null;
+      this.canvas.requestRenderAll();
+      this.pushHistory();
+    });
+
+    this.swatchButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hex = String(btn.dataset.color || '#FFFFFF').toUpperCase();
+        const target = btn.dataset.target || 'text';
+        if (target === 'slideBg') {
+          if (this.inputSlideBgColor) this.inputSlideBgColor.value = hex;
+          this.setSlideBackgroundColor(hex);
+        } else {
+          if (this.inputTextColor) this.inputTextColor.value = hex;
+          if (this.labelTextHex) this.labelTextHex.textContent = hex;
+          this.applyPropsToActive({ fill: hex });
+          this.syncSwatchHighlights(hex);
+        }
+      });
     });
 
     this.btnRestore?.addEventListener('click', () => this.restoreOriginal());
     this.btnSave?.addEventListener('click', () => this.save());
-
-    window.addEventListener('pointermove', (e) => this.handlePointerMove(e));
-    window.addEventListener('pointerup', () => this.handlePointerUp());
   }
 
   async open(preaching, slideIndex) {
@@ -367,866 +482,708 @@ export class PreachingSlideEditorModal {
     this.preaching = preaching;
     this.slideIndex = slideIndex;
     this.slide = slide;
-    this.isEyedropperActive = false;
-    this.setEyedropperActive(false);
-
-    // Clonar capas de texto existentes sin mutar el objeto en memoria hasta guardar
-    this.overlays = (Array.isArray(slide.overlays) ? slide.overlays : []).map((o, i) => ({
-      id: o.id || `ov_${Date.now()}_${i}`,
-      text: o.text ?? '',
-      xPct: Number.isFinite(Number(o.xPct)) ? Number(o.xPct) : 14,
-      yPct: Number.isFinite(Number(o.yPct)) ? Number(o.yPct) : 38,
-      wPct: Number.isFinite(Number(o.wPct)) ? Number(o.wPct) : 72,
-      fontSize: Number.isFinite(Number(o.fontSize)) ? Number(o.fontSize) : 54,
-      fontFamily: o.fontFamily || 'sans',
-      fontWeight: o.fontWeight || '700',
-      fontStyle: o.fontStyle || 'normal',
-      align: o.align || 'center',
-      textColor: o.textColor || '#FFFFFF',
-      shadow: o.shadow !== false,
-      bgMode: o.bgMode || 'transparent',
-      bgColor: o.bgColor || '#0F172A',
-      bgOpacity: Number.isFinite(Number(o.bgOpacity)) ? Number(o.bgOpacity) : (o.bgMode === 'solid' ? 100 : o.bgMode === 'pill' ? 84 : 0),
-      padding: Number.isFinite(Number(o.padding)) ? Number(o.padding) : 18,
-      borderRadius: Number.isFinite(Number(o.borderRadius)) ? Number(o.borderRadius) : 12
-    }));
-
-    this.selectedOverlayId = this.overlays[0]?.id || null;
-    this.pptShapes = (Array.isArray(slide.pptShapes) ? slide.pptShapes : []).map(s => ({ ...s }));
-    this.initialPptShapeTexts = this.pptShapes.map(s => s.text || '');
+    this._undoStack = [];
+    this._redoStack = [];
+    this.updateHistoryButtons();
 
     if (this.titleLabel) {
       this.titleLabel.textContent = `Diapositiva #${slideIndex + 1} de ${preaching.slide_count || preaching.slides.length}`;
     }
-    if (this.statusLabel) {
-      this.statusLabel.textContent = slide.isEdited
-        ? 'Editada (el original sigue respaldado)'
-        : 'Diseño original intacto';
-    }
-
     if (this.inputSlideTitle) this.inputSlideTitle.value = slide.slide_title || slide.title || '';
     if (this.inputSlideText) this.inputSlideText.value = slide.slide_text || slide.text || '';
     if (this.inputSlideNotes) this.inputSlideNotes.value = slide.notes || '';
 
-    this.renderPptxShapesEditor();
-    this.renderLayerList();
-    this.syncOverlayInspector();
-
     this.modalEl.style.display = 'flex';
 
-    // Cargar siempre la imagen base original sin editar para permitir edición limpia y muestreo exacto de color
-    const baseSrc = slide.base_image_url || slide.image_url || '';
-    await this.loadBaseImageIntoCanvas(baseSrc);
-    this.renderSlidePalette();
-    this.renderStageOverlays();
+    // Pedir escena real PowerPoint (pptxtojson) o imagen al backend
+    let sceneRes = null;
+    if (window.bibleAPI?.preaching?.getEditorScene) {
+      sceneRes = await window.bibleAPI.preaching.getEditorScene(preaching.id, slideIndex);
+    }
+
+    this.sceneMeta = {
+      mode: sceneRes?.mode || 'image-scene',
+      hasPptxFile: Boolean(sceneRes?.hasPptxFile),
+      hasLibreOffice: Boolean(sceneRes?.hasLibreOffice),
+      themeColors: sceneRes?.scene?.themeColors || []
+    };
+
+    if (this.chkExportPptx) {
+      this.chkExportPptx.checked = Boolean(this.sceneMeta.hasPptxFile);
+    }
+    if (this.btnSyncImpress) {
+      this.btnSyncImpress.style.display = 'none';
+    }
+    if (this.statusLabel) {
+      if (this.sceneMeta.mode === 'pptx-scene' || this.sceneMeta.mode === 'fabric-saved') {
+        this.statusLabel.textContent = 'Objetos vectoriales PowerPoint (edición libre sin parches)';
+      } else {
+        this.statusLabel.textContent = 'Fondo editable + objetos PowerPoint libres';
+      }
+    }
+
+    await this.loadSceneIntoCanvas(sceneRes?.scene, sceneRes?.baseImageUrl || slide.base_image_url || slide.image_url);
+    this.renderThemePalette();
+    this.renderLayerList();
+    this.syncInspector();
+    this.pushHistory(true);
   }
 
   close() {
     if (!this.modalEl) return;
-    this._dragState = null;
-    this._editingOverlayId = null;
-    this._suppressNextStageClick = false;
     this.hideSnapGuides();
-    this.setEyedropperActive(false);
+    this.canvas?.discardActiveObject();
     this.modalEl.style.display = 'none';
   }
 
-  hideSnapGuides() {
-    if (this.guideVertical) this.guideVertical.style.display = 'none';
-    if (this.guideHorizontal) this.guideHorizontal.style.display = 'none';
-  }
-
-  applyQuickPosition(posKey) {
-    const ov = this.getSelectedOverlay();
-    if (!ov) return;
-
-    const stageRect = this.stageContainer?.getBoundingClientRect();
-    const boxEl = this.stageOverlaysLayer?.querySelector(`[data-overlay-id="${ov.id}"]`);
-    const boxRect = boxEl?.getBoundingClientRect();
-    const boxHPct = (stageRect?.height && boxRect?.height)
-      ? (boxRect.height / stageRect.height) * 100
-      : 14;
-
-    if (posKey === 'left') {
-      this.updateActiveOverlay({ xPct: 4 });
-    } else if (posKey === 'center-h') {
-      this.updateActiveOverlay({ xPct: Number(Math.max(0, 50 - (ov.wPct || 68) / 2).toFixed(2)) });
-    } else if (posKey === 'right') {
-      this.updateActiveOverlay({ xPct: Number(Math.max(0, 96 - (ov.wPct || 68)).toFixed(2)) });
-    } else if (posKey === 'top') {
-      this.updateActiveOverlay({ yPct: 6 });
-    } else if (posKey === 'center-v') {
-      this.updateActiveOverlay({ yPct: Number(Math.max(0, Math.min(92, 50 - boxHPct / 2)).toFixed(2)) });
-    } else if (posKey === 'bottom') {
-      this.updateActiveOverlay({ yPct: Number(Math.max(6, Math.min(92, 94 - boxHPct)).toFixed(2)) });
-    }
-  }
-
-  exitInlineEdit() {
-    if (!this._editingOverlayId) return;
-    this._editingOverlayId = null;
-    this.renderStageOverlays();
-    this.renderLayerList();
-    this.syncOverlayInspector();
-  }
-
-  async loadBaseImageIntoCanvas(imageUrl) {
-    this.baseImageLoaded = false;
-    const ctx = this.stageCtx;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, 1920, 1080);
-
-    if (!imageUrl) {
-      if (this.stageBgImg) this.stageBgImg.removeAttribute('src');
-      return;
-    }
-
-    const bustUrl = `${imageUrl}${imageUrl.includes('?') ? '&' : '?'}v=${Date.now()}`;
-    if (this.stageBgImg) {
-      this.stageBgImg.src = bustUrl;
-    }
-
-    await new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const iw = img.naturalWidth || 1920;
-        const ih = img.naturalHeight || 1080;
-        const scale = Math.min(1920 / iw, 1080 / ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
-        const dx = (1920 - dw) / 2;
-        const dy = (1080 - dh) / 2;
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, 0, 1920, 1080);
-        ctx.drawImage(img, dx, dy, dw, dh);
-        this.baseImageLoaded = true;
-        resolve();
-      };
-      img.onerror = () => resolve();
-      img.src = bustUrl;
-    });
-  }
-
-  sampleColorAtPercent(xPct, yPct) {
-    const px = Math.max(0, Math.min(1919, Math.round((xPct / 100) * 1920)));
-    const py = Math.max(0, Math.min(1079, Math.round((yPct / 100) * 1080)));
+  async loadSceneIntoCanvas(scene, fallbackBgUrl) {
+    if (!this.canvas) return;
+    this._historyPaused = true;
     try {
-      const data = this.stageCtx.getImageData(px, py, 1, 1).data;
-      const toHex = (v) => Number(v).toString(16).padStart(2, '0').toUpperCase();
-      const hex = `#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`;
-      const luminance = 0.299 * data[0] + 0.587 * data[1] + 0.114 * data[2];
-      return { hex, isLight: luminance > 145 };
-    } catch {
-      return { hex: '#0F172A', isLight: false };
-    }
-  }
+      this.canvas.clear();
+      this.canvas.backgroundColor = '#0F172A';
+      this.canvas.backgroundImage = null;
 
-  setEyedropperActive(active) {
-    this.isEyedropperActive = Boolean(active);
-    if (!this.isEyedropperActive && this.eyedropperBadge) {
-      this.eyedropperBadge.style.display = 'none';
-    }
-    if (this.stageContainer) {
-      this.stageContainer.classList.toggle('eyedropper-active', this.isEyedropperActive);
-    }
-    if (this.btnEyedropper) {
-      this.btnEyedropper.classList.toggle('active', this.isEyedropperActive);
-    }
-  }
+      // 1. Si ya tenemos JSON completo de Fabric guardado, restaurar exactamente todos sus objetos
+      if (scene?.fabricJson && typeof scene.fabricJson === 'object') {
+        await this.canvas.loadFromJSON(scene.fabricJson);
+        this.canvas.getObjects().forEach((o) => {
+          o.set(SELECTION_STYLE);
+          o.setCoords();
+        });
+        this.canvas.requestRenderAll();
+        return;
+      }
 
-  extractSlidePaletteColors(maxColors = 6) {
-    if (!this.baseImageLoaded) return [];
-    const counts = new Map();
-    try {
-      const cols = 16;
-      const rows = 9;
-      for (let r = 1; r < rows; r++) {
-        for (let c = 1; c < cols; c++) {
-          const px = Math.round((c / cols) * 1919);
-          const py = Math.round((r / rows) * 1079);
-          const d = this.stageCtx.getImageData(px, py, 1, 1).data;
-          // Cuantizar levemente para agrupar gradientes cercanos
-          const qr = Math.min(255, Math.round(d[0] / 8) * 8);
-          const qg = Math.min(255, Math.round(d[1] / 8) * 8);
-          const qb = Math.min(255, Math.round(d[2] / 8) * 8);
-          const toHex = (v) => v.toString(16).padStart(2, '0').toUpperCase();
-          const hex = `#${toHex(qr)}${toHex(qg)}${toHex(qb)}`;
-          counts.set(hex, (counts.get(hex) || 0) + 1);
+      // 2. Aplicar fondo extraído desde PowerPoint o imagen base de diapositiva
+      const fill = scene?.fill;
+      if (fill?.type === 'color' && fill.color) {
+        this.canvas.backgroundColor = fill.color;
+        if (this.inputSlideBgColor) this.inputSlideBgColor.value = fill.color;
+      } else if (fill?.type === 'gradient' && Array.isArray(fill.colors) && fill.colors.length >= 2) {
+        const angleRad = ((Number(fill.rot || 0)) * Math.PI) / 180;
+        const cos = Math.cos(angleRad);
+        const sin = Math.sin(angleRad);
+        const cx = CANVAS_W / 2;
+        const cy = CANVAS_H / 2;
+        const halfLen = Math.max(CANVAS_W, CANVAS_H) / 2;
+        this.canvas.backgroundColor = new fabric.Gradient({
+          type: 'linear',
+          coords: {
+            x1: cx - cos * halfLen,
+            y1: cy - sin * halfLen,
+            x2: cx + cos * halfLen,
+            y2: cy + sin * halfLen
+          },
+          colorStops: fill.colors.map((c, i) => ({
+            offset: Math.max(0, Math.min(1, Number(c.pos) > 1 ? Number(c.pos) / 100 : (Number.isFinite(Number(c.pos)) ? Number(c.pos) : i / (fill.colors.length - 1)))),
+            color: c.color
+          }))
+        });
+        if (this.inputSlideBgColor) this.inputSlideBgColor.value = fill.colors[0].color || '#0F172A';
+      } else if (fill?.type === 'image' && fill.src) {
+        await this.applyBackgroundImageUrl(fill.src, fill.opacity ?? 1);
+      } else if ((fill?.type === 'image-ref' && fill.url) || fallbackBgUrl) {
+        await this.applyBackgroundImageUrl(fill?.url || fallbackBgUrl, 1);
+      }
+
+      // 3. Cargar cada objeto real de PowerPoint (formas, imágenes sueltas y cuadros de texto editables)
+      const objects = Array.isArray(scene?.objects) ? scene.objects : [];
+      for (const desc of objects) {
+        const fabricObj = await this.createFabricObjectFromDescriptor(desc);
+        if (fabricObj) {
+          this.canvas.add(fabricObj);
         }
       }
-      return Array.from(counts.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, maxColors)
-        .map(([hex]) => hex);
-    } catch {
-      return [];
+
+      this.canvas.requestRenderAll();
+    } finally {
+      this._historyPaused = false;
     }
   }
 
-  renderSlidePalette() {
-    if (!this.slidePaletteWrap || !this.slidePaletteRow) return;
-    this.slidePaletteRow.innerHTML = '';
-    const colors = this.extractSlidePaletteColors(6);
-    if (!colors.length) {
-      this.slidePaletteWrap.style.display = 'none';
-      return;
+  async applyBackgroundImageUrl(url, opacity = 1) {
+    if (!url || !this.canvas) return;
+    try {
+      const sep = url.startsWith('data:') ? '' : (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+      const img = await fabric.FabricImage.fromURL(url + sep, { crossOrigin: 'anonymous' });
+      const iw = img.width || CANVAS_W;
+      const ih = img.height || CANVAS_H;
+      const scale = Math.min(CANVAS_W / iw, CANVAS_H / ih);
+      img.set({
+        originX: 'left',
+        originY: 'top',
+        left: (CANVAS_W - iw * scale) / 2,
+        top: (CANVAS_H - ih * scale) / 2,
+        scaleX: scale,
+        scaleY: scale,
+        opacity: Number(opacity ?? 1),
+        selectable: false,
+        evented: false
+      });
+      this.canvas.backgroundImage = img;
+      this.canvas.requestRenderAll();
+    } catch (err) {
+      console.warn('[SlideEditor] No se pudo cargar imagen de fondo:', err.message);
+    }
+  }
+
+  async createFabricObjectFromDescriptor(desc) {
+    if (!desc) return null;
+    const common = {
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: Number(desc.left || 0),
+      top: Number(desc.top || 0),
+      angle: Number(desc.angle || 0),
+      opacity: desc.opacity !== undefined ? Number(desc.opacity) : 1
+    };
+
+    if (desc.kind === 'image' && desc.src) {
+      try {
+        const img = await fabric.FabricImage.fromURL(desc.src, { crossOrigin: 'anonymous' });
+        const iw = img.width || desc.width || 300;
+        const ih = img.height || desc.height || 300;
+        img.set({
+          ...common,
+          scaleX: (desc.width || iw) / iw,
+          scaleY: (desc.height || ih) / ih,
+          stroke: desc.borderColor || undefined,
+          strokeWidth: desc.borderWidth || 0
+        });
+        img._imaMeta = { kind: 'image', name: desc.name || 'Imagen' };
+        return img;
+      } catch {
+        return null;
+      }
     }
 
-    this.slidePaletteWrap.style.display = 'flex';
+    if (desc.kind === 'shape') {
+      const fill = desc.fill?.type === 'color'
+        ? desc.fill.color
+        : (desc.fill?.type === 'gradient' && desc.fill.colors?.[0]?.color)
+          ? desc.fill.colors[0].color
+          : (desc.strokeOnly ? 'transparent' : 'transparent');
+      const stroke = desc.borderColor || (desc.strokeOnly ? '#FFFFFF' : undefined);
+      const strokeWidth = desc.borderWidth || (desc.strokeOnly ? 3 : 0);
+      const w = Math.max(12, Number(desc.width || 220));
+      const h = Math.max(12, Number(desc.height || 120));
+
+      let shape;
+      if (desc.shapType === 'ellipse' || desc.shapType === 'circle') {
+        shape = new fabric.Ellipse({ ...common, rx: w / 2, ry: h / 2, fill, stroke, strokeWidth });
+      } else if (desc.shapType === 'triangle') {
+        shape = new fabric.Triangle({ ...common, width: w, height: h, fill, stroke, strokeWidth });
+      } else if (desc.shapType === 'line') {
+        shape = new fabric.Line([0, 0, w, 0], { ...common, stroke: stroke || fill || '#FFFFFF', strokeWidth: Math.max(4, strokeWidth) });
+      } else if (desc.path && desc.shapType !== 'rect' && desc.shapType !== 'roundRect') {
+        shape = new fabric.Path(desc.path, { ...common, fill, stroke, strokeWidth });
+        const vbW = desc.pathViewBox?.width || shape.width || w;
+        const vbH = desc.pathViewBox?.height || shape.height || h;
+        shape.set({ scaleX: w / vbW, scaleY: h / vbH });
+      } else {
+        const radius = desc.shapType === 'roundRect' ? Math.min(28, Math.round(Math.min(w, h) * 0.14)) : 0;
+        shape = new fabric.Rect({ ...common, width: w, height: h, rx: radius, ry: radius, fill, stroke, strokeWidth });
+      }
+      shape._imaMeta = { kind: 'shape', shapType: desc.shapType || 'rect', name: desc.name || 'Forma' };
+      return shape;
+    }
+
+    if (desc.kind === 'textbox') {
+      const tb = new fabric.Textbox(String(desc.text || 'Texto'), {
+        ...common,
+        width: Math.max(80, Number(desc.width || 900)),
+        fontSize: Math.max(14, Number(desc.fontSize || 54)),
+        fontFamily: desc.fontFamily || 'Segoe UI',
+        fontWeight: desc.fontWeight || 'normal',
+        fontStyle: desc.fontStyle || 'normal',
+        underline: Boolean(desc.underline),
+        fill: desc.color || '#FFFFFF',
+        textAlign: desc.textAlign || 'left',
+        backgroundColor: (desc.backgroundColor && desc.backgroundColor !== 'transparent') ? desc.backgroundColor : '',
+        lineHeight: 1.2,
+        splitByGrapheme: false
+      });
+      if (desc.stylesByChar && typeof desc.stylesByChar === 'object') {
+        tb.styles = desc.stylesByChar;
+      }
+      tb._imaMeta = { kind: 'textbox', name: desc.name || 'Texto' };
+      return tb;
+    }
+
+    return null;
+  }
+
+  addTextboxObject(overrides = {}) {
+    if (!this.canvas) return null;
+    const tb = new fabric.Textbox(overrides.text || 'Nuevo cuadro de texto', {
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: overrides.left ?? 360,
+      top: overrides.top ?? 460,
+      width: overrides.width ?? 1200,
+      fontSize: overrides.fontSize ?? 64,
+      fontFamily: overrides.fontFamily || 'Segoe UI',
+      fontWeight: overrides.fontWeight || 'bold',
+      fill: overrides.color || '#FFFFFF',
+      textAlign: overrides.textAlign || 'center',
+      backgroundColor: '',
+      shadow: new fabric.Shadow({ color: 'rgba(0,0,0,0.75)', blur: 10, offsetX: 0, offsetY: 3 }),
+      lineHeight: 1.2
+    });
+    tb._imaMeta = { kind: 'textbox', name: 'Cuadro de texto' };
+    this.canvas.add(tb);
+    this.canvas.setActiveObject(tb);
+    this.canvas.requestRenderAll();
+    this.syncInspector();
+    return tb;
+  }
+
+  addShapeObject(shapeType = 'rect') {
+    if (!this.canvas) return null;
+    const common = {
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: 710,
+      top: 390,
+      fill: '#2563EB',
+      stroke: '#FFFFFF',
+      strokeWidth: 4
+    };
+
+    let obj;
+    if (shapeType === 'ellipse') {
+      obj = new fabric.Ellipse({ ...common, rx: 180, ry: 180 });
+    } else if (shapeType === 'triangle') {
+      obj = new fabric.Triangle({ ...common, width: 360, height: 320 });
+    } else if (shapeType === 'line') {
+      obj = new fabric.Line([0, 0, 560, 0], { ...common, left: 680, top: 540, fill: undefined, strokeWidth: 8 });
+    } else if (shapeType === 'roundRect') {
+      obj = new fabric.Rect({ ...common, width: 500, height: 280, rx: 28, ry: 28 });
+    } else {
+      obj = new fabric.Rect({ ...common, width: 500, height: 280 });
+    }
+
+    obj._imaMeta = { kind: 'shape', shapType: shapeType, name: `Forma (${shapeType})` };
+    this.canvas.add(obj);
+    this.canvas.setActiveObject(obj);
+    this.canvas.requestRenderAll();
+    this.syncInspector();
+    return obj;
+  }
+
+  async addImageFromPicker() {
+    if (!this.canvas || !window.bibleAPI?.preaching?.pickEditorImage) return null;
+    const res = await window.bibleAPI.preaching.pickEditorImage();
+    if (!res?.dataUrl) return null;
+
+    const img = await fabric.FabricImage.fromURL(res.dataUrl, { crossOrigin: 'anonymous' });
+    const iw = img.width || 600;
+    const ih = img.height || 400;
+    const maxDim = 760;
+    const scale = Math.min(1, maxDim / Math.max(iw, ih));
+    img.set({
+      ...SELECTION_STYLE,
+      originX: 'left',
+      originY: 'top',
+      left: Math.round((CANVAS_W - iw * scale) / 2),
+      top: Math.round((CANVAS_H - ih * scale) / 2),
+      scaleX: scale,
+      scaleY: scale
+    });
+    img._imaMeta = { kind: 'image', name: res.filename || 'Imagen' };
+    this.canvas.add(img);
+    this.canvas.setActiveObject(img);
+    this.canvas.requestRenderAll();
+    this.syncInspector();
+    return img;
+  }
+
+  async setSlideBackgroundFromPicker() {
+    if (!this.canvas || !window.bibleAPI?.preaching?.pickEditorImage) return;
+    const res = await window.bibleAPI.preaching.pickEditorImage();
+    if (!res?.dataUrl) return;
+    await this.applyBackgroundImageUrl(res.dataUrl, 1);
+    this.pushHistory();
+  }
+
+  setSlideBackgroundColor(hex) {
+    if (!this.canvas) return;
+    this.canvas.backgroundColor = hex;
+    this.canvas.requestRenderAll();
+    this.pushHistory();
+  }
+
+  applyPropsToActive(props = {}, recordHistory = true) {
+    const obj = this.canvas?.getActiveObject();
+    if (!obj) return;
+    if (this.isTextbox(obj) && obj.styles && props.fill) {
+      // Limpiar color previo por carácter para que el cambio de color global aplique a todo el cuadro
+      for (const lineKey of Object.keys(obj.styles)) {
+        const lineObj = obj.styles[lineKey];
+        if (!lineObj) continue;
+        for (const charKey of Object.keys(lineObj)) {
+          if (lineObj[charKey]?.fill !== undefined) {
+            delete lineObj[charKey].fill;
+          }
+        }
+      }
+    }
+    if (this.isTextbox(obj) && obj.styles && props.fontFamily) {
+      for (const lineKey of Object.keys(obj.styles)) {
+        const lineObj = obj.styles[lineKey];
+        if (!lineObj) continue;
+        for (const charKey of Object.keys(lineObj)) {
+          if (lineObj[charKey]?.fontFamily !== undefined) delete lineObj[charKey].fontFamily;
+        }
+      }
+    }
+    obj.set(props);
+    obj.setCoords();
+    this.canvas.requestRenderAll();
+    if (recordHistory) this.pushHistory();
+    this.syncInspector();
+  }
+
+  async duplicateSelected() {
+    const obj = this.canvas?.getActiveObject();
+    if (!obj) return;
+    const clone = await obj.clone(['_imaMeta']);
+    clone.set({
+      ...SELECTION_STYLE,
+      left: (obj.left || 0) + 40,
+      top: (obj.top || 0) + 40
+    });
+    clone._imaMeta = obj._imaMeta ? { ...obj._imaMeta } : undefined;
+    this.canvas.add(clone);
+    this.canvas.setActiveObject(clone);
+    this.canvas.requestRenderAll();
+  }
+
+  deleteSelected() {
+    if (!this.canvas) return;
+    const active = this.canvas.getActiveObjects();
+    if (!active.length) return;
+    this._historyPaused = true;
+    active.forEach(o => this.canvas.remove(o));
+    this.canvas.discardActiveObject();
+    this._historyPaused = false;
+    this.canvas.requestRenderAll();
+    this.pushHistory();
+    this.renderLayerList();
+    this.syncInspector();
+  }
+
+  pushHistory(reset = false) {
+    if (!this.canvas || this._historyPaused) return;
+    const snapshot = JSON.stringify(this.canvas.toJSON(['_imaMeta']));
+    if (reset) {
+      this._undoStack = [snapshot];
+      this._redoStack = [];
+    } else if (this._undoStack[this._undoStack.length - 1] !== snapshot) {
+      this._undoStack.push(snapshot);
+      if (this._undoStack.length > 35) this._undoStack.shift();
+      this._redoStack = [];
+    }
+    this.updateHistoryButtons();
+  }
+
+  async undo() {
+    if (this._undoStack.length <= 1 || !this.canvas) return;
+    const current = this._undoStack.pop();
+    this._redoStack.push(current);
+    const prev = this._undoStack[this._undoStack.length - 1];
+    this._historyPaused = true;
+    await this.canvas.loadFromJSON(JSON.parse(prev));
+    this.canvas.getObjects().forEach(o => o.set(SELECTION_STYLE));
+    this.canvas.requestRenderAll();
+    this._historyPaused = false;
+    this.updateHistoryButtons();
+    this.renderLayerList();
+    this.syncInspector();
+  }
+
+  async redo() {
+    if (!this._redoStack.length || !this.canvas) return;
+    const next = this._redoStack.pop();
+    this._undoStack.push(next);
+    this._historyPaused = true;
+    await this.canvas.loadFromJSON(JSON.parse(next));
+    const objs = this.canvas.getObjects();
+    objs.forEach(o => o.set(SELECTION_STYLE));
+    if (objs.length > 0) {
+      this.canvas.setActiveObject(objs[objs.length - 1]);
+    }
+    this.canvas.requestRenderAll();
+    this._historyPaused = false;
+    this.updateHistoryButtons();
+    this.renderLayerList();
+    this.syncInspector();
+  }
+
+  updateHistoryButtons() {
+    if (this.btnUndo) this.btnUndo.disabled = this._undoStack.length <= 1;
+    if (this.btnRedo) this.btnRedo.disabled = this._redoStack.length === 0;
+  }
+
+  renderThemePalette() {
+    if (!this.themeColorsWrap || !this.themeColorsRow) return;
+    this.themeColorsRow.innerHTML = '';
+    const colors = Array.isArray(this.sceneMeta?.themeColors) ? this.sceneMeta.themeColors.filter(Boolean) : [];
+    if (!colors.length) {
+      this.themeColorsWrap.style.display = 'none';
+      return;
+    }
+    this.themeColorsWrap.style.display = 'flex';
     colors.forEach((hex) => {
       const sw = document.createElement('button');
       sw.type = 'button';
       sw.className = 'editor-color-swatch';
       sw.style.background = hex;
-      sw.title = `${hex} — Clic: usar como fondo/parche | Alt+Clic: color de letra`;
+      sw.title = `${hex} — Clic: fondo de diapositiva | Alt+clic: color del objeto`;
       sw.addEventListener('click', (e) => {
         if (e.altKey) {
-          if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = hex;
-          this.updateActiveOverlay({ textColor: hex });
+          const obj = this.canvas?.getActiveObject();
+          if (this.isTextbox(obj)) this.applyPropsToActive({ fill: hex });
+          else if (this.isShapeObj(obj)) this.applyPropsToActive({ fill: hex });
         } else {
-          this.updateActiveOverlay({ bgColor: hex, bgMode: 'solid', bgOpacity: 100 });
+          if (this.inputSlideBgColor) this.inputSlideBgColor.value = hex;
+          this.setSlideBackgroundColor(hex);
         }
       });
-      this.slidePaletteRow.appendChild(sw);
-    });
-  }
-
-  pickColorFromStageEvent(e) {
-    if (!this.stageContainer) return;
-    const rect = this.stageContainer.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-    const sampled = this.sampleColorAtPercent(xPct, yPct);
-
-    let ov = this.getSelectedOverlay();
-    if (!ov) {
-      this.addOverlay({
-        bgMode: 'solid',
-        bgColor: sampled.hex,
-        textColor: sampled.isLight ? '#0F172A' : '#FFFFFF'
-      });
-    } else {
-      const patch = {
-        bgMode: 'solid',
-        bgOpacity: 100,
-        bgColor: sampled.hex
-      };
-      if (sampled.isLight && (ov.textColor || '').toUpperCase() === '#FFFFFF') {
-        patch.textColor = '#0F172A';
-      } else if (!sampled.isLight && (ov.textColor || '').toUpperCase() === '#0F172A') {
-        patch.textColor = '#FFFFFF';
-      }
-      this.updateActiveOverlay(patch);
-    }
-
-    this.setEyedropperActive(false);
-  }
-
-  getSelectedOverlay() {
-    return this.overlays.find(o => o.id === this.selectedOverlayId) || null;
-  }
-
-  addOverlay(overrides = {}) {
-    const idx = this.overlays.length;
-    const isPatch = overrides.bgMode === 'solid';
-    let autoBgColor = overrides.bgColor || '#0F172A';
-    let autoTextColor = overrides.textColor || '#FFFFFF';
-
-    if (isPatch && !overrides.bgColor) {
-      const probe = this.sampleColorAtPercent(
-        Number.isFinite(overrides.xPct) ? Math.max(1, overrides.xPct) : 50,
-        Number.isFinite(overrides.yPct) ? Math.max(1, overrides.yPct) : 50
-      );
-      autoBgColor = probe.hex;
-      autoTextColor = probe.isLight ? '#0F172A' : '#FFFFFF';
-    }
-
-    const lastOverlay = this.overlays[this.overlays.length - 1];
-    const defaultY = lastOverlay ? Math.min(78, (Number(lastOverlay.yPct) || 34) + 20) : 34;
-
-    const newOverlay = {
-      id: `ov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      text: overrides.text ?? (isPatch ? 'Texto corregido' : 'Nuevo texto en pantalla'),
-      xPct: Number.isFinite(overrides.xPct) ? overrides.xPct : 16,
-      yPct: Number.isFinite(overrides.yPct) ? overrides.yPct : defaultY,
-      wPct: Number.isFinite(overrides.wPct) ? overrides.wPct : 68,
-      fontSize: overrides.fontSize || 52,
-      fontFamily: overrides.fontFamily || 'sans',
-      fontWeight: overrides.fontWeight || '700',
-      fontStyle: overrides.fontStyle || 'normal',
-      align: overrides.align || 'center',
-      textColor: autoTextColor,
-      shadow: overrides.shadow !== undefined ? overrides.shadow : !isPatch,
-      bgMode: overrides.bgMode || 'transparent',
-      bgColor: autoBgColor,
-      bgOpacity: isPatch ? 100 : (overrides.bgMode === 'pill' ? 84 : 0),
-      padding: Number.isFinite(overrides.padding) ? overrides.padding : 18,
-      borderRadius: Number.isFinite(overrides.borderRadius) ? overrides.borderRadius : (isPatch ? 8 : 12)
-    };
-
-    this.overlays.push(newOverlay);
-    this.selectedOverlayId = newOverlay.id;
-    this.renderLayerList();
-    this.renderStageOverlays();
-    this.syncOverlayInspector();
-    this.inputOverlayText?.focus();
-    this.inputOverlayText?.select();
-    return newOverlay;
-  }
-
-  updateActiveOverlay(patch = {}) {
-    const ov = this.getSelectedOverlay();
-    if (!ov) return;
-    Object.assign(ov, patch);
-    this.renderStageOverlays();
-    this.renderLayerList();
-    this.syncOverlayInspector();
-  }
-
-  convertPptxShapeToOverlay(shape) {
-    if (!shape) return;
-    const xPct = Number.isFinite(Number(shape.xPct)) ? Math.max(2, Math.min(85, Number(shape.xPct))) : 12;
-    const yPct = Number.isFinite(Number(shape.yPct)) ? Math.max(2, Math.min(85, Number(shape.yPct))) : 25;
-    const wPct = Number.isFinite(Number(shape.wPct)) ? Math.max(18, Math.min(94, Number(shape.wPct))) : 76;
-    const sampleX = Math.max(0.5, xPct - 0.5);
-    const sampleY = Math.max(0.5, yPct - 0.5);
-    const probe = this.sampleColorAtPercent(sampleX, sampleY);
-
-    return this.addOverlay({
-      text: shape.text || '',
-      xPct,
-      yPct,
-      wPct,
-      fontSize: shape.isTitle ? 58 : 44,
-      align: shape.isTitle ? 'center' : 'left',
-      bgMode: 'solid',
-      bgColor: probe.hex,
-      textColor: shape.fontColor || (probe.isLight ? '#0F172A' : '#FFFFFF')
-    });
-  }
-
-  duplicateSelectedOverlay() {
-    const ov = this.getSelectedOverlay();
-    if (!ov) return null;
-    const copy = {
-      ...ov,
-      id: `ov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      xPct: Number(Math.min(88, (Number(ov.xPct) || 16) + 3).toFixed(2)),
-      yPct: Number(Math.min(88, (Number(ov.yPct) || 34) + 5).toFixed(2))
-    };
-    this.overlays.push(copy);
-    this.selectedOverlayId = copy.id;
-    this.renderLayerList();
-    this.renderStageOverlays();
-    this.syncOverlayInspector();
-    return copy;
-  }
-
-  bringSelectedToFront() {
-    const idx = this.overlays.findIndex(o => o.id === this.selectedOverlayId);
-    if (idx < 0 || idx === this.overlays.length - 1) return;
-    const [moved] = this.overlays.splice(idx, 1);
-    this.overlays.push(moved);
-    this.renderLayerList();
-    this.renderStageOverlays();
-  }
-
-  renderPptxShapesEditor() {
-    if (!this.pptxShapesSection || !this.pptxShapesList) return;
-    this.pptxShapesList.innerHTML = '';
-
-    if (!this.pptShapes.length) {
-      this.pptxShapesSection.style.display = 'none';
-      return;
-    }
-
-    this.pptxShapesSection.style.display = 'flex';
-
-    this.pptShapes.forEach((shape, idx) => {
-      const card = document.createElement('div');
-      card.className = 'editor-pptx-shape-card';
-
-      const header = document.createElement('div');
-      header.className = 'editor-pptx-shape-head';
-
-      const label = document.createElement('span');
-      label.className = 'editor-pptx-shape-label';
-      label.textContent = shape.isTitle ? `Título PPT (#${shape.shapeIndex + 1})` : `${shape.name || `Texto #${shape.shapeIndex + 1}`}`;
-
-      const btnCover = document.createElement('button');
-      btnCover.type = 'button';
-      btnCover.className = 'btn btn-xs btn-primary';
-      btnCover.textContent = 'Editar en lienzo (Canva)';
-      btnCover.title = 'Coloca un parche del color de fondo con este texto sobre la diapositiva para moverlo, cambiar color o tipografía';
-      btnCover.addEventListener('click', () => {
-        this.convertPptxShapeToOverlay(this.pptShapes[idx] || shape);
-      });
-
-      header.appendChild(label);
-      header.appendChild(btnCover);
-
-      const textarea = document.createElement('textarea');
-      textarea.className = 'form-input editor-pptx-textarea';
-      textarea.rows = Math.min(4, Math.max(2, (shape.text || '').split('\n').length));
-      textarea.value = shape.text || '';
-      textarea.addEventListener('input', () => {
-        this.pptShapes[idx].text = textarea.value;
-        // Sincronizar también título/texto del modo Fondo del Culto cuando el operador corrige la forma principal
-        if (shape.isTitle && this.inputSlideTitle) {
-          this.inputSlideTitle.value = textarea.value.replace(/\n+/g, ' ').trim();
-        }
-      });
-
-      card.appendChild(header);
-      card.appendChild(textarea);
-      this.pptxShapesList.appendChild(card);
+      this.themeColorsRow.appendChild(sw);
     });
   }
 
   renderLayerList() {
-    if (!this.layerListContainer) return;
+    if (!this.layerListContainer || !this.canvas) return;
     this.layerListContainer.innerHTML = '';
+    const objs = this.canvas.getObjects();
+    const active = this.canvas.getActiveObject();
 
-    if (!this.overlays.length) {
+    if (!objs.length) {
       const empty = document.createElement('div');
       empty.className = 'editor-layers-empty';
-      empty.textContent = 'Sin capas adicionales. Usa "+ Agregar Texto" o "+ Parche + Texto" para escribir o tapar errores sobre la imagen.';
+      empty.textContent = 'Diapositiva sin objetos sueltos encima. Usa "+ Texto", "Formas" o "+ Imagen" arriba.';
       this.layerListContainer.appendChild(empty);
       return;
     }
 
-    this.overlays.forEach((ov, idx) => {
+    objs.forEach((obj, idx) => {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = `editor-layer-pill ${ov.id === this.selectedOverlayId ? 'active' : ''}`;
-      const preview = (ov.text || 'Capa vacía').replace(/\s+/g, ' ').trim().slice(0, 26);
-      chip.textContent = `${ov.bgMode === 'solid' ? 'Parche' : 'Texto'} ${idx + 1}: ${preview}`;
+      chip.className = `editor-layer-pill ${obj === active ? 'active' : ''}`;
+      let label = obj._imaMeta?.name || `Objeto ${idx + 1}`;
+      if (this.isTextbox(obj)) {
+        const snippet = (obj.text || 'Texto').replace(/\s+/g, ' ').trim().slice(0, 22);
+        label = `T: ${snippet}`;
+      }
+      chip.textContent = label;
       chip.addEventListener('click', () => {
-        this.selectedOverlayId = ov.id;
+        this.canvas.setActiveObject(obj);
+        this.canvas.requestRenderAll();
+        this.syncInspector();
         this.renderLayerList();
-        this.renderStageOverlays();
-        this.syncOverlayInspector();
       });
       this.layerListContainer.appendChild(chip);
     });
   }
 
-  syncOverlayInspector() {
-    const ov = this.getSelectedOverlay();
-    if (!ov) {
-      if (this.overlayPropsCard) this.overlayPropsCard.style.display = 'none';
+  syncSwatchHighlights(activeHex) {
+    const target = String(activeHex || '').toUpperCase();
+    this.swatchButtons.forEach((btn) => {
+      if ((btn.dataset.target || 'text') === 'text') {
+        btn.classList.toggle('active', String(btn.dataset.color || '').toUpperCase() === target);
+      }
+    });
+  }
+
+  syncInspector() {
+    if (!this.canvas) return;
+    const obj = this.canvas.getActiveObject();
+
+    if (!obj) {
+      if (this.objectPropsCard) this.objectPropsCard.style.display = 'none';
       if (this.overlayEmptyHint) this.overlayEmptyHint.style.display = 'block';
       return;
     }
 
-    if (this.overlayPropsCard) this.overlayPropsCard.style.display = 'flex';
+    if (this.objectPropsCard) this.objectPropsCard.style.display = 'flex';
     if (this.overlayEmptyHint) this.overlayEmptyHint.style.display = 'none';
 
-    if (this.inputOverlayText && this.inputOverlayText.value !== ov.text) {
-      this.inputOverlayText.value = ov.text;
-    }
-    if (this.selectOverlayBgMode) this.selectOverlayBgMode.value = ov.bgMode || 'transparent';
-    const bgHex = String(ov.bgColor || '#0F172A').toUpperCase();
-    if (this.inputOverlayBgColor) this.inputOverlayBgColor.value = bgHex;
-    if (this.labelBgHex) this.labelBgHex.textContent = bgHex;
+    const isText = this.isTextbox(obj);
+    const isShape = this.isShapeObj(obj);
 
-    const bgOp = Number.isFinite(Number(ov.bgOpacity)) ? Number(ov.bgOpacity) : (ov.bgMode === 'solid' ? 100 : ov.bgMode === 'pill' ? 84 : 0);
-    if (this.rangeBgOpacity) this.rangeBgOpacity.value = String(bgOp);
-    if (this.labelBgOpacity) this.labelBgOpacity.textContent = `${bgOp}%`;
+    if (this.textPropsGroup) this.textPropsGroup.style.display = isText ? 'flex' : 'none';
+    if (this.shapePropsGroup) this.shapePropsGroup.style.display = isShape ? 'flex' : 'none';
 
-    const pad = Number.isFinite(Number(ov.padding)) ? Number(ov.padding) : 18;
-    if (this.rangePadding) this.rangePadding.value = String(pad);
-    if (this.labelPadding) this.labelPadding.textContent = `${pad}px`;
-
-    const rad = Number.isFinite(Number(ov.borderRadius)) ? Number(ov.borderRadius) : 12;
-    if (this.rangeRadius) this.rangeRadius.value = String(rad);
-    if (this.labelRadius) this.labelRadius.textContent = `${rad}px`;
-
-    if (this.inputOverlayFontFamily) this.inputOverlayFontFamily.value = ov.fontFamily || 'sans';
-    if (this.inputOverlayFontSize) this.inputOverlayFontSize.value = String(ov.fontSize || 48);
-    if (this.labelFontSizeVal) this.labelFontSizeVal.textContent = `${ov.fontSize || 48}px`;
-
-    const txtHex = String(ov.textColor || '#FFFFFF').toUpperCase();
-    if (this.inputOverlayTextColor) this.inputOverlayTextColor.value = txtHex;
-    if (this.labelTextHex) this.labelTextHex.textContent = txtHex;
-    this.swatchButtons.forEach((btn) => {
-      btn.classList.toggle('active', String(btn.dataset.color || '').toUpperCase() === txtHex);
-    });
-
-    this.btnToggleBold?.classList.toggle('active', ov.fontWeight === '700');
-    this.btnToggleItalic?.classList.toggle('active', ov.fontStyle === 'italic');
-    this.btnToggleShadow?.classList.toggle('active', ov.shadow !== false);
-    this.alignButtons.forEach(btn => {
-      btn.classList.toggle('active', (btn.dataset.align || 'center') === (ov.align || 'center'));
-    });
-
-    if (this.inputPosX && document.activeElement !== this.inputPosX) {
-      this.inputPosX.value = String(Number(ov.xPct ?? 16).toFixed(1));
-    }
-    if (this.inputPosY && document.activeElement !== this.inputPosY) {
-      this.inputPosY.value = String(Number(ov.yPct ?? 34).toFixed(1));
-    }
-    if (this.inputWidth && document.activeElement !== this.inputWidth) {
-      this.inputWidth.value = String(Number(ov.wPct ?? 68).toFixed(1));
-    }
-  }
-
-  static getCssFontFamily(key) {
-    if (key === 'serif') return "Georgia, 'Times New Roman', serif";
-    if (key === 'impact') return "'Arial Black', Impact, 'Segoe UI', sans-serif";
-    return "'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, sans-serif";
-  }
-
-  static hexToRgba(hex, opacityPct = 100) {
-    const clean = String(hex || '#000000').replace('#', '');
-    if (clean.length !== 6) return `rgba(0,0,0,${Math.max(0, Math.min(1, opacityPct / 100))})`;
-    const r = parseInt(clean.slice(0, 2), 16) || 0;
-    const g = parseInt(clean.slice(2, 4), 16) || 0;
-    const b = parseInt(clean.slice(4, 6), 16) || 0;
-    const alpha = Math.max(0, Math.min(1, opacityPct / 100));
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-
-  renderStageOverlays() {
-    if (!this.stageOverlaysLayer || !this.stageContainer) return;
-    this.stageOverlaysLayer.innerHTML = '';
-
-    const stageWidth = this.stageContainer.clientWidth || 720;
-    const scale = stageWidth / 1920;
-
-    this.overlays.forEach((ov) => {
-      const isEditingThis = this._editingOverlayId === ov.id;
-      const box = document.createElement('div');
-      box.className = `editor-stage-overlay ${ov.id === this.selectedOverlayId ? 'selected' : ''} ${isEditingThis ? 'editing' : ''}`.trim();
-      box.dataset.overlayId = ov.id;
-      box.style.left = `${ov.xPct}%`;
-      box.style.top = `${ov.yPct}%`;
-      box.style.width = `${ov.wPct}%`;
-      box.style.padding = `${(ov.padding || 18) * scale}px`;
-      box.style.borderRadius = `${(ov.borderRadius || 12) * scale}px`;
-      box.style.fontFamily = PreachingSlideEditorModal.getCssFontFamily(ov.fontFamily);
-      box.style.fontSize = `${Math.max(8, (ov.fontSize || 48) * scale)}px`;
-      box.style.fontWeight = ov.fontWeight || '700';
-      box.style.fontStyle = ov.fontStyle || 'normal';
-      box.style.textAlign = ov.align || 'center';
-      box.style.color = ov.textColor || '#FFFFFF';
-      box.style.lineHeight = '1.24';
-      box.style.textShadow = ov.shadow !== false
-        ? `0 ${Math.max(1, 3 * scale)}px ${Math.max(2, 10 * scale)}px rgba(0,0,0,0.85)`
-        : 'none';
-
-      if (ov.bgMode === 'solid' || ov.bgMode === 'pill') {
-        const op = Number.isFinite(Number(ov.bgOpacity)) ? Number(ov.bgOpacity) : (ov.bgMode === 'solid' ? 100 : 84);
-        box.style.backgroundColor = PreachingSlideEditorModal.hexToRgba(ov.bgColor || '#0F172A', op);
-      } else {
-        box.style.backgroundColor = 'transparent';
+    if (isText) {
+      if (this.inputObjText && document.activeElement !== this.inputObjText) {
+        this.inputObjText.value = obj.text || '';
       }
-
-      const content = document.createElement('div');
-      content.className = 'editor-stage-overlay-text';
-      content.textContent = ov.text || '';
-      if (isEditingThis) {
-        content.contentEditable = 'true';
-        content.spellcheck = false;
+      if (this.selectFontFamily) {
+        const fam = String(obj.fontFamily || 'Segoe UI').split(',')[0].replace(/['"]/g, '').trim();
+        const opt = Array.from(this.selectFontFamily.options).find(o => o.value.toLowerCase() === fam.toLowerCase());
+        if (opt) this.selectFontFamily.value = opt.value;
       }
-      box.appendChild(content);
+      const effSize = Math.round((obj.fontSize || 54) * (obj.scaleY || 1));
+      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(16, Math.min(200, effSize)));
+      if (this.labelFontSize) this.labelFontSize.textContent = `${effSize}px`;
 
-      const handles = [
-        { cls: 'editor-handle-nw', mode: 'nw', title: 'Escalar texto y cuadro' },
-        { cls: 'editor-handle-ne', mode: 'ne', title: 'Escalar texto y cuadro' },
-        { cls: 'editor-handle-sw', mode: 'sw', title: 'Escalar texto y cuadro' },
-        { cls: 'editor-handle-se', mode: 'se', title: 'Escalar texto y cuadro' },
-        { cls: 'editor-handle-w', mode: 'w', title: 'Ajustar ancho izquierdo' },
-        { cls: 'editor-handle-e', mode: 'e', title: 'Ajustar ancho derecho' }
-      ];
-      handles.forEach((h) => {
-        const handleEl = document.createElement('div');
-        handleEl.className = `editor-handle ${h.cls}`;
-        handleEl.dataset.resizeMode = h.mode;
-        handleEl.title = h.title;
-        box.appendChild(handleEl);
+      const hexColor = typeof obj.fill === 'string' && obj.fill.startsWith('#') ? obj.fill.toUpperCase() : '#FFFFFF';
+      if (this.inputTextColor) this.inputTextColor.value = hexColor;
+      if (this.labelTextHex) this.labelTextHex.textContent = hexColor;
+      this.syncSwatchHighlights(hexColor);
+
+      const isBold = obj.fontWeight === 'bold' || obj.fontWeight === '700' || Number(obj.fontWeight) >= 600;
+      this.btnBold?.classList.toggle('active', Boolean(isBold));
+      this.btnItalic?.classList.toggle('active', obj.fontStyle === 'italic');
+      this.btnUnderline?.classList.toggle('active', Boolean(obj.underline));
+      this.btnShadow?.classList.toggle('active', Boolean(obj.shadow));
+      this.alignButtons.forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset.align || 'left') === (obj.textAlign || 'left'));
       });
+    }
 
-      if (isEditingThis) {
-        content.addEventListener('input', () => {
-          const rawText = content.innerText.replace(/\r/g, '');
-          ov.text = rawText;
-          if (this.inputOverlayText && this.inputOverlayText.value !== rawText) {
-            this.inputOverlayText.value = rawText;
-          }
-          this.renderLayerList();
-        });
-        content.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            this.exitInlineEdit();
-            return;
-          }
-          e.stopPropagation();
-        });
-        content.addEventListener('pointerdown', (e) => e.stopPropagation());
-      }
+    if (isShape) {
+      const fillHex = typeof obj.fill === 'string' && obj.fill.startsWith('#') ? obj.fill : '#2563EB';
+      const strokeHex = typeof obj.stroke === 'string' && obj.stroke.startsWith('#') ? obj.stroke : '#FFFFFF';
+      if (this.inputFillColor) this.inputFillColor.value = fillHex;
+      if (this.inputStrokeColor) this.inputStrokeColor.value = strokeHex;
+      if (this.inputStrokeWidth) this.inputStrokeWidth.value = String(Math.round(obj.strokeWidth || 0));
+    }
 
-      box.addEventListener('pointerdown', (e) => {
-        if (this.isEyedropperActive) return;
-        e.stopPropagation();
+    const opPct = Math.round((obj.opacity !== undefined ? obj.opacity : 1) * 100);
+    if (this.rangeOpacity) this.rangeOpacity.value = String(opPct);
+    if (this.labelOpacity) this.labelOpacity.textContent = `${opPct}%`;
 
-        if (this._editingOverlayId === ov.id) {
-          return;
-        }
-        if (this._editingOverlayId && this._editingOverlayId !== ov.id) {
-          this._editingOverlayId = null;
-        }
+    const deg = Math.round(obj.angle || 0);
+    if (this.rangeAngle) this.rangeAngle.value = String(Math.max(-180, Math.min(180, deg)));
+    if (this.labelAngle) this.labelAngle.textContent = `${deg}°`;
+  }
 
-        const handleMode = e.target?.dataset?.resizeMode || null;
-        this.selectedOverlayId = ov.id;
-        this.renderLayerList();
-        this.syncOverlayInspector();
-        Array.from(this.stageOverlaysLayer.children).forEach((el) => {
-          el.classList.toggle('selected', el.dataset.overlayId === ov.id);
-          el.classList.remove('editing');
-        });
+  serializeSceneForBackend() {
+    if (!this.canvas) return null;
+    const objects = this.canvas.getObjects().map((obj) => {
+      const left = Math.round(obj.left || 0);
+      const top = Math.round(obj.top || 0);
+      const width = Math.round(obj.getScaledWidth ? obj.getScaledWidth() : (obj.width || 120));
+      const height = Math.round(obj.getScaledHeight ? obj.getScaledHeight() : (obj.height || 60));
+      const angle = Math.round(obj.angle || 0);
+      const opacity = obj.opacity !== undefined ? Number(obj.opacity.toFixed(2)) : 1;
 
-        this._dragState = {
-          mode: handleMode || 'move',
-          overlayId: ov.id,
-          boxEl: box,
-          startX: e.clientX,
-          startY: e.clientY,
-          moved: false,
-          origXPct: ov.xPct,
-          origYPct: ov.yPct,
-          origWPct: ov.wPct,
-          origFontSize: ov.fontSize || 48
+      if (this.isTextbox(obj)) {
+        return {
+          kind: 'textbox',
+          left,
+          top,
+          width,
+          height,
+          angle,
+          opacity,
+          text: obj.text || '',
+          fontSize: Math.round((obj.fontSize || 54) * (obj.scaleY || 1)),
+          fontFamily: obj.fontFamily || 'Segoe UI',
+          fontWeight: obj.fontWeight || 'normal',
+          fontStyle: obj.fontStyle || 'normal',
+          underline: Boolean(obj.underline),
+          color: typeof obj.fill === 'string' ? obj.fill : '#FFFFFF',
+          textAlign: obj.textAlign || 'left',
+          backgroundColor: obj.backgroundColor || 'transparent'
         };
-      });
+      }
 
-      box.addEventListener('dblclick', (e) => {
-        if (this.isEyedropperActive) return;
-        e.stopPropagation();
-        this._dragState = null;
-        this.selectedOverlayId = ov.id;
-        this._editingOverlayId = ov.id;
-        this.syncOverlayInspector();
-        this.renderStageOverlays();
-        const editable = this.stageOverlaysLayer.querySelector(`[data-overlay-id="${ov.id}"] .editor-stage-overlay-text`);
-        if (editable) {
-          editable.focus();
-          try {
-            const range = document.createRange();
-            range.selectNodeContents(editable);
-            range.collapse(false);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-          } catch {}
-        }
-      });
+      if (String(obj.type || '').toLowerCase() === 'image') {
+        const src = typeof obj.getSrc === 'function' ? obj.getSrc() : (obj._element?.src || '');
+        return {
+          kind: 'image',
+          left,
+          top,
+          width,
+          height,
+          angle,
+          opacity,
+          src: src.startsWith('data:') ? src : undefined
+        };
+      }
 
-      this.stageOverlaysLayer.appendChild(box);
+      return {
+        kind: 'shape',
+        shapType: obj._imaMeta?.shapType || String(obj.type || 'rect').toLowerCase(),
+        left,
+        top,
+        width,
+        height,
+        angle,
+        opacity,
+        fill: typeof obj.fill === 'string' && obj.fill.startsWith('#') ? { type: 'color', color: obj.fill } : null,
+        borderColor: typeof obj.stroke === 'string' && obj.stroke.startsWith('#') ? obj.stroke : null,
+        borderWidth: Number(obj.strokeWidth || 0)
+      };
     });
-  }
 
-  handlePointerMove(e) {
-    if (!this._dragState || !this.stageContainer) return;
-    const rect = this.stageContainer.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const st = this._dragState;
-    const ov = this.overlays.find(o => o.id === st.overlayId);
-    if (!ov || !st.boxEl) return;
-
-    const dxPx = e.clientX - st.startX;
-    const dyPx = e.clientY - st.startY;
-    if (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2) {
-      st.moved = true;
-    }
-
-    const dxPct = (dxPx / rect.width) * 100;
-    const dyPct = (dyPx / rect.height) * 100;
-    const scale = rect.width / 1920;
-
-    if (st.mode === 'move') {
-      let nextX = Math.max(0, Math.min(96 - Math.min(40, ov.wPct), st.origXPct + dxPct));
-      let nextY = Math.max(0, Math.min(95, st.origYPct + dyPct));
-
-      // Guías magnéticas de centrado horizontal y vertical estilo Canva (±1.2%)
-      const boxRect = st.boxEl.getBoundingClientRect();
-      const boxHPct = (boxRect.height / rect.height) * 100;
-      const centerX = nextX + ov.wPct / 2;
-      const centerY = nextY + boxHPct / 2;
-
-      if (Math.abs(centerX - 50) <= 1.2) {
-        nextX = Math.max(0, 50 - ov.wPct / 2);
-        if (this.guideVertical) this.guideVertical.style.display = 'block';
-      } else if (this.guideVertical) {
-        this.guideVertical.style.display = 'none';
-      }
-
-      if (Math.abs(centerY - 50) <= 1.2) {
-        nextY = Math.max(0, 50 - boxHPct / 2);
-        if (this.guideHorizontal) this.guideHorizontal.style.display = 'block';
-      } else if (this.guideHorizontal) {
-        this.guideHorizontal.style.display = 'none';
-      }
-
-      ov.xPct = Number(nextX.toFixed(2));
-      ov.yPct = Number(nextY.toFixed(2));
-      st.boxEl.style.left = `${ov.xPct}%`;
-      st.boxEl.style.top = `${ov.yPct}%`;
-    } else if (st.mode === 'e') {
-      ov.wPct = Number(Math.max(10, Math.min(100 - ov.xPct, st.origWPct + dxPct)).toFixed(2));
-      st.boxEl.style.width = `${ov.wPct}%`;
-    } else if (st.mode === 'w') {
-      const rightEdge = st.origXPct + st.origWPct;
-      const nextX = Math.max(0, Math.min(rightEdge - 10, st.origXPct + dxPct));
-      ov.xPct = Number(nextX.toFixed(2));
-      ov.wPct = Number((rightEdge - nextX).toFixed(2));
-      st.boxEl.style.left = `${ov.xPct}%`;
-      st.boxEl.style.width = `${ov.wPct}%`;
-    } else {
-      // Esquinas: escalar ancho y tamaño de letra proporcionalmente como Canva
-      let nextW = st.origWPct;
-      let nextX = st.origXPct;
-      if (st.mode === 'se' || st.mode === 'ne') {
-        nextW = Math.max(12, Math.min(100 - st.origXPct, st.origWPct + dxPct));
-      } else {
-        const rightEdge = st.origXPct + st.origWPct;
-        nextX = Math.max(0, Math.min(rightEdge - 12, st.origXPct + dxPct));
-        nextW = rightEdge - nextX;
-      }
-      const ratio = nextW / Math.max(10, st.origWPct);
-      const scaledFont = Math.round(Math.max(18, Math.min(160, st.origFontSize * ratio)));
-      ov.xPct = Number(nextX.toFixed(2));
-      ov.wPct = Number(nextW.toFixed(2));
-      ov.fontSize = scaledFont;
-
-      st.boxEl.style.left = `${ov.xPct}%`;
-      st.boxEl.style.width = `${ov.wPct}%`;
-      st.boxEl.style.fontSize = `${Math.max(8, scaledFont * scale)}px`;
-      if (this.inputOverlayFontSize) this.inputOverlayFontSize.value = String(Math.min(130, Math.max(22, scaledFont)));
-      if (this.labelFontSizeVal) this.labelFontSizeVal.textContent = `${scaledFont}px`;
-    }
-
-    if (this.inputPosX) this.inputPosX.value = String(Number(ov.xPct).toFixed(1));
-    if (this.inputPosY) this.inputPosY.value = String(Number(ov.yPct).toFixed(1));
-    if (this.inputWidth) this.inputWidth.value = String(Number(ov.wPct).toFixed(1));
-  }
-
-  handlePointerUp() {
-    if (this._dragState?.moved) {
-      this._suppressNextStageClick = true;
-      this.renderLayerList();
-      this.syncOverlayInspector();
-    }
-    this._dragState = null;
-    this.hideSnapGuides();
-  }
-
-  wrapTextLines(ctx, text, maxWidth) {
-    const rawParagraphs = String(text ?? '').split(/\r?\n/);
-    const result = [];
-
-    for (const para of rawParagraphs) {
-      if (!para) {
-        result.push('');
-        continue;
-      }
-      const words = para.split(' ');
-      let current = '';
-      for (const word of words) {
-        const candidate = current ? `${current} ${word}` : word;
-        if (ctx.measureText(candidate).width <= maxWidth) {
-          current = candidate;
-        } else if (current) {
-          result.push(current);
-          current = word;
-        } else {
-          // Palabra más ancha que la caja: cortar caracteres sin desbordar
-          let chunk = '';
-          for (const ch of word) {
-            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
-              result.push(chunk);
-              chunk = ch;
-            } else {
-              chunk += ch;
-            }
-          }
-          current = chunk;
-        }
-      }
-      result.push(current);
-    }
-
-    return result.length ? result : [''];
+    const bgColorStr = typeof this.canvas.backgroundColor === 'string' ? this.canvas.backgroundColor : '#0F172A';
+    const bgImg = this.canvas.backgroundImage;
+    const bgImgSrc = bgImg && typeof bgImg.getSrc === 'function' ? bgImg.getSrc() : '';
+    const fill = bgImgSrc.startsWith('data:')
+      ? { type: 'image', src: bgImgSrc }
+      : { type: 'color', color: bgColorStr };
+    return {
+      engine: 'fabric-v1',
+      width: CANVAS_W,
+      height: CANVAS_H,
+      themeColors: this.sceneMeta?.themeColors || [],
+      fill,
+      hasBgImage: Boolean(bgImg),
+      objects,
+      fabricJson: this.canvas.toJSON(['_imaMeta'])
+    };
   }
 
   renderCompositePngBase64() {
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = 1920;
-    outCanvas.height = 1080;
-    const ctx = outCanvas.getContext('2d');
+    if (!this.canvas) return null;
+    this.canvas.discardActiveObject();
+    this.canvas.requestRenderAll();
+    return this.canvas.toDataURL({
+      format: 'png',
+      multiplier: 1
+    });
+  }
 
-    // Copiar fondo base 1920x1080
-    ctx.drawImage(this.stageCanvas, 0, 0, 1920, 1080);
-
-    for (const ov of this.overlays) {
-      const boxX = (ov.xPct / 100) * 1920;
-      const boxY = (ov.yPct / 100) * 1080;
-      const boxW = Math.max(80, (ov.wPct / 100) * 1920);
-      const pad = Number(ov.padding ?? 18);
-      const fontSize = Number(ov.fontSize || 48);
-      const lineHeight = fontSize * 1.24;
-      const fontSpec = `${ov.fontStyle === 'italic' ? 'italic ' : ''}${ov.fontWeight === '700' ? '700 ' : '500 '}${fontSize}px ${PreachingSlideEditorModal.getCssFontFamily(ov.fontFamily)}`;
-
-      ctx.save();
-      ctx.font = fontSpec;
-      const innerMaxW = Math.max(40, boxW - pad * 2);
-      const lines = this.wrapTextLines(ctx, ov.text || '', innerMaxW);
-      const boxH = lines.length * lineHeight + pad * 2;
-      const radius = Number(ov.borderRadius ?? 12);
-
-      if (ov.bgMode === 'solid' || ov.bgMode === 'pill') {
-        const op = Number.isFinite(Number(ov.bgOpacity)) ? Number(ov.bgOpacity) : (ov.bgMode === 'solid' ? 100 : 84);
-        ctx.fillStyle = PreachingSlideEditorModal.hexToRgba(ov.bgColor || '#0F172A', op);
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') {
-          ctx.roundRect(boxX, boxY, boxW, boxH, radius);
-        } else {
-          ctx.rect(boxX, boxY, boxW, boxH);
-        }
-        ctx.fill();
+  async openInImpress() {
+    if (!this.preaching || !window.bibleAPI?.preaching?.openInImpress) return;
+    try {
+      if (this.statusLabel) this.statusLabel.textContent = 'Abriendo en LibreOffice Impress...';
+      await window.bibleAPI.preaching.openInImpress(this.preaching.id);
+      if (this.btnSyncImpress) this.btnSyncImpress.style.display = 'inline-flex';
+      if (this.statusLabel) {
+        this.statusLabel.textContent = 'Abierto en LibreOffice Impress — guarda con Ctrl+S para sincronizar';
       }
-
-      ctx.font = fontSpec;
-      ctx.fillStyle = ov.textColor || '#FFFFFF';
-      ctx.textBaseline = 'top';
-      ctx.textAlign = ov.align || 'center';
-
-      if (ov.shadow !== false) {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 3;
-      }
-
-      const drawX = ov.align === 'left'
-        ? boxX + pad
-        : ov.align === 'right'
-          ? boxX + boxW - pad
-          : boxX + boxW / 2;
-
-      lines.forEach((line, i) => {
-        ctx.fillText(line, drawX, boxY + pad + i * lineHeight);
-      });
-
-      ctx.restore();
+    } catch (err) {
+      alert(err.message || 'No se pudo iniciar LibreOffice Impress.');
+      if (this.statusLabel) this.statusLabel.textContent = 'LibreOffice Impress no disponible en este equipo';
     }
+  }
 
-    return outCanvas.toDataURL('image/png');
+  async syncFromImpress() {
+    if (!this.preaching || !window.bibleAPI?.preaching?.syncFromImpress) return;
+    try {
+      if (this.btnSyncImpress) this.btnSyncImpress.disabled = true;
+      const updated = await window.bibleAPI.preaching.syncFromImpress(this.preaching.id);
+      if (updated) {
+        this.preaching = updated;
+        this.onExternalSync(updated);
+        const safeIdx = Math.min(this.slideIndex, Math.max(0, (updated.slides?.length || 1) - 1));
+        await this.open(updated, safeIdx);
+      }
+    } catch (err) {
+      alert(`No se pudo sincronizar desde Impress: ${err.message}`);
+    } finally {
+      if (this.btnSyncImpress) this.btnSyncImpress.disabled = false;
+    }
   }
 
   async save() {
@@ -1238,19 +1195,28 @@ export class PreachingSlideEditorModal {
     }
 
     try {
-      const pptChanged = this.pptShapes.some((s, idx) => (s.text || '') !== (this.initialPptShapeTexts[idx] || ''));
-      const compositePngBase64 = this.overlays.length > 0 ? this.renderCompositePngBase64() : null;
+      const activeObj = this.canvas?.getActiveObject();
+      if (activeObj?.isEditing) {
+        activeObj.exitEditing();
+      }
+
+      const sceneData = this.serializeSceneForBackend();
+      const compositePngBase64 = this.renderCompositePngBase64();
+
+      // Sincronizar título/texto para Fondo del Culto si hay cuadros de texto
+      const textBoxes = (sceneData?.objects || []).filter(o => o.kind === 'textbox' && o.text?.trim());
+      const autoTitle = this.inputSlideTitle?.value.trim() || (textBoxes[0]?.text?.split('\n')[0]?.trim()) || this.slide.slide_title;
+      const autoText = this.inputSlideText?.value || textBoxes.slice(1).map(t => t.text).join('\n') || this.slide.slide_text;
 
       const result = await window.bibleAPI.preaching.updateSlide({
         preachingId: this.preaching.id,
         slideIndex: this.slideIndex,
-        slideTitle: this.inputSlideTitle ? this.inputSlideTitle.value.trim() : this.slide.slide_title,
-        slideText: this.inputSlideText ? this.inputSlideText.value : this.slide.slide_text,
+        slideTitle: autoTitle,
+        slideText: autoText,
         notes: this.inputSlideNotes ? this.inputSlideNotes.value : this.slide.notes,
-        overlays: this.overlays,
-        pptShapes: this.pptShapes,
-        patchPptx: pptChanged,
-        compositePngBase64
+        sceneData,
+        compositePngBase64,
+        exportToPptx: Boolean(this.chkExportPptx?.checked)
       });
 
       this.close();
@@ -1285,4 +1251,3 @@ export class PreachingSlideEditorModal {
     }
   }
 }
-

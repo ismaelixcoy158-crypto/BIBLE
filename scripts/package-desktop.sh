@@ -24,11 +24,14 @@ if [ -d "$ROOT_DIR/userData" ]; then
   cp -r "$ROOT_DIR/userData" "$DIST_DIR/resources/app/"
 fi
 
-echo "3. Copiando dependencias nativas de producción (SQLite)..."
+echo "3. Copiando dependencias nativas de producción (SQLite y PptxGenJS MIT)..."
 mkdir -p "$DIST_DIR/resources/app/node_modules"
-cp -r "$ROOT_DIR/node_modules/better-sqlite3" "$DIST_DIR/resources/app/node_modules/"
-cp -r "$ROOT_DIR/node_modules/bindings" "$DIST_DIR/resources/app/node_modules/"
-cp -r "$ROOT_DIR/node_modules/file-uri-to-path" "$DIST_DIR/resources/app/node_modules/"
+for mod in better-sqlite3 bindings file-uri-to-path pptxgenjs jszip image-size lie pako readable-stream setimmediate queue immediate core-util-is inherits isarray process-nextick-args safe-buffer string_decoder util-deprecate; do
+  if [ -d "$ROOT_DIR/node_modules/$mod" ]; then
+    rm -rf "$DIST_DIR/resources/app/node_modules/$mod"
+    cp -r "$ROOT_DIR/node_modules/$mod" "$DIST_DIR/resources/app/node_modules/"
+  fi
+done
 
 echo "4. Creando scripts de inicio rápido..."
 cat << 'EOF' > "$DIST_DIR/iniciar-bible.sh"

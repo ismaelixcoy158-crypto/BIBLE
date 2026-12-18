@@ -33,6 +33,36 @@ class PreachingRepository {
     }
   }
 
+  static _safeParseEditorScene(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object' && !Array.isArray(raw) && raw.engine) return raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.engine) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  static _enrichSlideRow(s) {
+    if (!s) return null;
+    const editorScene = PreachingRepository._safeParseEditorScene(s.overlays_json);
+    const overlays = editorScene ? [] : PreachingRepository._safeParseJsonArray(s.overlays_json);
+    const pptShapes = PreachingRepository._safeParseJsonArray(s.ppt_shapes_json);
+    const basePath = s.base_image_path || s.slide_image_path;
+    return {
+      ...s,
+      base_image_path: basePath,
+      editorScene,
+      overlays,
+      pptShapes,
+      isEdited: Boolean(editorScene || overlays.length > 0 || (basePath && s.slide_image_path !== basePath))
+    };
+  }
+
   getById(id) {
     const preaching = this.db.prepare('SELECT * FROM preachings WHERE id = ?').get(id);
     if (!preaching) return null;
@@ -44,18 +74,7 @@ class PreachingRepository {
       ORDER BY slide_index ASC
     `).all(id);
 
-    const slides = rawSlides.map((s) => {
-      const overlays = PreachingRepository._safeParseJsonArray(s.overlays_json);
-      const pptShapes = PreachingRepository._safeParseJsonArray(s.ppt_shapes_json);
-      const basePath = s.base_image_path || s.slide_image_path;
-      return {
-        ...s,
-        base_image_path: basePath,
-        overlays,
-        pptShapes,
-        isEdited: Boolean(overlays.length > 0 || (basePath && s.slide_image_path !== basePath))
-      };
-    });
+    const slides = rawSlides.map((s) => PreachingRepository._enrichSlideRow(s));
 
     return {
       ...preaching,
@@ -69,17 +88,7 @@ class PreachingRepository {
       FROM preaching_slides
       WHERE preaching_id = ? AND slide_index = ?
     `).get(preachingId, slideIndex);
-    if (!s) return null;
-    const overlays = PreachingRepository._safeParseJsonArray(s.overlays_json);
-    const pptShapes = PreachingRepository._safeParseJsonArray(s.ppt_shapes_json);
-    const basePath = s.base_image_path || s.slide_image_path;
-    return {
-      ...s,
-      base_image_path: basePath,
-      overlays,
-      pptShapes,
-      isEdited: Boolean(overlays.length > 0 || (basePath && s.slide_image_path !== basePath))
-    };
+    return PreachingRepository._enrichSlideRow(s);
   }
 
   /**
@@ -183,7 +192,7 @@ class PreachingRepository {
     const slideText = fields.slideText !== undefined ? fields.slideText : existing.slide_text;
     const notes = fields.notes !== undefined ? fields.notes : existing.notes;
     const overlaysJson = fields.overlaysJson !== undefined
-      ? (Array.isArray(fields.overlaysJson) ? JSON.stringify(fields.overlaysJson) : fields.overlaysJson)
+      ? ((fields.overlaysJson && typeof fields.overlaysJson === 'object') ? JSON.stringify(fields.overlaysJson) : fields.overlaysJson)
       : existing.overlays_json;
     const pptShapesJson = fields.pptShapesJson !== undefined
       ? (Array.isArray(fields.pptShapesJson) ? JSON.stringify(fields.pptShapesJson) : fields.pptShapesJson)
@@ -219,6 +228,50 @@ class PreachingRepository {
 
     tx();
     return this.getSlide(preachingId, slideIndex);
+  }
+
+  /**
+   * Reemplaza todas las diapositivas de una presentación tras editar/guardar desde LibreOffice Impress
+   */
+  replacePresentationSlides(preachingId, slides = []) {
+    const deleteStmt = this.db.prepare('DELETE FROM preaching_slides WHERE preaching_id = ?');
+    const insertStmt = this.db.prepare(`
+      INSERT INTO preaching_slides (
+        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json, ppt_shapes_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const tx = this.db.transaction(() => {
+      deleteStmt.run(preachingId);
+      slides.forEach((slide, index) => {
+        const imgPath = slide.imagePath || slide.slide_image_path || `slide_${index}.png`;
+        const basePath = slide.baseImagePath || slide.base_image_path || imgPath;
+        const pptShapesJson = slide.pptShapesJson || (Array.isArray(slide.pptShapes) && slide.pptShapes.length ? JSON.stringify(slide.pptShapes) : null);
+        insertStmt.run(
+          preachingId,
+          index,
+          imgPath,
+          basePath,
+          slide.title || slide.slide_title || null,
+          slide.text || slide.slide_text || null,
+          slide.notes || null,
+          null,
+          pptShapesJson
+        );
+      });
+
+      this.db.prepare(`
+        UPDATE preachings
+        SET slide_count = ?,
+            last_slide_index = MIN(last_slide_index, ?),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(slides.length, Math.max(0, slides.length - 1), preachingId);
+    });
+
+    tx();
+    return this.getById(preachingId);
   }
 
   /**

@@ -434,6 +434,22 @@ function registerIpcHandlers() {
     return preachingService.resumeActivePreaching();
   });
 
+  ipcMain.handle('preaching:get-editor-scene', async (_event, { preachingId, slideIndex }) => {
+    return preachingService.getSlideEditorScene(preachingId, slideIndex);
+  });
+
+  ipcMain.handle('preaching:pick-editor-image', async () => {
+    return preachingService.pickEditorImage();
+  });
+
+  ipcMain.handle('preaching:open-impress', async (_event, preachingId) => {
+    return preachingService.openInLibreOfficeImpress(preachingId);
+  });
+
+  ipcMain.handle('preaching:sync-impress', async (_event, preachingId) => {
+    return preachingService.syncFromLibreOfficeImpress(preachingId);
+  });
+
   ipcMain.handle('preaching:update-slide', async (_event, payload) => {
     return preachingService.updateSlide(payload);
   });

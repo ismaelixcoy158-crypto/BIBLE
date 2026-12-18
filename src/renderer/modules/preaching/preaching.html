@@ -309,7 +309,7 @@
     </div>
   </div>
 
-  <!-- Modal WYSIWYG para Editar Diapositiva (Corregir texto PowerPoint o agregar texto/parches sobre imagen) -->
+  <!-- Modal PowerPoint Profesional (MIT: Fabric.js + pptxtojson + PptxGenJS + LibreOffice Impress) -->
   <div id="slideEditorModal" class="modal-overlay slide-editor-modal" style="display: none;">
     <div class="modal-backdrop" id="slideEditorBackdrop"></div>
     <div class="modal-dialog slide-editor-dialog">
@@ -318,9 +318,9 @@
           <svg class="icon icon-sm" style="color: var(--accent-primary);" viewBox="0 0 24 24">
             <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
-          <span>Editar Diapositiva</span>
+          <span>Editor de Diapositiva (Estilo PowerPoint)</span>
           <span id="slideEditorTitleBadge" class="badge-pill">Diapositiva #1</span>
-          <span id="slideEditorStatusText" class="slide-editor-status">Diseño original intacto</span>
+          <span id="slideEditorStatusText" class="slide-editor-status">Objetos editables libres</span>
         </div>
         <button id="btnCloseSlideEditor" class="btn-icon-close" title="Cerrar editor (Esc)">
           <svg class="icon icon-sm" viewBox="0 0 24 24">
@@ -330,171 +330,187 @@
       </div>
 
       <div class="modal-body slide-editor-body">
-        <!-- Columna Izquierda: Vista previa 16:9 interactiva -->
+        <!-- Columna Izquierda: Cinta de Herramientas PowerPoint + Lienzo 1920x1080 -->
         <div class="slide-editor-stage-col">
           <div class="slide-editor-stage-toolbar">
-            <button id="btnEditorAddText" type="button" class="btn btn-sm btn-primary">
-              <span>+ Agregar Texto</span>
+            <button id="btnEditorAddText" type="button" class="btn btn-sm btn-primary" title="Insertar cuadro de texto editable">
+              <span>+ Texto</span>
             </button>
-            <button id="btnEditorAddPatch" type="button" class="btn btn-sm btn-secondary"
-              title="Agrega un cuadro sólido del color del fondo para tapar una palabra con error y escribir encima">
-              <span>+ Parche + Texto</span>
+            <div class="editor-shapes-strip" title="Insertar formas vectoriales">
+              <button type="button" class="btn btn-sm btn-secondary editor-add-shape-btn" data-shape="rect" title="Rectángulo">▭</button>
+              <button type="button" class="btn btn-sm btn-secondary editor-add-shape-btn" data-shape="roundRect" title="Rectángulo redondeado">▢</button>
+              <button type="button" class="btn btn-sm btn-secondary editor-add-shape-btn" data-shape="ellipse" title="Círculo / Óvalo">◯</button>
+              <button type="button" class="btn btn-sm btn-secondary editor-add-shape-btn" data-shape="triangle" title="Triángulo">△</button>
+              <button type="button" class="btn btn-sm btn-secondary editor-add-shape-btn" data-shape="line" title="Línea">╱</button>
+            </div>
+            <button id="btnEditorAddImage" type="button" class="btn btn-sm btn-secondary" title="Insertar imagen o logotipo desde el equipo">
+              <span>+ Imagen</span>
             </button>
-            <button id="btnEditorEyedropper" type="button" class="btn btn-sm btn-secondary"
-              title="Haz clic aquí y luego sobre cualquier punto de la diapositiva para copiar ese color exacto de fondo">
-              <span>Cuentagotas (Tomar color)</span>
-            </button>
+            <div class="editor-history-strip">
+              <button id="btnEditorUndo" type="button" class="btn btn-sm btn-secondary" title="Deshacer (Ctrl+Z)" disabled>↶</button>
+              <button id="btnEditorRedo" type="button" class="btn btn-sm btn-secondary" title="Rehacer (Ctrl+Y)" disabled>↷</button>
+            </div>
+            <div class="editor-impress-strip">
+              <button id="btnEditorOpenImpress" type="button" class="btn btn-sm btn-secondary editor-impress-btn"
+                title="Abre la presentación completa en LibreOffice Impress (gratuito MPL 2.0) y actualiza al guardar">
+                <span>Abrir en LibreOffice Impress</span>
+              </button>
+              <button id="btnEditorSyncImpress" type="button" class="btn btn-sm btn-secondary" style="display: none;"
+                title="Recargar cambios guardados en LibreOffice Impress">
+                <span>Sincronizar</span>
+              </button>
+            </div>
           </div>
 
           <div id="editorStageContainer" class="editor-stage-container">
-            <img id="editorStageBgImg" class="editor-stage-bg" alt="Vista previa de diapositiva">
+            <canvas id="editorFabricCanvas" width="1920" height="1080"></canvas>
             <div id="editorGuideVertical" class="editor-snap-guide editor-snap-guide-v" style="display: none;"></div>
             <div id="editorGuideHorizontal" class="editor-snap-guide editor-snap-guide-h" style="display: none;"></div>
-            <div id="editorEyedropperBadge" class="editor-eyedropper-badge" style="display: none;">
-              <span id="editorEyedropperDot" class="editor-eyedropper-dot"></span>
-              <span id="editorEyedropperHex">#000000</span>
-            </div>
-            <div id="editorStageOverlays" class="editor-stage-overlays"></div>
           </div>
 
           <div class="editor-stage-hint">
-            Haz <strong>doble clic</strong> sobre un cuadro para escribir directo en la diapositiva, arrástralo con guías de centro o ajusta las esquinas para escalar tamaño como en Canva.
+            Haz <strong>doble clic</strong> sobre cualquier texto para editarlo directo en pantalla, arrastra libremente para mover o rotar, usa <strong>Ctrl+Z / Ctrl+Y</strong> para deshacer/rehacer o <strong>Ctrl+D</strong> para duplicar.
           </div>
         </div>
 
-        <!-- Columna Derecha: Inspector de capas + Cuadros PowerPoint + Notas -->
+        <!-- Columna Derecha: Capas, Propiedades PowerPoint y Fondo -->
         <div class="slide-editor-inspector-col">
           <div class="editor-section-block">
-            <div class="editor-section-title">Capas sobre la Diapositiva</div>
+            <div class="editor-section-title">Objetos en la Diapositiva</div>
             <div id="editorLayersList" class="editor-layers-list"></div>
 
             <div id="editorOverlayEmptyHint" class="editor-empty-hint">
-              Selecciona una capa o crea una nueva para escribir sobre cualquier imagen o PowerPoint.
+              Haz clic en cualquier texto, forma o imagen de la diapositiva para editar sus propiedades, o agrega nuevos elementos arriba.
             </div>
 
-            <div id="editorOverlayPropsCard" class="editor-props-card" style="display: none;">
-              <label class="editor-field-label" for="inputOverlayText">Texto del cuadro</label>
-              <textarea id="inputOverlayText" class="form-input editor-textarea" rows="3" placeholder="Escribe el texto corregido..."></textarea>
+            <div id="editorObjectPropsCard" class="editor-props-card" style="display: none;">
+              <!-- Propiedades exclusivas de Texto -->
+              <div id="editorTextPropsGroup" class="editor-sub-group" style="display: none;">
+                <label class="editor-field-label" for="inputEditorObjText">Contenido del texto</label>
+                <textarea id="inputEditorObjText" class="form-input editor-textarea" rows="3" placeholder="Escribe el texto..."></textarea>
 
-              <div class="editor-row-2">
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="selectOverlayBgMode">Fondo del cuadro</label>
-                  <select id="selectOverlayBgMode" class="form-input editor-select">
-                    <option value="transparent">Sin fondo (transparente)</option>
-                    <option value="solid">Parche sólido (tapar error)</option>
-                    <option value="pill">Fondo translúcido</option>
-                  </select>
+                <div class="editor-row-2">
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="selectEditorFontFamily">Tipografía</label>
+                    <select id="selectEditorFontFamily" class="form-input editor-select">
+                      <option value="Segoe UI">Segoe UI (Moderna)</option>
+                      <option value="Arial">Arial</option>
+                      <option value="Georgia">Georgia (Clásica)</option>
+                      <option value="Times New Roman">Times New Roman</option>
+                      <option value="Verdana">Verdana</option>
+                      <option value="Trebuchet MS">Trebuchet MS</option>
+                      <option value="Impact">Impact (Título)</option>
+                      <option value="Arial Black">Arial Black</option>
+                      <option value="Courier New">Courier New</option>
+                    </select>
+                  </div>
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="rangeEditorFontSize">Tamaño: <span id="labelEditorFontSize">54px</span></label>
+                    <input id="rangeEditorFontSize" type="range" min="16" max="200" value="54" class="editor-range">
+                  </div>
                 </div>
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="inputOverlayBgColor">Color de fondo</label>
-                  <div class="editor-color-picker-wrap">
-                    <input id="inputOverlayBgColor" type="color" class="editor-color-input" value="#0F172A">
-                    <span id="labelEditorBgHex" class="editor-hex-label">#0F172A</span>
+
+                <div class="editor-palette-group">
+                  <div class="editor-palette-head">
+                    <span class="editor-field-label">Color de letra: <span id="labelEditorTextHex">#FFFFFF</span></span>
+                  </div>
+                  <div class="editor-palette-row" id="editorTextColorRow">
+                    <input id="inputEditorTextColor" type="color" class="editor-color-input" value="#FFFFFF" title="Color libre para el texto">
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#FFFFFF" style="background:#FFFFFF;" title="Blanco"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#FEF3C7" style="background:#FEF3C7;" title="Crema"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#FACC15" style="background:#FACC15;" title="Dorado"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#F97316" style="background:#F97316;" title="Naranja"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#EF4444" style="background:#EF4444;" title="Rojo"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#10B981" style="background:#10B981;" title="Verde"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#38BDF8" style="background:#38BDF8;" title="Celeste"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#2563EB" style="background:#2563EB;" title="Azul"></button>
+                    <button type="button" class="editor-color-swatch" data-target="text" data-color="#0F172A" style="background:#0F172A;" title="Negro oscuro"></button>
+                  </div>
+                </div>
+
+                <div class="editor-style-toolbar">
+                  <button type="button" id="btnEditorBold" class="btn btn-xs btn-secondary editor-toggle-btn" title="Negrita"><b>N</b></button>
+                  <button type="button" id="btnEditorItalic" class="btn btn-xs btn-secondary editor-toggle-btn" title="Cursiva"><i>K</i></button>
+                  <button type="button" id="btnEditorUnderline" class="btn btn-xs btn-secondary editor-toggle-btn" title="Subrayado"><u>S</u></button>
+                  <button type="button" id="btnEditorShadow" class="btn btn-xs btn-secondary editor-toggle-btn" title="Sombra de texto">Sombra</button>
+                  <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="left" title="Alinear a la izquierda">Izq</button>
+                  <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="center" title="Centrar texto">Cen</button>
+                  <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="right" title="Alinear a la derecha">Der</button>
+                </div>
+
+                <div class="editor-row-2" style="margin-top: 2px;">
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="inputEditorTextBoxBg">Resaltado de caja (opcional)</label>
+                    <div class="editor-color-picker-wrap">
+                      <input id="inputEditorTextBoxBg" type="color" class="editor-color-input" value="#0F172A">
+                      <button type="button" id="btnEditorClearTextBoxBg" class="btn btn-xs btn-secondary">Transparente</button>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div class="editor-sliders-row-3">
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="rangeOverlayBgOpacity">Opacidad: <span id="labelEditorBgOpacity">100%</span></label>
-                  <input id="rangeOverlayBgOpacity" type="range" min="0" max="100" value="100" class="editor-range-compact">
-                </div>
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="rangeOverlayPadding">Margen: <span id="labelEditorPadding">18px</span></label>
-                  <input id="rangeOverlayPadding" type="range" min="4" max="44" value="18" class="editor-range-compact">
-                </div>
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="rangeOverlayRadius">Bordes: <span id="labelEditorRadius">12px</span></label>
-                  <input id="rangeOverlayRadius" type="range" min="0" max="40" value="12" class="editor-range-compact">
+              <!-- Propiedades de Forma (Rectángulo / Círculo / Triángulo / Línea) -->
+              <div id="editorShapePropsGroup" class="editor-sub-group" style="display: none;">
+                <div class="editor-row-2">
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="inputEditorFillColor">Relleno de forma</label>
+                    <div class="editor-color-picker-wrap">
+                      <input id="inputEditorFillColor" type="color" class="editor-color-input" value="#2563EB">
+                      <button type="button" id="btnEditorClearShapeFill" class="btn btn-xs btn-secondary">Sin relleno</button>
+                    </div>
+                  </div>
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="inputEditorStrokeColor">Borde</label>
+                    <div class="editor-color-picker-wrap">
+                      <input id="inputEditorStrokeColor" type="color" class="editor-color-input" value="#FFFFFF">
+                      <input id="rangeEditorStrokeWidth" type="number" min="0" max="24" value="2" class="form-input editor-num-input" style="width:54px;" title="Grosor del borde">
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="editor-row-2">
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="selectOverlayFontFamily">Tipografía</label>
-                  <select id="selectOverlayFontFamily" class="form-input editor-select">
-                    <option value="sans">Moderna (Sans)</option>
-                    <option value="serif">Clásica (Serif)</option>
-                    <option value="impact">Impacto (Título)</option>
-                  </select>
+              <!-- Controles comunes: Opacidad, Posición y Orden -->
+              <div class="editor-common-group">
+                <div class="editor-sliders-row-3" style="grid-template-columns: 1fr 1fr;">
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="rangeEditorOpacity">Opacidad: <span id="labelEditorOpacity">100%</span></label>
+                    <input id="rangeEditorOpacity" type="range" min="10" max="100" value="100" class="editor-range-compact">
+                  </div>
+                  <div class="editor-field-group">
+                    <label class="editor-field-label" for="rangeEditorAngle">Rotación: <span id="labelEditorAngle">0°</span></label>
+                    <input id="rangeEditorAngle" type="range" min="-180" max="180" value="0" class="editor-range-compact">
+                  </div>
                 </div>
-                <div class="editor-field-group">
-                  <label class="editor-field-label" for="rangeOverlayFontSize">Tamaño: <span id="labelEditorFontSize">52px</span></label>
-                  <input id="rangeOverlayFontSize" type="range" min="22" max="130" value="52" class="editor-range">
-                </div>
-              </div>
 
-              <div class="editor-palette-group">
-                <div class="editor-palette-head">
-                  <span class="editor-field-label">Color del texto: <span id="labelEditorTextHex">#FFFFFF</span></span>
-                  <div id="editorSlidePaletteWrap" class="editor-slide-palette-wrap" style="display: none;">
-                    <span class="editor-palette-sub">Colores del diseño (clic fondo / Alt+clic texto):</span>
-                    <div id="editorSlidePaletteRow" class="editor-palette-row"></div>
-                  </div>
-                </div>
-                <div class="editor-palette-row">
-                  <input id="inputOverlayTextColor" type="color" class="editor-color-input" value="#FFFFFF" title="Elegir cualquier color para el texto">
-                  <button type="button" class="editor-color-swatch" data-color="#FFFFFF" style="background:#FFFFFF;" title="Blanco"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#FEF3C7" style="background:#FEF3C7;" title="Crema cálido"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#FACC15" style="background:#FACC15;" title="Amarillo brillante"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#F97316" style="background:#F97316;" title="Naranja"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#EF4444" style="background:#EF4444;" title="Rojo"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#10B981" style="background:#10B981;" title="Verde esmeralda"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#38BDF8" style="background:#38BDF8;" title="Celeste"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#2563EB" style="background:#2563EB;" title="Azul rey"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#8B5CF6" style="background:#8B5CF6;" title="Violeta"></button>
-                  <button type="button" class="editor-color-swatch" data-color="#0F172A" style="background:#0F172A;" title="Negro oscuro"></button>
-                </div>
-              </div>
-
-              <div class="editor-style-toolbar">
-                <button type="button" id="btnEditorBold" class="btn btn-xs btn-secondary editor-toggle-btn" title="Negrita"><b>N</b></button>
-                <button type="button" id="btnEditorItalic" class="btn btn-xs btn-secondary editor-toggle-btn" title="Cursiva"><i>K</i></button>
-                <button type="button" id="btnEditorShadow" class="btn btn-xs btn-secondary editor-toggle-btn" title="Sombra legible">Sombra</button>
-                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="left" title="Alinear a la izquierda">Izq</button>
-                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="center" title="Centrar">Cen</button>
-                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="right" title="Alinear a la derecha">Der</button>
-                <button type="button" id="btnEditorDuplicate" class="btn btn-xs btn-secondary" title="Duplicar cuadro seleccionado (Ctrl+D)">Duplicar</button>
-                <button type="button" id="btnEditorBringFront" class="btn btn-xs btn-secondary" title="Traer este cuadro al frente">Al frente</button>
-                <button type="button" id="btnEditorDeleteOverlay" class="btn btn-xs btn-danger" title="Quitar este cuadro">Eliminar</button>
-              </div>
-
-              <div class="editor-position-section">
-                <div class="editor-position-row">
-                  <div class="editor-num-field">
-                    <label for="inputOverlayPosX">X %</label>
-                    <input id="inputOverlayPosX" type="number" min="0" max="95" step="0.5" class="form-input editor-num-input">
-                  </div>
-                  <div class="editor-num-field">
-                    <label for="inputOverlayPosY">Y %</label>
-                    <input id="inputOverlayPosY" type="number" min="0" max="95" step="0.5" class="form-input editor-num-input">
-                  </div>
-                  <div class="editor-num-field">
-                    <label for="inputOverlayWidth">Ancho %</label>
-                    <input id="inputOverlayWidth" type="number" min="10" max="100" step="0.5" class="form-input editor-num-input">
-                  </div>
-                </div>
                 <div class="editor-quick-pos-toolbar">
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="left" title="Alinear cuadro al borde izquierdo">Izquierda</button>
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-h" title="Centrar horizontalmente en la pantalla">Centro H</button>
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="right" title="Alinear cuadro al borde derecho">Derecha</button>
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="top" title="Subir cuadro arriba">Arriba</button>
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-v" title="Centrar verticalmente en la pantalla">Centro V</button>
-                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="bottom" title="Colocar cuadro abajo">Abajo</button>
+                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-h" title="Centrar horizontalmente">Centro H</button>
+                  <button type="button" class="btn btn-xs btn-secondary editor-pos-btn" data-pos="center-v" title="Centrar verticalmente">Centro V</button>
+                  <button type="button" id="btnEditorBringFront" class="btn btn-xs btn-secondary" title="Traer adelante">Al frente</button>
+                  <button type="button" id="btnEditorSendBack" class="btn btn-xs btn-secondary" title="Enviar atrás">Al fondo</button>
+                  <button type="button" id="btnEditorDuplicate" class="btn btn-xs btn-secondary" title="Duplicar objeto (Ctrl+D)">Duplicar</button>
+                  <button type="button" id="btnEditorDeleteObj" class="btn btn-xs btn-danger" title="Eliminar objeto (Supr)">Eliminar</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <div id="editorPptxShapesSection" class="editor-section-block" style="display: none;">
-            <div class="editor-pptx-head-row">
-              <div class="editor-section-title">Textos del PowerPoint (.pptx)</div>
-              <button type="button" id="btnEditorConvertAllPptx" class="btn btn-xs btn-primary"
-                title="Convierte todos los cuadros de texto del PowerPoint en capas móviles y editables sobre la imagen">
-                Editar todos en lienzo
-              </button>
+          <!-- Fondo Real de la Diapositiva -->
+          <div class="editor-section-block">
+            <div class="editor-section-title">Fondo de la Diapositiva</div>
+            <div class="editor-palette-row">
+              <input id="inputEditorSlideBgColor" type="color" class="editor-color-input" value="#0F172A" title="Color sólido de fondo">
+              <button type="button" class="editor-color-swatch" data-target="slideBg" data-color="#0F172A" style="background:#0F172A;" title="Azul noche"></button>
+              <button type="button" class="editor-color-swatch" data-target="slideBg" data-color="#000000" style="background:#000000;" title="Negro puro"></button>
+              <button type="button" class="editor-color-swatch" data-target="slideBg" data-color="#1E3A8A" style="background:#1E3A8A;" title="Azul real"></button>
+              <button type="button" class="editor-color-swatch" data-target="slideBg" data-color="#581C87" style="background:#581C87;" title="Púrpura"></button>
+              <button type="button" class="editor-color-swatch" data-target="slideBg" data-color="#FFFFFF" style="background:#FFFFFF;" title="Blanco"></button>
+              <button type="button" id="btnEditorSetSlideBgImg" class="btn btn-xs btn-secondary">Imagen de fondo</button>
+              <button type="button" id="btnEditorClearSlideBg" class="btn btn-xs btn-secondary">Quitar imagen</button>
             </div>
-            <div id="editorPptxShapesList" class="editor-pptx-shapes-list"></div>
+            <div id="editorThemeColorsWrap" class="editor-slide-palette-wrap" style="display: none; margin-top: 4px;">
+              <span class="editor-palette-sub">Colores del tema PowerPoint (clic: fondo / Alt+clic: texto):</span>
+              <div id="editorThemeColorsRow" class="editor-palette-row"></div>
+            </div>
           </div>
 
           <div class="editor-section-block">
@@ -502,7 +518,7 @@
             <label class="editor-field-label" for="inputEditorSlideTitle">Título / Cita de diapositiva</label>
             <input id="inputEditorSlideTitle" type="text" class="form-input editor-input-line" placeholder="Título o cita">
             <label class="editor-field-label" for="inputEditorSlideText">Contenido en Fondo del Culto</label>
-            <textarea id="inputEditorSlideText" class="form-input editor-textarea" rows="3" placeholder="Texto mostrado al cambiar al modo Fondo del Culto"></textarea>
+            <textarea id="inputEditorSlideText" class="form-input editor-textarea" rows="2" placeholder="Texto mostrado al cambiar al modo Fondo del Culto"></textarea>
             <label class="editor-field-label" for="inputEditorSlideNotes">Notas del predicador</label>
             <textarea id="inputEditorSlideNotes" class="form-input editor-textarea" rows="2" placeholder="Notas internas"></textarea>
           </div>
@@ -515,6 +531,10 @@
           Restaurar Original
         </button>
         <div class="slide-editor-footer-actions">
+          <label class="editor-export-check" title="Actualiza también el archivo .pptx real usando PptxGenJS (MIT)">
+            <input type="checkbox" id="chkExportToPptx" checked>
+            <span>Guardar en .pptx</span>
+          </label>
           <button id="btnCancelSlideEditor" type="button" class="btn btn-secondary">Cancelar</button>
           <button id="btnSaveSlideEditor" type="button" class="btn btn-primary">Guardar Cambios</button>
         </div>

@@ -126,6 +126,15 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getTransition: () => ipcRenderer.invoke('preaching:get-transition'),
     setTransition: (transition) => ipcRenderer.invoke('preaching:set-transition', transition),
     resume: () => ipcRenderer.invoke('preaching:resume'),
+    getEditorScene: (preachingId, slideIndex) => ipcRenderer.invoke('preaching:get-editor-scene', { preachingId, slideIndex }),
+    pickEditorImage: () => ipcRenderer.invoke('preaching:pick-editor-image'),
+    openInImpress: (preachingId) => ipcRenderer.invoke('preaching:open-impress', preachingId),
+    syncFromImpress: (preachingId) => ipcRenderer.invoke('preaching:sync-impress', preachingId),
+    onPresentationSynced: (callback) => {
+      const subscription = (_event, data) => callback(data);
+      ipcRenderer.on('preaching:presentation-synced', subscription);
+      return () => ipcRenderer.removeListener('preaching:presentation-synced', subscription);
+    },
     updateSlide: (payload) => ipcRenderer.invoke('preaching:update-slide', payload),
     restoreSlide: (preachingId, slideIndex) => ipcRenderer.invoke('preaching:restore-slide', { preachingId, slideIndex }),
     delete: (id) => ipcRenderer.invoke('preaching:delete', id),

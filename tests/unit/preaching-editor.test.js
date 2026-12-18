@@ -200,11 +200,89 @@ test('Preaching Slide Editor — Migración 018, Parcheo OpenXML PPTX y Edición
     assert.ok(liveAfterRestore.activeContent.slideUrl.endsWith(`/${origFile}`));
   });
 
-  await t.test('Preload e IPC handlers exponen updateSlide y restoreSlide de Predicación', () => {
+  await t.test('PresentationConverter.extractPptxScene y exportScenesToPptx funcionan de punta a punta (pptxtojson + PptxGenJS MIT)', async () => {
+    const PptxGenJS = require('pptxgenjs');
+    const pptxFile = path.join(fixtureDir, 'real_scene.pptx');
+    const pres = new PptxGenJS();
+    pres.layout = 'LAYOUT_WIDE';
+    const s = pres.addSlide();
+    s.background = { color: '0F172A' };
+    s.addShape(pres.ShapeType.roundRect, { x: 1, y: 1, w: 6, h: 1.8, fill: { color: '1D4ED8' } });
+    s.addText('Texto Editable Pptx', { x: 1.2, y: 1.2, w: 5.6, h: 1.4, fontSize: 42, bold: true, color: 'FACC15', align: 'center' });
+    await pres.writeFile({ fileName: pptxFile });
+
+    const extracted = await PresentationConverter.extractPptxScene(pptxFile, 0);
+    assert.equal(extracted.width, 1920);
+    assert.equal(extracted.height, 1080);
+    assert.equal(extracted.slide.fill.color, '#0F172A');
+    assert.ok(extracted.slide.objects.some(o => o.kind === 'shape' && o.shapType === 'roundRect'));
+    const txtObj = extracted.slide.objects.find(o => o.kind === 'textbox');
+    assert.ok(txtObj);
+    assert.equal(txtObj.text, 'Texto Editable Pptx');
+    assert.equal(txtObj.color, '#FACC15');
+
+    // Crear presentación con original.pptx y probar getSlideEditorScene + updateSlide({ exportToPptx: true })
+    const presFolder = 'pres_scene_fabric_1';
+    const absFolder = path.join(mediaDir, presFolder);
+    fs.mkdirSync(absFolder, { recursive: true });
+    fs.copyFileSync(pptxFile, path.join(absFolder, 'original.pptx'));
+    fs.writeFileSync(path.join(absFolder, 'slide-001.png'), 'dummy-base');
+
+    const created = repo.create({
+      title: 'Sermón PPTX Vectorial',
+      original_filename: 'real_scene.pptx',
+      file_type: 'pptx',
+      slides: [{ imagePath: `${presFolder}/slide-001.png`, baseImagePath: `${presFolder}/slide-001.png`, title: 'Texto Editable Pptx' }]
+    });
+
+    const sceneInfo = await service.getSlideEditorScene(created.id, 0);
+    assert.equal(sceneInfo.mode, 'pptx-scene');
+    assert.equal(sceneInfo.hasPptxFile, true);
+    assert.equal(sceneInfo.scene.engine, 'fabric-v1');
+    assert.ok(sceneInfo.scene.objects.some(o => o.kind === 'textbox' && o.text === 'Texto Editable Pptx'));
+
+    const editedScene = {
+      engine: 'fabric-v1',
+      width: 1920,
+      height: 1080,
+      fill: { type: 'color', color: '#1E293B' },
+      objects: [
+        { kind: 'shape', shapType: 'roundRect', left: 200, top: 200, width: 1520, height: 220, fill: { type: 'color', color: '#2563EB' }, borderWidth: 0 },
+        { kind: 'textbox', left: 240, top: 230, width: 1440, height: 160, text: 'Dios es Fiel en Todo', fontSize: 68, fontFamily: 'Segoe UI', fontWeight: 'bold', color: '#FFFFFF', textAlign: 'center' }
+      ],
+      fabricJson: { version: '7.4.0', objects: [] }
+    };
+
+    const updatedRes = await service.updateSlide({
+      preachingId: created.id,
+      slideIndex: 0,
+      slideTitle: 'Dios es Fiel en Todo',
+      sceneData: editedScene,
+      compositePngBase64: TINY_PNG_BASE64,
+      exportToPptx: true
+    });
+
+    assert.equal(updatedRes.slide.isEdited, true);
+    assert.equal(updatedRes.slide.editorScene.engine, 'fabric-v1');
+    assert.ok(fs.existsSync(path.join(absFolder, 'original.untouched.pptx')), 'Debe respaldar original.untouched.pptx');
+
+    // Re-leer el original.pptx exportado con PptxGenJS para comprobar que el cambio quedó guardado en PowerPoint real
+    const reRead = await PresentationConverter.extractPptxScene(path.join(absFolder, 'original.pptx'), 0);
+    assert.equal(reRead.slide.fill.color, '#1E293B');
+    assert.ok(reRead.slide.objects.some(o => o.kind === 'textbox' && o.text === 'Dios es Fiel en Todo'));
+  });
+
+  await t.test('Preload e IPC handlers exponen getEditorScene, pickEditorImage, Impress sync, updateSlide y restoreSlide', () => {
     const preloadSrc = fs.readFileSync(path.join(__dirname, '../../src/preload/preload.js'), 'utf8');
     const ipcSrc = fs.readFileSync(path.join(__dirname, '../../src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    assert.match(preloadSrc, /getEditorScene:.*preaching:get-editor-scene/);
+    assert.match(preloadSrc, /pickEditorImage:.*preaching:pick-editor-image/);
+    assert.match(preloadSrc, /openInImpress:.*preaching:open-impress/);
+    assert.match(preloadSrc, /syncFromImpress:.*preaching:sync-impress/);
     assert.match(preloadSrc, /updateSlide:\s*\(payload\)\s*=>\s*ipcRenderer\.invoke\('preaching:update-slide'/);
     assert.match(preloadSrc, /restoreSlide:\s*\(preachingId,\s*slideIndex\)\s*=>\s*ipcRenderer\.invoke\('preaching:restore-slide'/);
+    assert.match(ipcSrc, /ipcMain\.handle\('preaching:get-editor-scene'/);
+    assert.match(ipcSrc, /ipcMain\.handle\('preaching:open-impress'/);
     assert.match(ipcSrc, /ipcMain\.handle\('preaching:update-slide'/);
     assert.match(ipcSrc, /ipcMain\.handle\('preaching:restore-slide'/);
   });

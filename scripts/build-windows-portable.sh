@@ -55,6 +55,14 @@ cp "$ROOT_DIR/node_modules/better-sqlite3/package.json" "$APP_DIR/node_modules/b
 cp -r "$ROOT_DIR/node_modules/bindings/"* "$APP_DIR/node_modules/bindings/"
 cp -r "$ROOT_DIR/node_modules/file-uri-to-path/"* "$APP_DIR/node_modules/file-uri-to-path/"
 
+# Copiar PptxGenJS (MIT) y sus dependencias JS puras para exportar .pptx en Windows
+for mod in pptxgenjs jszip image-size lie pako readable-stream setimmediate queue immediate core-util-is inherits isarray process-nextick-args safe-buffer string_decoder util-deprecate; do
+  if [ -d "$ROOT_DIR/node_modules/$mod" ]; then
+    mkdir -p "$APP_DIR/node_modules/$mod"
+    cp -r "$ROOT_DIR/node_modules/$mod/"* "$APP_DIR/node_modules/$mod/"
+  fi
+done
+
 # Copiar icono oficial de IMA
 cp "$ROOT_DIR/src/renderer/shared/assets/icon.ico" "$OUT_DIR/IMA.ico"
 cp "$ROOT_DIR/src/renderer/shared/assets/icon.ico" "$OUT_DIR/BIBLE.ico"
