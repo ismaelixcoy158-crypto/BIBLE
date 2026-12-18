@@ -189,7 +189,9 @@
 .viewer-action-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .btn-resume {
@@ -429,4 +431,364 @@
   background-color: var(--status-live);
   color: #000000;
   border-color: var(--status-live);
+}
+
+.deck-slide-card .slide-edited-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background-color: rgba(245, 158, 11, 0.92);
+  color: #111827;
+  z-index: 2;
+}
+
+.deck-slide-card .slide-edit-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background-color: rgba(15, 23, 42, 0.82);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  z-index: 3;
+}
+
+.deck-slide-card:hover .slide-edit-btn,
+.deck-slide-card.active .slide-edit-btn,
+.deck-slide-card .slide-edit-btn:focus-visible {
+  opacity: 1;
+}
+
+.deck-slide-card .slide-edit-btn:hover {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.btn-edit-slide {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  font-weight: 600;
+}
+
+.btn-edit-slide:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Modal WYSIWYG de Edición de Diapositivas */
+.slide-editor-dialog {
+  width: 95vw;
+  max-width: 1160px;
+  max-height: 92vh;
+}
+
+#slideEditorTitleBadge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--accent-surface);
+  color: var(--accent-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.slide-editor-status {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.slide-editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+  gap: 16px;
+  max-height: calc(92vh - 126px);
+  overflow-y: auto;
+}
+
+@media (max-width: 920px) {
+  .slide-editor-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.slide-editor-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.slide-editor-stage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#btnEditorEyedropper.active {
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+  border-color: var(--accent-primary);
+}
+
+.editor-stage-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #000000;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  user-select: none;
+}
+
+.editor-stage-container.eyedropper-active,
+.editor-stage-container.eyedropper-active * {
+  cursor: crosshair !important;
+}
+
+.editor-stage-bg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.editor-stage-overlays {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.editor-stage-overlay {
+  position: absolute;
+  box-sizing: border-box;
+  cursor: move;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.editor-stage-overlay.selected {
+  border: 2px solid #38BDF8;
+  box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.45);
+}
+
+.editor-overlay-resize-handle {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+  background-color: #38BDF8;
+  border: 1.5px solid #0F172A;
+  border-radius: 3px;
+  cursor: nwse-resize;
+  display: none;
+}
+
+.editor-stage-overlay.selected .editor-overlay-resize-handle {
+  display: block;
+}
+
+.editor-stage-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.slide-editor-inspector-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.editor-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.editor-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-secondary);
+}
+
+.editor-layers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editor-layers-empty,
+.editor-empty-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.editor-layer-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.editor-layer-pill.active {
+  background-color: var(--accent-surface);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.editor-props-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.editor-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.editor-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.editor-row-2 {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.slide-editor-modal .form-input {
+  width: 100%;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.editor-textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.editor-color-input {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border-default);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.editor-range {
+  width: 120px;
+  accent-color: var(--accent-primary);
+}
+
+.editor-style-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.editor-color-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-default);
+  cursor: pointer;
+}
+
+.editor-toggle-btn.active,
+.editor-align-btn.active {
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+  border-color: var(--accent-primary);
+}
+
+.editor-pptx-shapes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-pptx-shape-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+}
+
+.editor-pptx-shape-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editor-pptx-shape-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.btn-xs {
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.slide-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.slide-editor-footer-actions {
+  display: flex;
+  gap: 8px;
 }

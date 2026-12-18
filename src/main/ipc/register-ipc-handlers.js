@@ -434,6 +434,14 @@ function registerIpcHandlers() {
     return preachingService.resumeActivePreaching();
   });
 
+  ipcMain.handle('preaching:update-slide', async (_event, payload) => {
+    return preachingService.updateSlide(payload);
+  });
+
+  ipcMain.handle('preaching:restore-slide', async (_event, { preachingId, slideIndex }) => {
+    return preachingService.restoreSlideOriginal(preachingId, slideIndex);
+  });
+
   ipcMain.handle('preaching:delete', async (_event, id) => {
     return preachingService.delete(id);
   });

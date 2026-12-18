@@ -153,12 +153,14 @@ class PreachingService {
     const preaching = this.repo.getById(id);
     if (!preaching) return null;
 
-    // Agregar URL absoluta del protocolo bible-media:// a cada diapositiva
+    // Agregar URL absoluta del protocolo bible-media:// a cada diapositiva (incluyendo imagen base sin editar)
     const slidesWithUrls = (preaching.slides || []).map(s => {
       const cleanPath = (s.slide_image_path || '').replace(/^\/+/, '');
+      const cleanBasePath = (s.base_image_path || s.slide_image_path || '').replace(/^\/+/, '');
       return {
         ...s,
-        image_url: `bible-media://preachings/${cleanPath}`
+        image_url: `bible-media://preachings/${cleanPath}`,
+        base_image_url: `bible-media://preachings/${cleanBasePath}`
       };
     });
 
@@ -228,9 +230,11 @@ class PreachingService {
     // Mapear rutas de imagen con el nombre del directorio relativo
     const formattedSlides = slidesData.map(s => ({
       imagePath: `${folderName}/${s.imagePath}`,
+      baseImagePath: `${folderName}/${s.baseImagePath || s.imagePath}`,
       title: s.title || null,
       text: s.text || null,
-      notes: s.notes || null
+      notes: s.notes || null,
+      pptShapes: Array.isArray(s.pptShapes) ? s.pptShapes : []
     }));
 
     const created = this.repo.create({
@@ -330,9 +334,232 @@ class PreachingService {
   }
 
   /**
+   * Resuelve de forma segura el directorio físico donde viven las imágenes de una diapositiva
+   */
+  resolveSlideFolder(preachingId, slide) {
+    const rawRel = slide?.base_image_path || slide?.slide_image_path || '';
+    const relDir = rawRel.includes('/') ? path.posix.dirname(rawRel.replace(/^\/+/, '')) : `pres_${preachingId}`;
+    const safeRelDir = (relDir && relDir !== '.' && !relDir.includes('..')) ? relDir : `pres_${preachingId}`;
+    const mediaRoot = path.resolve(this.mediaDir);
+    const folderAbs = path.resolve(mediaRoot, safeRelDir);
+    if (!folderAbs.startsWith(mediaRoot + path.sep) && folderAbs !== mediaRoot) {
+      throw new Error('Ruta de medios de diapositiva inválida.');
+    }
+    if (!fs.existsSync(folderAbs)) {
+      fs.mkdirSync(folderAbs, { recursive: true });
+    }
+    return { relDir: safeRelDir, folderAbs };
+  }
+
+  /**
+   * Limpia archivos temporales previos de edición (*-edit-*.png/svg) sin tocar nunca el archivo base original
+   */
+  cleanupOldEditedVariant(folderAbs, prevRel, keepRel, baseRel) {
+    try {
+      if (!prevRel || prevRel === baseRel || prevRel === keepRel) return;
+      const fileName = path.basename(prevRel);
+      if (!/-edit-\d+\.(png|svg|jpe?g|webp)$/i.test(fileName)) return;
+      const fullPrev = path.join(folderAbs, fileName);
+      if (fs.existsSync(fullPrev)) {
+        fs.unlinkSync(fullPrev);
+      }
+    } catch {}
+  }
+
+  /**
+   * Edita una diapositiva existente (texto de PowerPoint/XML, texto visual sobre imagen con parches, título/notas)
+   * conservando intacto el archivo base original para permitir restaurar cuando el operador lo desee.
+   */
+  async updateSlide(payload = {}) {
+    this.init();
+    const {
+      preachingId,
+      slideIndex,
+      slideTitle,
+      slideText,
+      notes,
+      overlays = [],
+      pptShapes = null,
+      patchPptx = false,
+      compositePngBase64 = null
+    } = payload;
+
+    const id = Number(preachingId);
+    const idx = Number(slideIndex);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(idx) || idx < 0) {
+      throw new Error('Identificador de presentación o diapositiva inválido.');
+    }
+
+    const preaching = this.repo.getById(id);
+    if (!preaching) throw new Error('Presentación no encontrada.');
+    const slide = preaching.slides?.[idx];
+    if (!slide) throw new Error(`Diapositiva #${idx + 1} no encontrada.`);
+
+    const baseRel = slide.base_image_path || slide.slide_image_path;
+    const prevRel = slide.slide_image_path;
+    const { relDir, folderAbs } = this.resolveSlideFolder(id, slide);
+
+    const normalizedOverlays = Array.isArray(overlays) ? overlays : [];
+    let nextPptShapes = Array.isArray(pptShapes) ? pptShapes : slide.pptShapes;
+    let nextImageRel = prevRel;
+    let pptxPatched = false;
+    let pptxRerendered = false;
+    const padNum = String(idx + 1).padStart(3, '0');
+    const editStamp = Date.now();
+
+    // 1. Si el operador modificó formas OpenXML del .pptx original y solicitó parcheo directo
+    const originalPptxPath = path.join(folderAbs, 'original.pptx');
+    if (patchPptx && Array.isArray(pptShapes) && pptShapes.length > 0 && fs.existsSync(originalPptxPath)) {
+      const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+      if (!fs.existsSync(untouchedBackup)) {
+        fs.copyFileSync(originalPptxPath, untouchedBackup);
+      }
+
+      const patchedMeta = PresentationConverter.patchPptxSlideText(originalPptxPath, idx, pptShapes, originalPptxPath);
+      if (patchedMeta && Array.isArray(patchedMeta.pptShapes)) {
+        nextPptShapes = patchedMeta.pptShapes;
+      }
+      pptxPatched = true;
+
+      // Re-renderizar la diapositiva individual desde PowerPoint COM o LibreOffice si no hay capas visuales encima
+      if (normalizedOverlays.length === 0) {
+        const renderedName = `slide-${padNum}-edit-${editStamp}.png`;
+        const renderResult = await PresentationConverter.rerenderSinglePptxSlide(
+          originalPptxPath,
+          idx,
+          folderAbs,
+          renderedName
+        );
+        if (renderResult?.rendered) {
+          nextImageRel = `${relDir}/${renderedName}`;
+          pptxRerendered = true;
+        } else if (/\.svg$/i.test(baseRel) && typeof PresentationConverter.generateSlideSvg === 'function') {
+          const svgName = `slide-${padNum}-edit-${editStamp}.svg`;
+          const svgContent = PresentationConverter.generateSlideSvg({
+            slideNumber: idx + 1,
+            totalSlides: preaching.slide_count || preaching.slides.length || 1,
+            title: slideTitle !== undefined ? slideTitle : (patchedMeta?.title || slide.slide_title),
+            text: slideText !== undefined ? slideText : (patchedMeta?.text || slide.slide_text)
+          });
+          fs.writeFileSync(path.join(folderAbs, svgName), svgContent, 'utf8');
+          nextImageRel = `${relDir}/${svgName}`;
+          pptxRerendered = true;
+        }
+      }
+    }
+
+    // 2. Si existen cuadros/parches visuales o se envió una composición 1920x1080 desde el editor WYSIWYG
+    if (compositePngBase64 && typeof compositePngBase64 === 'string' && normalizedOverlays.length > 0) {
+      const cleanB64 = compositePngBase64.replace(/^data:image\/[a-z0-9+.-]+;base64,/i, '');
+      const imgBuf = Buffer.from(cleanB64, 'base64');
+      if (imgBuf.length > 64) {
+        const editFilename = `slide-${padNum}-edit-${editStamp}.png`;
+        fs.writeFileSync(path.join(folderAbs, editFilename), imgBuf);
+        nextImageRel = `${relDir}/${editFilename}`;
+      }
+    } else if (normalizedOverlays.length === 0 && !pptxRerendered) {
+      // Si el usuario quitó todos los cuadros sobre imagen y no hubo re-render XML, volver a la base original
+      nextImageRel = baseRel;
+    }
+
+    this.cleanupOldEditedVariant(folderAbs, prevRel, nextImageRel, baseRel);
+
+    const updatedSlide = this.repo.updateSlideContent(id, idx, {
+      slideImagePath: nextImageRel,
+      baseImagePath: baseRel,
+      slideTitle: slideTitle !== undefined ? slideTitle : slide.slide_title,
+      slideText: slideText !== undefined ? slideText : slide.slide_text,
+      notes: notes !== undefined ? notes : slide.notes,
+      overlaysJson: normalizedOverlays,
+      pptShapesJson: nextPptShapes
+    });
+
+    // Actualizar proyección en vivo suavemente sin disparar transición si esta diapositiva está al aire
+    const liveState = projectionService.getState?.();
+    const isCurrentlyLive = liveState?.activeContent?.module === 'preaching' &&
+      this.activePresentationState?.preachingId === id &&
+      this.activePresentationState?.slideIndex === idx;
+
+    if (isCurrentlyLive) {
+      this.projectSlide(id, idx, null, null, { suppressTransition: true });
+    }
+
+    return {
+      presentation: this.getById(id),
+      slide: updatedSlide,
+      pptxPatched,
+      pptxRerendered
+    };
+  }
+
+  /**
+   * Restaura una diapositiva editada a su diseño e imagen original intactos
+   */
+  restoreSlideOriginal(preachingId, slideIndex) {
+    this.init();
+    const id = Number(preachingId);
+    const idx = Number(slideIndex);
+    const preaching = this.repo.getById(id);
+    if (!preaching) throw new Error('Presentación no encontrada.');
+    const slide = preaching.slides?.[idx];
+    if (!slide) throw new Error(`Diapositiva #${idx + 1} no encontrada.`);
+
+    const baseRel = slide.base_image_path || slide.slide_image_path;
+    const prevRel = slide.slide_image_path;
+    const { folderAbs } = this.resolveSlideFolder(id, slide);
+
+    let restoredTitle = slide.slide_title;
+    let restoredText = slide.slide_text;
+    let restoredNotes = slide.notes;
+    let restoredPptShapes = slide.pptShapes;
+
+    const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+    const originalPptx = path.join(folderAbs, 'original.pptx');
+    if (fs.existsSync(untouchedBackup)) {
+      const metaList = PresentationConverter.extractPptxMetadata(untouchedBackup);
+      const meta = metaList[idx];
+      if (meta) {
+        restoredTitle = meta.title;
+        restoredText = meta.text;
+        restoredNotes = meta.notes;
+        restoredPptShapes = meta.pptShapes;
+        if (fs.existsSync(originalPptx) && Array.isArray(meta.pptShapes) && meta.pptShapes.length > 0) {
+          PresentationConverter.patchPptxSlideText(originalPptx, idx, meta.pptShapes, originalPptx);
+        }
+      }
+    }
+
+    this.cleanupOldEditedVariant(folderAbs, prevRel, baseRel, baseRel);
+
+    const restoredSlide = this.repo.updateSlideContent(id, idx, {
+      slideImagePath: baseRel,
+      baseImagePath: baseRel,
+      slideTitle: restoredTitle,
+      slideText: restoredText,
+      notes: restoredNotes,
+      overlaysJson: null,
+      pptShapesJson: restoredPptShapes
+    });
+
+    const liveState = projectionService.getState?.();
+    const isCurrentlyLive = liveState?.activeContent?.module === 'preaching' &&
+      this.activePresentationState?.preachingId === id &&
+      this.activePresentationState?.slideIndex === idx;
+
+    if (isCurrentlyLive) {
+      this.projectSlide(id, idx, null, null, { suppressTransition: true });
+    }
+
+    return {
+      presentation: this.getById(id),
+      slide: restoredSlide
+    };
+  }
+
+  /**
    * Proyecta una diapositiva específica y guarda la posición actual
    */
-  projectSlide(preachingId, slideIndex, forceRenderMode = null, forceTransition = null) {
+  projectSlide(preachingId, slideIndex, forceRenderMode = null, forceTransition = null, options = {}) {
     this.init();
     const preaching = this.repo.getById(preachingId);
     if (!preaching) throw new Error('Presentación no encontrada');
@@ -369,6 +596,7 @@ class PreachingService {
       slideUrl,
       renderMode, // 'original' (fiel al 100%) o 'church_bg' (con fondo del culto)
       slideTransition,
+      suppressTransition: Boolean(options?.suppressTransition),
       transitionDirection,
       slideChangeToken: this.slideChangeSeq,
       currentSlide: slideIndex + 1,

@@ -1,4 +1,5 @@
 import { ProjectionToolbarController } from '../../../shared/js/projection-toolbar.js';
+import { PreachingSlideEditorModal } from './slide-editor.js';
 
 /**
  * BIBLE — PreachingController
@@ -10,6 +11,7 @@ export class PreachingController {
     this.presentations = [];
     this.currentPreaching = null;
     this.activeSlideIndex = 0;
+    this.projectedSlideIndex = null;
     this.isProjecting = false;
     this.currentRenderMode = 'original'; // 'original' | 'church_bg'
     this.slideTransition = this.readSavedTransition();
@@ -30,6 +32,7 @@ export class PreachingController {
     this.btnPrev = document.getElementById('btnPrevSlide');
     this.btnNext = document.getElementById('btnNextSlide');
     this.btnProject = document.getElementById('btnProjectSlideDirect');
+    this.btnEditSlide = document.getElementById('btnEditSlide');
     this.btnResume = document.getElementById('btnResumePreaching');
     this.btnImport = document.getElementById('btnImportPresentation');
     this.btnDelete = document.getElementById('btnDeletePreaching');
@@ -53,6 +56,10 @@ export class PreachingController {
     this.btnCloseLibreOffice = document.getElementById('btnCloseLibreOfficeModal');
     this.btnCancelLibreOffice = document.getElementById('btnCancelLibreOfficeModal');
     this.btnDownloadLibreOffice = document.getElementById('btnDownloadLibreOffice');
+
+    this.slideEditorModal = new PreachingSlideEditorModal({
+      onSaved: (result) => this.handleSlideEdited(result)
+    });
 
     this.init();
   }
@@ -310,25 +317,52 @@ export class PreachingController {
 
       const slideTitle = slide.slide_title || slide.title || `Diapositiva ${index + 1}`;
       const slideSnippet = slide.slide_text || slide.text || slide.notes || '';
+      const escAttr = (val) => String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      const editedBadgeHtml = slide.isEdited
+        ? '<span class="slide-edited-badge" title="Diapositiva editada en vivo">Editada</span>'
+        : '';
+      const editBtnHtml = `
+        <button type="button" class="slide-edit-btn" data-edit-slide="${index}" title="Editar texto o agregar capa en esta diapositiva">
+          <svg class="icon icon-xs" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;">
+            <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>`;
 
       if (slide.image_url) {
+        const bustSrc = `${slide.image_url}${slide.image_url.includes('?') ? '&' : '?'}t=${slide.isEdited ? Date.now() : '1'}`;
         // DIAPOSITIVA CON IMAGEN REAL FIEL AL PREDICADOR (PDF / PPTX / IMÁGENES)
         card.innerHTML = `
           <div class="slide-num-chip">#${index + 1}</div>
-          <img class="deck-slide-img" src="${slide.image_url}" alt="${slideTitle}" loading="lazy">
+          ${editBtnHtml}
+          ${editedBadgeHtml}
+          <img class="deck-slide-img" src="${escAttr(bustSrc)}" alt="${escAttr(slideTitle)}" loading="lazy">
         `;
       } else {
         // DIAPOSITIVA DE TEXTO / BOSQUEJO
         card.innerHTML = `
           <div class="slide-num-chip">#${index + 1}</div>
+          ${editBtnHtml}
+          ${editedBadgeHtml}
           <div class="slide-text-preview">
-            <span class="slide-preview-title">${slideTitle}</span>
-            <span class="slide-preview-snippet">${slideSnippet}</span>
+            <span class="slide-preview-title"></span>
+            <span class="slide-preview-snippet"></span>
           </div>
         `;
+        card.querySelector('.slide-preview-title').textContent = slideTitle;
+        card.querySelector('.slide-preview-snippet').textContent = slideSnippet;
       }
 
       card.title = `${slideTitle}\n${slideSnippet}`;
+
+      const cardEditBtn = card.querySelector('.slide-edit-btn');
+      cardEditBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openSlideEditor(index);
+      });
 
       card.addEventListener('click', () => {
         const wasProjecting = this.isProjecting;
@@ -398,6 +432,7 @@ export class PreachingController {
     );
 
     this.isProjecting = true;
+    this.projectedSlideIndex = this.activeSlideIndex;
 
     // Actualizar indicador EN AIRE en la barra inferior
     const modeLabel = this.currentRenderMode === 'original' ? 'Original' : 'Fondo Culto';
@@ -408,10 +443,13 @@ export class PreachingController {
       this.liveStatusBadge.classList.add('live');
     }
 
-    // Resaltar diapositiva proyectada en vivo en la cuadrícula del operador
+    this.highlightProjectedSlideCard(this.projectedSlideIndex);
+  }
+
+  highlightProjectedSlideCard(projectedIdx) {
     const cards = this.slidesContainer.querySelectorAll('.deck-slide-card');
     cards.forEach((card, idx) => {
-      if (idx === this.activeSlideIndex) card.classList.add('projected');
+      if (idx === projectedIdx) card.classList.add('projected');
       else card.classList.remove('projected');
     });
   }
@@ -523,6 +561,7 @@ export class PreachingController {
 
     // Navegación por teclado
     window.addEventListener('keydown', (e) => {
+      if (this.slideEditorModal?.isOpen()) return;
       const activeNav = document.querySelector('.nav-item.active');
       if (activeNav && activeNav.dataset.module !== 'preaching') return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -539,6 +578,10 @@ export class PreachingController {
       }
     });
 
+    this.btnEditSlide?.addEventListener('click', () => {
+      this.openSlideEditor(this.activeSlideIndex);
+    });
+
     // Control Remoto Móvil (Atril / Púlpito)
     window.addEventListener('remote-control:action', (e) => {
       if (e.detail?.action === 'next') {
@@ -547,5 +590,31 @@ export class PreachingController {
         this.prev();
       }
     });
+  }
+
+  openSlideEditor(slideIndex = this.activeSlideIndex) {
+    if (!this.currentPreaching) return;
+    const total = this.currentPreaching.slides?.length || 0;
+    const targetIdx = Math.max(0, Math.min(total - 1, Number(slideIndex) || 0));
+    if (!this.isProjecting) {
+      this.selectSlide(targetIdx);
+    }
+    this.slideEditorModal?.open(this.currentPreaching, targetIdx);
+  }
+
+  handleSlideEdited(result) {
+    if (!result?.presentation) return;
+    const editedIndex = result.slide?.slide_index ?? this.activeSlideIndex;
+    this.currentPreaching = result.presentation;
+    if (!this.isProjecting) {
+      this.activeSlideIndex = editedIndex;
+    }
+    this.renderSlides(this.currentPreaching.slides || []);
+    this.updateIndicator();
+    if (this.isProjecting && typeof this.projectedSlideIndex === 'number') {
+      this.highlightProjectedSlideCard(this.projectedSlideIndex);
+      const cards = this.slidesContainer.querySelectorAll('.deck-slide-card');
+      cards.forEach((card, idx) => card.classList.toggle('active', idx === this.activeSlideIndex));
+    }
   }
 }

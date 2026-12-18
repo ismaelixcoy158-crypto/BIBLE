@@ -139,10 +139,20 @@ class SecurityConfig {
           }
         }
 
-        // 2. ARCHIVOS DE IMAGEN Y OTROS: Uso de net.fetch optimizado
+        // 2. ARCHIVOS DE IMAGEN Y OTROS: Uso de net.fetch optimizado con cabecera CORS segura para Canvas
         if (net && typeof net.fetch === 'function') {
           try {
-            return await net.fetch(pathToFileURL(resolvedPath).toString());
+            const netRes = await net.fetch(pathToFileURL(resolvedPath).toString());
+            const headers = new Headers(netRes.headers);
+            headers.set('Access-Control-Allow-Origin', '*');
+            if (!headers.get('Content-Type') && contentType) {
+              headers.set('Content-Type', contentType);
+            }
+            return new Response(netRes.body, {
+              status: netRes.status,
+              statusText: netRes.statusText,
+              headers
+            });
           } catch (netErr) {
             console.warn('[Security] net.fetch falló, usando lectura directa:', netErr.message);
           }
@@ -154,7 +164,8 @@ class SecurityConfig {
           headers: {
             'Content-Type': contentType,
             'Content-Length': String(stats.size),
-            'Accept-Ranges': 'bytes'
+            'Accept-Ranges': 'bytes',
+            'Access-Control-Allow-Origin': '*'
           }
         });
       } catch (err) {

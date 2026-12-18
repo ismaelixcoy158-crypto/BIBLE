@@ -126,6 +126,8 @@ contextBridge.exposeInMainWorld('bibleAPI', {
     getTransition: () => ipcRenderer.invoke('preaching:get-transition'),
     setTransition: (transition) => ipcRenderer.invoke('preaching:set-transition', transition),
     resume: () => ipcRenderer.invoke('preaching:resume'),
+    updateSlide: (payload) => ipcRenderer.invoke('preaching:update-slide', payload),
+    restoreSlide: (preachingId, slideIndex) => ipcRenderer.invoke('preaching:restore-slide', { preachingId, slideIndex }),
     delete: (id) => ipcRenderer.invoke('preaching:delete', id),
     checkLibreOffice: () => ipcRenderer.invoke('preaching:check-libreoffice'),
     openLibreOfficeDownload: () => ipcRenderer.invoke('system:open-external', 'https://www.libreoffice.org/download/download-libreoffice/')

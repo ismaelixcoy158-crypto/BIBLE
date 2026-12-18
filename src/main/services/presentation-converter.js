@@ -119,6 +119,290 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+function unescapeXml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) {
+    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/**
+ * Empaqueta recursivamente un directorio en un archivo .zip/.pptx válido en Node.js puro
+ */
+function buildZipFromDirectory(sourceDir, outZipPath) {
+  const files = [];
+  const walk = (dir, relBase = '') => {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      const relPath = relBase ? `${relBase}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(fullPath, relPath);
+      } else if (entry.isFile()) {
+        files.push({ fullPath, relPath: relPath.replace(/\\/g, '/') });
+      }
+    }
+  };
+  walk(sourceDir);
+
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const raw = fs.readFileSync(f.fullPath);
+    const nameBuf = Buffer.from(f.relPath, 'utf8');
+    const crc = crc32(raw);
+    const useDeflate = raw.length > 0;
+    const comp = useDeflate ? zlib.deflateRawSync(raw) : raw;
+    const method = useDeflate ? 8 : 0;
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034B50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x5421, 12);
+    localHeader.writeUInt32LE(crc, 14);
+    localHeader.writeUInt32LE(comp.length, 18);
+    localHeader.writeUInt32LE(raw.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(0x02014B50, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(0x0800, 8);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt16LE(0, 12);
+    centralHeader.writeUInt16LE(0x5421, 14);
+    centralHeader.writeUInt32LE(crc, 16);
+    centralHeader.writeUInt32LE(comp.length, 20);
+    centralHeader.writeUInt32LE(raw.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+
+    localParts.push(localHeader, nameBuf, comp);
+    centralParts.push(centralHeader, nameBuf);
+    offset += localHeader.length + nameBuf.length + comp.length;
+  }
+
+  const centralDirBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054B50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralDirBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  const tmpZip = `${outZipPath}.tmp_${Date.now()}`;
+  fs.writeFileSync(tmpZip, Buffer.concat([...localParts, centralDirBuf, eocd]));
+  fs.renameSync(tmpZip, outZipPath);
+}
+
+/**
+ * Resuelve el orden exacto de diapositivas y dimensiones de lienzo de un PPTX descomprimido
+ */
+function readPptxStructure(tempDir) {
+  const presXmlPath = path.join(tempDir, 'ppt', 'presentation.xml');
+  const presRelsPath = path.join(tempDir, 'ppt', '_rels', 'presentation.xml.rels');
+
+  if (!fs.existsSync(presXmlPath)) {
+    throw new Error('El archivo no tiene el formato estándar de presentación PowerPoint.');
+  }
+
+  const presXml = fs.readFileSync(presXmlPath, 'utf8');
+  const sldSzMatch = presXml.match(/<p:sldSz\b[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
+  const slideWidthEmu = sldSzMatch ? parseInt(sldSzMatch[1], 10) : 12192000;
+  const slideHeightEmu = sldSzMatch ? parseInt(sldSzMatch[2], 10) : 6858000;
+
+  const relsMap = {};
+  if (fs.existsSync(presRelsPath)) {
+    const relsXml = fs.readFileSync(presRelsPath, 'utf8');
+    const relMatches = relsXml.matchAll(/<Relationship[^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g);
+    for (const match of relMatches) {
+      relsMap[match[1]] = match[2];
+    }
+  }
+
+  const slideOrder = [];
+  const sldIdMatches = presXml.matchAll(/<p:sldId[^>]*r:id="([^"]+)"/g);
+  for (const match of sldIdMatches) {
+    const target = relsMap[match[1]];
+    if (target) {
+      slideOrder.push(target.replace(/^\/?ppt\//, '').replace(/^slides\//, ''));
+    }
+  }
+
+  const slidesDir = path.join(tempDir, 'ppt', 'slides');
+  let slideFiles = [];
+  if (slideOrder.length > 0) {
+    slideFiles = slideOrder;
+  } else if (fs.existsSync(slidesDir)) {
+    slideFiles = fs.readdirSync(slidesDir)
+      .filter(f => f.startsWith('slide') && f.endsWith('.xml'))
+      .sort((a, b) => {
+        const numA = parseInt(a.replace(/\D/g, ''), 10) || 0;
+        const numB = parseInt(b.replace(/\D/g, ''), 10) || 0;
+        return numA - numB;
+      });
+  }
+
+  return { slidesDir, slideFiles, slideWidthEmu, slideHeightEmu };
+}
+
+/**
+ * Extrae las formas de texto (<p:sp>) ordenadas y con coordenadas porcentuales
+ */
+function extractTextShapesFromSlideXml(xml, slideWidthEmu = 12192000, slideHeightEmu = 6858000) {
+  const shapes = [];
+  const spMatches = xml.matchAll(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g);
+  let shapeIndex = 0;
+
+  for (const spMatch of spMatches) {
+    const spXml = spMatch[0];
+    if (!/<(?:p|a):txBody\b[\s\S]*?<a:t\b/.test(spXml)) {
+      continue;
+    }
+
+    const paragraphs = [];
+    const pMatches = spXml.matchAll(/<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g);
+    for (const pMatch of pMatches) {
+      const textPieces = [];
+      const tMatches = pMatch[1].matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g);
+      for (const tMatch of tMatches) {
+        textPieces.push(unescapeXml(tMatch[1]));
+      }
+      const line = textPieces.join('');
+      if (line.trim()) {
+        paragraphs.push(line);
+      }
+    }
+
+    if (!paragraphs.length) continue;
+
+    const nameMatch = spXml.match(/<p:cNvPr\b[^>]*name="([^"]*)"/);
+    const isTitle = /<p:ph\b[^>]*type="(?:title|ctrTitle)"/i.test(spXml);
+    const spPrMatch = spXml.match(/<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/);
+    let xPct = null;
+    let yPct = null;
+    let wPct = null;
+    let hPct = null;
+
+    if (spPrMatch) {
+      const offMatch = spPrMatch[1].match(/<a:off\b[^>]*x="(-?\d+)"[^>]*y="(-?\d+)"/);
+      const extMatch = spPrMatch[1].match(/<a:ext\b[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
+      if (offMatch && extMatch && slideWidthEmu > 0 && slideHeightEmu > 0) {
+        xPct = Number(((parseInt(offMatch[1], 10) / slideWidthEmu) * 100).toFixed(2));
+        yPct = Number(((parseInt(offMatch[2], 10) / slideHeightEmu) * 100).toFixed(2));
+        wPct = Number(((parseInt(extMatch[1], 10) / slideWidthEmu) * 100).toFixed(2));
+        hPct = Number(((parseInt(extMatch[2], 10) / slideHeightEmu) * 100).toFixed(2));
+      }
+    }
+
+    const colorMatch = spXml.match(/<a:srgbClr\s+val="([A-Fa-f0-9]{6})"/i);
+    shapes.push({
+      shapeIndex,
+      start: spMatch.index,
+      end: spMatch.index + spXml.length,
+      shapeXml: spXml,
+      name: nameMatch ? unescapeXml(nameMatch[1]) : `Texto ${shapeIndex + 1}`,
+      isTitle,
+      text: paragraphs.join('\n'),
+      paragraphs,
+      xPct,
+      yPct,
+      wPct,
+      hPct,
+      fontColor: colorMatch ? `#${colorMatch[1]}` : null
+    });
+    shapeIndex++;
+  }
+
+  return shapes;
+}
+
+/**
+ * Reemplaza el texto dentro de una forma <p:sp> preservando formato de fuente, color y alineación
+ */
+function replaceShapeTextInXml(shapeXml, newText) {
+  const txBodyMatch = shapeXml.match(/<((?:p|a):txBody)\b([^>]*)>([\s\S]*?)<\/\1>/);
+  if (!txBodyMatch) return shapeXml;
+
+  const tagName = txBodyMatch[1];
+  const attrs = txBodyMatch[2] || '';
+  const inner = txBodyMatch[3] || '';
+
+  const bodyPrMatch = inner.match(/<a:bodyPr\b[\s\S]*?(?:\/>|<\/a:bodyPr>)/);
+  const lstStyleMatch = inner.match(/<a:lstStyle\b[\s\S]*?(?:\/>|<\/a:lstStyle>)/);
+  const bodyPrXml = bodyPrMatch ? bodyPrMatch[0] : '<a:bodyPr/>';
+  const lstStyleXml = lstStyleMatch ? lstStyleMatch[0] : '<a:lstStyle/>';
+
+  const existingParagraphs = [...inner.matchAll(/<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g)];
+  const templateTemplates = existingParagraphs.map((m) => {
+    const pInner = m[1];
+    const pPrMatch = pInner.match(/<a:pPr\b[\s\S]*?(?:\/>|<\/a:pPr>)/);
+    const rPrMatch = pInner.match(/<a:rPr\b[\s\S]*?(?:\/>|<\/a:rPr>)/);
+    const endRPrMatch = pInner.match(/<a:endParaRPr\b[\s\S]*?(?:\/>|<\/a:endParaRPr>)/);
+    return {
+      pPr: pPrMatch ? pPrMatch[0] : '',
+      rPr: rPrMatch ? rPrMatch[0] : '',
+      endParaRPr: endRPrMatch ? endRPrMatch[0] : ''
+    };
+  });
+
+  const fallbackTpl = templateTemplates[0] || { pPr: '', rPr: '', endParaRPr: '' };
+  const lines = String(newText ?? '').split(/\r?\n/);
+  const effectiveLines = lines.length ? lines : [''];
+
+  const rebuiltParagraphs = effectiveLines.map((line, idx) => {
+    const tpl = templateTemplates[Math.min(idx, Math.max(templateTemplates.length - 1, 0))] || fallbackTpl;
+    const runXml = line.length > 0
+      ? `<a:r>${tpl.rPr}<a:t xml:space="preserve">${escapeXml(line)}</a:t></a:r>`
+      : `<a:r>${tpl.rPr}<a:t></a:t></a:r>`;
+    return `<a:p>${tpl.pPr}${runXml}${tpl.endParaRPr}</a:p>`;
+  }).join('');
+
+  const replacementTxBody = `<${tagName}${attrs}>${bodyPrXml}${lstStyleXml}${rebuiltParagraphs}</${tagName}>`;
+  return shapeXml.slice(0, txBodyMatch.index) +
+    replacementTxBody +
+    shapeXml.slice(txBodyMatch.index + txBodyMatch[0].length);
+}
+
 /**
  * Genera una diapositiva vectorial Full HD (1920x1080) limpia, elegante y de alto contraste
  * respetando el color de fondo original del documento si fue definido.
@@ -347,18 +631,27 @@ try {
 
       if (!exportedFiles.length) return null;
 
+      const pptxMeta = /\.pptx$/i.test(sourceFilePath)
+        ? PresentationConverter.extractPptxMetadata(sourceFilePath)
+        : [];
+
       const slides = [];
       exportedFiles.forEach((file, index) => {
-        const title = `Diapositiva ${index + 1}`;
+        const meta = pptxMeta[index] || {};
+        const fallbackTitle = `Diapositiva ${index + 1}`;
+        const title = meta.title || fallbackTitle;
+        const text = meta.text || '';
         slides.push({
           slideIndex: index,
           imagePath: file,
           slide_image_path: file,
+          baseImagePath: file,
           title,
           slide_title: title,
-          text: '',
-          slide_text: '',
-          notes: title
+          text,
+          slide_text: text,
+          notes: meta.notes || fallbackTitle,
+          pptShapes: meta.pptShapes || []
         });
       });
 
@@ -464,48 +757,7 @@ Write-Output "OK:$pageCount"
     const tempDir = path.join(targetDir, `_pptx_extract_${Date.now()}`);
     try {
       unzipPptx(sourceFilePath, tempDir);
-
-      const presXmlPath = path.join(tempDir, 'ppt', 'presentation.xml');
-      const presRelsPath = path.join(tempDir, 'ppt', '_rels', 'presentation.xml.rels');
-
-      if (!fs.existsSync(presXmlPath)) {
-        throw new Error('El archivo no tiene el formato estándar de presentación PowerPoint.');
-      }
-
-      const presXml = fs.readFileSync(presXmlPath, 'utf8');
-      const relsMap = {};
-
-      if (fs.existsSync(presRelsPath)) {
-        const relsXml = fs.readFileSync(presRelsPath, 'utf8');
-        const relMatches = relsXml.matchAll(/<Relationship[^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g);
-        for (const match of relMatches) {
-          relsMap[match[1]] = match[2];
-        }
-      }
-
-      const slideOrder = [];
-      const sldIdMatches = presXml.matchAll(/<p:sldId[^>]*r:id="([^"]+)"/g);
-      for (const match of sldIdMatches) {
-        const rId = match[1];
-        const target = relsMap[rId];
-        if (target) {
-          slideOrder.push(target.replace(/^slides\//, ''));
-        }
-      }
-
-      const slidesDir = path.join(tempDir, 'ppt', 'slides');
-      let slideFiles = [];
-      if (slideOrder.length > 0) {
-        slideFiles = slideOrder;
-      } else if (fs.existsSync(slidesDir)) {
-        slideFiles = fs.readdirSync(slidesDir)
-          .filter(f => f.startsWith('slide') && f.endsWith('.xml'))
-          .sort((a, b) => {
-            const numA = parseInt(a.replace(/\D/g, ''), 10) || 0;
-            const numB = parseInt(b.replace(/\D/g, ''), 10) || 0;
-            return numA - numB;
-          });
-      }
+      const { slidesDir, slideFiles, slideWidthEmu, slideHeightEmu } = readPptxStructure(tempDir);
 
       if (!slideFiles.length) {
         throw new Error('La presentación PowerPoint no contiene diapositivas procesables.');
@@ -520,8 +772,9 @@ Write-Output "OK:$pageCount"
         if (!fs.existsSync(slideXmlPath)) continue;
 
         const xml = fs.readFileSync(slideXmlPath, 'utf8');
+        const extractedShapes = extractTextShapesFromSlideXml(xml, slideWidthEmu, slideHeightEmu);
 
-        // Extraer párrafos de texto
+        // Extraer párrafos de texto limpios
         const paragraphs = [];
         const pMatches = xml.matchAll(/<a:p[\s>](.*?)<\/a:p>/gs);
         for (const pMatch of pMatches) {
@@ -529,7 +782,7 @@ Write-Output "OK:$pageCount"
           const textPieces = [];
           const tMatches = pContent.matchAll(/<a:t[^>]*>(.*?)<\/a:t>/g);
           for (const tMatch of tMatches) {
-            textPieces.push(tMatch[1]);
+            textPieces.push(unescapeXml(tMatch[1]));
           }
           const line = textPieces.join('').trim();
           if (line) paragraphs.push(line);
@@ -537,12 +790,9 @@ Write-Output "OK:$pageCount"
 
         // Extraer título explícito o implícito
         let title = '';
-        const titleShapeMatch = xml.match(/<p:sp>(?:(?!<\/p:sp>).)*?<p:ph[^>]*type="(?:title|ctrTitle)"(?:(?!<\/p:sp>).)*?<\/p:sp>/s);
-        if (titleShapeMatch) {
-          const tMatches = titleShapeMatch[0].matchAll(/<a:t[^>]*>(.*?)<\/a:t>/g);
-          const pieces = [];
-          for (const t of tMatches) pieces.push(t[1]);
-          title = pieces.join(' ').trim();
+        const titleShape = extractedShapes.find(s => s.isTitle);
+        if (titleShape) {
+          title = titleShape.text.replace(/\n+/g, ' ').trim();
         }
 
         if (!title && paragraphs.length > 0) {
@@ -565,7 +815,7 @@ Write-Output "OK:$pageCount"
           const notesXml = fs.readFileSync(notesFile, 'utf8');
           const nMatches = notesXml.matchAll(/<a:t[^>]*>(.*?)<\/a:t>/g);
           const nPieces = [];
-          for (const n of nMatches) nPieces.push(n[1]);
+          for (const n of nMatches) nPieces.push(unescapeXml(n[1]));
           notesText = nPieces.join(' ').trim();
         }
 
@@ -613,15 +863,19 @@ Write-Output "OK:$pageCount"
           fs.writeFileSync(path.join(targetDir, finalFilename), svgContent, 'utf8');
         }
 
+        const serializableShapes = extractedShapes.map(({ start, end, shapeXml, ...rest }) => rest);
+
         slides.push({
           slideIndex: i,
           imagePath: finalFilename,
           slide_image_path: finalFilename,
+          baseImagePath: finalFilename,
           title,
           slide_title: title,
           text: bodyText,
           slide_text: bodyText,
-          notes: notesText || paragraphs.join('\n') || `Diapositiva ${i + 1}`
+          notes: notesText || paragraphs.join('\n') || `Diapositiva ${i + 1}`,
+          pptShapes: serializableShapes
         });
       }
 
@@ -667,7 +921,25 @@ Write-Output "OK:$pageCount"
         }
       }
 
-      return await PresentationConverter.convertPdfToSlides(convertedPdf, targetDir);
+      const pdfSlides = await PresentationConverter.convertPdfToSlides(convertedPdf, targetDir);
+      if (/\.pptx$/i.test(sourceFilePath)) {
+        const pptxMeta = PresentationConverter.extractPptxMetadata(sourceFilePath);
+        return pdfSlides.map((slide, idx) => {
+          const meta = pptxMeta[idx];
+          if (!meta) return slide;
+          return {
+            ...slide,
+            baseImagePath: slide.imagePath,
+            title: meta.title || slide.title,
+            slide_title: meta.title || slide.slide_title,
+            text: meta.text || slide.text,
+            slide_text: meta.text || slide.slide_text,
+            notes: meta.notes || slide.notes,
+            pptShapes: meta.pptShapes || []
+          };
+        });
+      }
+      return pdfSlides;
     } finally {
       if (fs.existsSync(tempDir)) {
         try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
@@ -826,16 +1098,255 @@ Write-Output "OK:$pageCount"
         slideIndex: index,
         imagePath: filename,
         slide_image_path: filename,
+        baseImagePath: filename,
         title,
         slide_title: title,
         text: '',
         slide_text: '',
-        notes: `Diapositiva ${index + 1}: ${title}`
+        notes: `Diapositiva ${index + 1}: ${title}`,
+        pptShapes: []
       });
     });
 
     return slides;
   }
+
+  /**
+   * Extrae títulos, textos, notas y formas editables (<p:sp>) de un .pptx sin modificar sus renderizados
+   */
+  static extractPptxMetadata(sourceFilePath) {
+    if (!sourceFilePath || !fs.existsSync(sourceFilePath) || !/\.pptx$/i.test(sourceFilePath)) {
+      return [];
+    }
+
+    const tempDir = path.join(path.dirname(sourceFilePath), `_pptx_meta_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    try {
+      unzipPptx(sourceFilePath, tempDir);
+      const { slidesDir, slideFiles, slideWidthEmu, slideHeightEmu } = readPptxStructure(tempDir);
+
+      return slideFiles.map((slideFile, i) => {
+        const slideXmlPath = path.join(slidesDir, slideFile);
+        if (!fs.existsSync(slideXmlPath)) {
+          return { slideIndex: i, title: `Diapositiva ${i + 1}`, text: '', notes: '', pptShapes: [] };
+        }
+        const xml = fs.readFileSync(slideXmlPath, 'utf8');
+        const extractedShapes = extractTextShapesFromSlideXml(xml, slideWidthEmu, slideHeightEmu);
+        const serializableShapes = extractedShapes.map(({ start, end, shapeXml, ...rest }) => rest);
+
+        const titleShape = serializableShapes.find(s => s.isTitle);
+        let title = titleShape ? titleShape.text.replace(/\n+/g, ' ').trim() : '';
+        const allTextBlocks = serializableShapes.map(s => s.text).filter(Boolean);
+        if (!title && allTextBlocks.length > 0) {
+          title = allTextBlocks[0].split('\n')[0].trim();
+        }
+        if (!title) title = `Diapositiva ${i + 1}`;
+
+        const bodyBlocks = allTextBlocks.filter((t, idx) => !(idx === 0 && t.replace(/\n+/g, ' ').trim() === title));
+        const bodyText = bodyBlocks.join('\n\n');
+
+        let notesText = '';
+        const notesFile = path.join(tempDir, 'ppt', 'notesSlides', `notesSlide${i + 1}.xml`);
+        if (fs.existsSync(notesFile)) {
+          const notesXml = fs.readFileSync(notesFile, 'utf8');
+          const nMatches = notesXml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g);
+          const nPieces = [];
+          for (const n of nMatches) nPieces.push(unescapeXml(n[1]));
+          notesText = nPieces.join(' ').trim();
+        }
+
+        return {
+          slideIndex: i,
+          title,
+          text: bodyText,
+          notes: notesText || allTextBlocks.join('\n') || `Diapositiva ${i + 1}`,
+          pptShapes: serializableShapes
+        };
+      });
+    } catch (err) {
+      console.warn('[PresentationConverter] No se pudo extraer metadata OpenXML del PPTX:', err.message);
+      return [];
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+
+  /**
+   * Modifica el texto dentro del XML original de una diapositiva de un archivo .pptx
+   * manteniendo intactos los diseños, fuentes, tamaños y colores originales de PowerPoint.
+   */
+  static patchPptxSlideText(pptxPath, slideIndex, updatedShapes = [], outputPptxPath = pptxPath) {
+    if (!pptxPath || !fs.existsSync(pptxPath)) {
+      throw new Error('Archivo PowerPoint original no encontrado para editar.');
+    }
+
+    const tempDir = path.join(path.dirname(pptxPath), `_pptx_patch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    try {
+      unzipPptx(pptxPath, tempDir);
+      const { slidesDir, slideFiles, slideWidthEmu, slideHeightEmu } = readPptxStructure(tempDir);
+      const slideFile = slideFiles[slideIndex];
+      if (!slideFile) {
+        throw new Error(`No existe la diapositiva #${slideIndex + 1} dentro del archivo PPTX.`);
+      }
+
+      const slideXmlPath = path.join(slidesDir, slideFile);
+      if (!fs.existsSync(slideXmlPath)) {
+        throw new Error(`Archivo XML de diapositiva no encontrado: ${slideFile}`);
+      }
+
+      const updateMap = new Map();
+      (Array.isArray(updatedShapes) ? updatedShapes : []).forEach((item) => {
+        if (item && typeof item.shapeIndex === 'number' && typeof item.text === 'string') {
+          updateMap.set(item.shapeIndex, item.text);
+        }
+      });
+
+      const originalXml = fs.readFileSync(slideXmlPath, 'utf8');
+      const shapes = extractTextShapesFromSlideXml(originalXml, slideWidthEmu, slideHeightEmu);
+
+      if (updateMap.size > 0 && shapes.length > 0) {
+        let updatedXml = '';
+        let cursor = 0;
+        for (const sp of shapes) {
+          updatedXml += originalXml.slice(cursor, sp.start);
+          if (updateMap.has(sp.shapeIndex)) {
+            updatedXml += replaceShapeTextInXml(sp.shapeXml, updateMap.get(sp.shapeIndex));
+          } else {
+            updatedXml += sp.shapeXml;
+          }
+          cursor = sp.end;
+        }
+        updatedXml += originalXml.slice(cursor);
+        fs.writeFileSync(slideXmlPath, updatedXml, 'utf8');
+      }
+
+      buildZipFromDirectory(tempDir, outputPptxPath);
+
+      // Re-extraer las formas actualizadas desde la copia recién escrita
+      const refreshedMeta = PresentationConverter.extractPptxMetadata(outputPptxPath);
+      return refreshedMeta[slideIndex] || { slideIndex, pptShapes: [] };
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+
+  /**
+   * Re-renderiza únicamente una diapositiva específica desde el .pptx actualizado usando PowerPoint COM o LibreOffice.
+   */
+  static async rerenderSinglePptxSlide(pptxPath, slideIndex, targetDir, outFilename) {
+    if (!pptxPath || !fs.existsSync(pptxPath)) {
+      return { rendered: false };
+    }
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    const finalOutPath = path.join(targetDir, outFilename);
+    const pageNum = slideIndex + 1;
+
+    // 1. Windows PowerPoint COM (exportación directa de 1 sola diapositiva a 1920x1080 PNG)
+    if (process.platform === 'win32') {
+      const safeSrc = pptxPath.replace(/'/g, "''");
+      const safeOut = finalOutPath.replace(/'/g, "''");
+      const tempPsPath = path.join(targetDir, `_export_slide_${Date.now()}.ps1`);
+      const psScript = `
+$ErrorActionPreference = 'Stop'
+$ppt = $null
+$pres = $null
+try {
+    $ppt = New-Object -ComObject PowerPoint.Application
+    $pres = $ppt.Presentations.Open('${safeSrc}', [Microsoft.Office.Core.MsoTriState]::msoTrue, [Microsoft.Office.Core.MsoTriState]::msoFalse, [Microsoft.Office.Core.MsoTriState]::msoFalse)
+    $slide = $pres.Slides.Item(${pageNum})
+    $slide.Export('${safeOut}', 'PNG', 1920, 1080)
+    $pres.Close()
+    $ppt.Quit()
+    [System.Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) | Out-Null
+    Write-Output "OK"
+    exit 0
+} catch {
+    try { if ($pres) { $pres.Close() } } catch {}
+    try { if ($ppt) { $ppt.Quit() } } catch {}
+    exit 2
 }
+`;
+      try {
+        fs.writeFileSync(tempPsPath, psScript, 'utf8');
+        const out = execSync(`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${tempPsPath}"`, {
+          stdio: 'pipe',
+          timeout: 60000
+        }).toString();
+        if (out.includes('OK') && fs.existsSync(finalOutPath) && fs.statSync(finalOutPath).size > 0) {
+          return { rendered: true, imagePath: outFilename };
+        }
+      } catch {
+        // Continuar hacia LibreOffice si PowerPoint COM no está disponible
+      } finally {
+        if (fs.existsSync(tempPsPath)) {
+          try { fs.unlinkSync(tempPsPath); } catch {}
+        }
+      }
+    }
+
+    // 2. LibreOffice headless + pdftoppm para renderizar únicamente la diapositiva editada
+    const loExec = PresentationConverter.findLibreOfficeExecutable();
+    if (!loExec) {
+      return { rendered: false };
+    }
+
+    const tempDir = path.join(targetDir, `_lo_single_${Date.now()}`);
+    fs.mkdirSync(tempDir, { recursive: true });
+    try {
+      const profileDir = path.join(tempDir, 'lo_profile');
+      fs.mkdirSync(profileDir, { recursive: true });
+      const isWin = process.platform === 'win32';
+      const profileUrl = isWin ? `file:///${profileDir.replace(/\\/g, '/')}` : `file://${profileDir}`;
+      const libreCmd = isWin
+        ? `"${loExec}" "-env:UserInstallation=${profileUrl}" --headless --convert-to pdf "${pptxPath}" --outdir "${tempDir}"`
+        : `${loExec} -env:UserInstallation=${profileUrl} --headless --convert-to pdf "${pptxPath}" --outdir "${tempDir}"`;
+      execSync(libreCmd, { stdio: 'pipe', timeout: 90000 });
+
+      const anyPdf = fs.readdirSync(tempDir).find(f => f.toLowerCase().endsWith('.pdf'));
+      if (!anyPdf) return { rendered: false };
+      const convertedPdf = path.join(tempDir, anyPdf);
+
+      if (isCommandAvailable('pdftoppm')) {
+        const baseOutNoExt = finalOutPath.replace(/\.png$/i, '');
+        execSync(`pdftoppm -png -r 150 -f ${pageNum} -l ${pageNum} -singlefile "${convertedPdf}" "${baseOutNoExt}"`, {
+          stdio: 'pipe',
+          timeout: 30000
+        });
+        const produced = `${baseOutNoExt}.png`;
+        if (fs.existsSync(produced) && fs.statSync(produced).size > 0) {
+          if (produced !== finalOutPath) fs.renameSync(produced, finalOutPath);
+          return { rendered: true, imagePath: outFilename };
+        }
+      } else if (isWin) {
+        PresentationConverter.convertPdfToImagesWindows(convertedPdf, tempDir);
+        const candidates = fs.readdirSync(tempDir)
+          .filter(f => /^slide-\d+\.png$/i.test(f))
+          .sort((a, b) => (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0));
+        const targetCandidate = candidates[slideIndex];
+        if (targetCandidate) {
+          fs.copyFileSync(path.join(tempDir, targetCandidate), finalOutPath);
+          if (fs.existsSync(finalOutPath) && fs.statSync(finalOutPath).size > 0) {
+            return { rendered: true, imagePath: outFilename };
+          }
+        }
+      }
+      return { rendered: false };
+    } catch {
+      return { rendered: false };
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+}
+
+PresentationConverter.generateSlideSvg = generateSlideSvg;
 
 module.exports = PresentationConverter;

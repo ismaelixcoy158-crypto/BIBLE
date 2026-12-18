@@ -1,6 +1,6 @@
 {
   "name": "bible-church-media-system",
-  "version": "0.2.47",
+  "version": "0.2.48",
   "description": "Sistema de escritorio profesional y multimedia para iglesias pentecostales",
   "main": "src/main/main.js",
   "type": "commonjs",

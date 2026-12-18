@@ -109,6 +109,13 @@
             </svg>
             <span>Retomar Predicación</span>
           </button>
+          <button id="btnEditSlide" class="btn btn-sm btn-edit-slide"
+            title="Corregir texto o agregar letras sobre la diapositiva seleccionada">
+            <svg class="icon icon-sm" viewBox="0 0 24 24">
+              <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <span>Editar Diapositiva</span>
+          </button>
           <button id="btnDeletePreaching" class="btn btn-sm btn-danger" title="Eliminar presentación">
             <svg class="icon icon-sm" viewBox="0 0 24 24">
               <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -298,6 +305,143 @@
           </svg>
           <span>Descargar LibreOffice Oficial</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal WYSIWYG para Editar Diapositiva (Corregir texto PowerPoint o agregar texto/parches sobre imagen) -->
+  <div id="slideEditorModal" class="modal-overlay slide-editor-modal" style="display: none;">
+    <div class="modal-backdrop" id="slideEditorBackdrop"></div>
+    <div class="modal-dialog slide-editor-dialog">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg class="icon icon-sm" style="color: var(--accent-primary);" viewBox="0 0 24 24">
+            <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          <span>Editar Diapositiva</span>
+          <span id="slideEditorTitleBadge" class="badge-pill">Diapositiva #1</span>
+          <span id="slideEditorStatusText" class="slide-editor-status">Diseño original intacto</span>
+        </div>
+        <button id="btnCloseSlideEditor" class="btn-icon-close" title="Cerrar editor (Esc)">
+          <svg class="icon icon-sm" viewBox="0 0 24 24">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body slide-editor-body">
+        <!-- Columna Izquierda: Vista previa 16:9 interactiva -->
+        <div class="slide-editor-stage-col">
+          <div class="slide-editor-stage-toolbar">
+            <button id="btnEditorAddText" type="button" class="btn btn-sm btn-primary">
+              <span>+ Agregar Texto</span>
+            </button>
+            <button id="btnEditorAddPatch" type="button" class="btn btn-sm btn-secondary"
+              title="Agrega un cuadro sólido del color del fondo para tapar una palabra con error y escribir encima">
+              <span>+ Parche + Texto</span>
+            </button>
+            <button id="btnEditorEyedropper" type="button" class="btn btn-sm btn-secondary"
+              title="Haz clic aquí y luego sobre cualquier punto de la diapositiva para copiar ese color exacto de fondo">
+              <span>Cuentagotas (Tomar color)</span>
+            </button>
+          </div>
+
+          <div id="editorStageContainer" class="editor-stage-container">
+            <img id="editorStageBgImg" class="editor-stage-bg" alt="Vista previa de diapositiva">
+            <div id="editorStageOverlays" class="editor-stage-overlays"></div>
+          </div>
+
+          <div class="editor-stage-hint">
+            Arrastra cualquier cuadro para moverlo, usa la esquina inferior derecha para ajustar su ancho o haz doble clic para editar su texto.
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Inspector de capas + Cuadros PowerPoint + Notas -->
+        <div class="slide-editor-inspector-col">
+          <div class="editor-section-block">
+            <div class="editor-section-title">Capas sobre la Diapositiva</div>
+            <div id="editorLayersList" class="editor-layers-list"></div>
+
+            <div id="editorOverlayEmptyHint" class="editor-empty-hint">
+              Selecciona una capa o crea una nueva para escribir sobre cualquier imagen o PowerPoint.
+            </div>
+
+            <div id="editorOverlayPropsCard" class="editor-props-card" style="display: none;">
+              <label class="editor-field-label" for="inputOverlayText">Texto del cuadro</label>
+              <textarea id="inputOverlayText" class="form-input editor-textarea" rows="3" placeholder="Escribe el texto corregido..."></textarea>
+
+              <div class="editor-row-2">
+                <div class="editor-field-group">
+                  <label class="editor-field-label" for="selectOverlayBgMode">Fondo del cuadro</label>
+                  <select id="selectOverlayBgMode" class="form-input editor-select">
+                    <option value="transparent">Sin fondo (transparente)</option>
+                    <option value="solid">Parche sólido (tapar error)</option>
+                    <option value="pill">Fondo translúcido</option>
+                  </select>
+                </div>
+                <div class="editor-field-group">
+                  <label class="editor-field-label" for="inputOverlayBgColor">Color de parche</label>
+                  <input id="inputOverlayBgColor" type="color" class="editor-color-input" value="#0F172A">
+                </div>
+              </div>
+
+              <div class="editor-row-2">
+                <div class="editor-field-group">
+                  <label class="editor-field-label" for="selectOverlayFontFamily">Tipografía</label>
+                  <select id="selectOverlayFontFamily" class="form-input editor-select">
+                    <option value="sans">Moderna (Sans)</option>
+                    <option value="serif">Clásica (Serif)</option>
+                    <option value="impact">Impacto (Título)</option>
+                  </select>
+                </div>
+                <div class="editor-field-group">
+                  <label class="editor-field-label" for="rangeOverlayFontSize">Tamaño: <span id="labelEditorFontSize">52px</span></label>
+                  <input id="rangeOverlayFontSize" type="range" min="22" max="130" value="52" class="editor-range">
+                </div>
+              </div>
+
+              <div class="editor-style-toolbar">
+                <input id="inputOverlayTextColor" type="color" class="editor-color-input" value="#FFFFFF" title="Color del texto">
+                <button type="button" class="editor-color-swatch" data-color="#FFFFFF" style="background:#FFFFFF;" title="Blanco"></button>
+                <button type="button" class="editor-color-swatch" data-color="#0F172A" style="background:#0F172A;" title="Negro oscuro"></button>
+                <button type="button" class="editor-color-swatch" data-color="#FACC15" style="background:#FACC15;" title="Dorado"></button>
+                <button type="button" id="btnEditorBold" class="btn btn-xs btn-secondary editor-toggle-btn" title="Negrita"><b>N</b></button>
+                <button type="button" id="btnEditorItalic" class="btn btn-xs btn-secondary editor-toggle-btn" title="Cursiva"><i>K</i></button>
+                <button type="button" id="btnEditorShadow" class="btn btn-xs btn-secondary editor-toggle-btn" title="Sombra legible">Sombra</button>
+                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="left" title="Alinear a la izquierda">Izq</button>
+                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="center" title="Centrar">Cen</button>
+                <button type="button" class="btn btn-xs btn-secondary editor-align-btn" data-align="right" title="Alinear a la derecha">Der</button>
+                <button type="button" id="btnEditorDeleteOverlay" class="btn btn-xs btn-danger" title="Quitar este cuadro">Eliminar</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="editorPptxShapesSection" class="editor-section-block" style="display: none;">
+            <div class="editor-section-title">Textos Detectados del PowerPoint (.pptx)</div>
+            <div id="editorPptxShapesList" class="editor-pptx-shapes-list"></div>
+          </div>
+
+          <div class="editor-section-block">
+            <div class="editor-section-title">Texto para "Fondo del Culto" y Notas</div>
+            <label class="editor-field-label" for="inputEditorSlideTitle">Título / Cita de diapositiva</label>
+            <input id="inputEditorSlideTitle" type="text" class="form-input editor-input-line" placeholder="Título o cita">
+            <label class="editor-field-label" for="inputEditorSlideText">Contenido en Fondo del Culto</label>
+            <textarea id="inputEditorSlideText" class="form-input editor-textarea" rows="3" placeholder="Texto mostrado al cambiar al modo Fondo del Culto"></textarea>
+            <label class="editor-field-label" for="inputEditorSlideNotes">Notas del predicador</label>
+            <textarea id="inputEditorSlideNotes" class="form-input editor-textarea" rows="2" placeholder="Notas internas"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer slide-editor-footer">
+        <button id="btnRestoreSlideOriginal" type="button" class="btn btn-secondary"
+          title="Descarta ediciones de esta diapositiva y vuelve exactamente al diseño original">
+          Restaurar Original
+        </button>
+        <div class="slide-editor-footer-actions">
+          <button id="btnCancelSlideEditor" type="button" class="btn btn-secondary">Cancelar</button>
+          <button id="btnSaveSlideEditor" type="button" class="btn btn-primary">Guardar Cambios</button>
+        </div>
       </div>
     </div>
   </div>

@@ -4,6 +4,17 @@ Todos los cambios relevantes de IMA (antes BIBLE) se documentan en este archivo 
 
 ---
 
+## [0.2.48] — 2026-12-18 (Editor de Diapositivas en Vivo para PowerPoint, PDF e Imágenes)
+
+### Edición No Destructiva y Corrección Rápida en Predicación (`PreachingSlideEditorModal`, `PresentationConverter`, `PreachingService`)
+- **Editor WYSIWYG `16:9` Integrado en Predicación (`slide-editor.js`, `preaching.html`, `preaching.css`, `preaching.js`):**
+  - Permite abrir cualquier diapositiva desde el botón **Editar Diapositiva** o el ícono en su tarjeta para corregir letras mal escritas o agregar nuevos textos sobre la pantalla en **Windows 10/11** y **Linux Mint**.
+  - Incluye **Cuentagotas de color** desde la imagen base (`bible-media://` con CORS seguro en `SecurityConfig`), capas de **+ Texto** y **+ Parche + Texto** arrastrables/redimensionables, controles tipográficos y exportación compuesta a `1920x1080` PNG para TV, Mini-Monitor y Control Remoto Móvil.
+- **Extracción y Parcheo OpenXML de `.pptx` (`presentation-converter.js`, migración `018_preaching_slide_editor.sql`):**
+  - Extrae títulos, textos, notas y cuadros (`ppt_shapes_json`) en las tres rutas de importación PPTX (PowerPoint COM, LibreOffice y Motor Nativo), permitiendo editar el XML `<a:t>` manteniendo estilos originales y re-renderizar la diapositiva editada sin alterar el resto de la presentación.
+- **Respaldo Original y Actualización en Vivo (`preaching-service.js`, `projection-service.js`):**
+  - Mantiene intacto el archivo original (`base_image_path` y `original.untouched.pptx`) permitiendo revertir cambios en un clic (**Restaurar Original**), y refresca suavemente la pantalla en vivo (`suppressTransition`) sin interrumpir ni sobrescribir transiciones activas como **Giro 3D**.
+
 ## [0.2.47] — 2026-12-17 (Giro 3D y Transiciones Reales en Laptop sin TV / Monitor En Vivo Compartido)
 
 ### Arquitectura Compartida entre Ventana Pública y Monitor En Vivo (`slide-transitions.css`, `slide-transition-engine.js`, `shell.js`, `window-manager.js`)

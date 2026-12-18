@@ -241,14 +241,16 @@ class ProjectionService {
 
     // Transición adaptativa por módulo (Biblia, Coritos, Predicación) y dirección automática
     const mod = payload.module || 'bible';
-    const resolvedTransition = payload.slideTransition
+    const suppressTransition = Boolean(payload.suppressTransition);
+    const configuredTransition = payload.slideTransition
       ? ProjectionService.normalizeSlideTransition(payload.slideTransition)
       : this.getSlideTransition(mod);
-    if (VALID_TRANSITION_MODULES.includes(mod)) {
+    const resolvedTransition = suppressTransition ? 'none' : configuredTransition;
+    if (VALID_TRANSITION_MODULES.includes(mod) && !suppressTransition) {
       if (payload.slideTransition) {
-        this.state.moduleTransitions[mod] = resolvedTransition;
+        this.state.moduleTransitions[mod] = configuredTransition;
       }
-      this.state.currentSlideTransition = resolvedTransition;
+      this.state.currentSlideTransition = configuredTransition;
     }
     const transitionDirection = this.computeTransitionDirection(prevContent, payload);
 
