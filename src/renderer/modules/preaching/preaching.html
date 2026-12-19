@@ -116,6 +116,14 @@
             </svg>
             <span>Editar Diapositiva</span>
           </button>
+          <button id="btnDuplicateSlide" class="btn btn-sm btn-secondary"
+            title="Duplicar la diapositiva seleccionada justo después">
+            <svg class="icon icon-sm" viewBox="0 0 24 24">
+              <rect width="14" height="14" x="8" y="8" rx="2" />
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+            </svg>
+            <span>Duplicar</span>
+          </button>
           <button id="btnDeletePreaching" class="btn btn-sm btn-danger" title="Eliminar presentación">
             <svg class="icon icon-sm" viewBox="0 0 24 24">
               <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -323,6 +331,7 @@
             <button id="btnEditorSlidePrev" type="button" class="btn btn-xs btn-secondary" title="Diapositiva anterior">◀</button>
             <span id="slideEditorTitleBadge" class="badge-pill">Diapositiva #1</span>
             <button id="btnEditorSlideNext" type="button" class="btn btn-xs btn-secondary" title="Siguiente diapositiva">▶</button>
+            <button id="btnEditorDuplicateSlide" type="button" class="btn btn-xs btn-secondary" title="Duplicar esta diapositiva completa justo después y abrir la copia">+ Duplicar diap.</button>
           </div>
           <span id="slideEditorStatusText" class="slide-editor-status">Objetos editables libres</span>
         </div>
@@ -433,10 +442,12 @@
                     </select>
                   </div>
                   <div class="editor-field-group">
-                    <label class="editor-field-label" for="rangeEditorFontSize">Tamaño: <span id="labelEditorFontSize">54px</span></label>
+                    <label class="editor-field-label" for="rangeEditorFontSize">Tamaño de letra: <span id="labelEditorFontSize">54px</span></label>
                     <div class="editor-fontsize-pair">
-                      <input id="rangeEditorFontSize" type="range" min="14" max="240" value="54" class="editor-range">
-                      <input id="inputEditorFontSizeNum" type="number" min="12" max="260" value="54" class="form-input editor-num-input" style="width:58px;" title="Tamaño exacto en px">
+                      <button type="button" id="btnEditorFontDec" class="btn btn-xs btn-secondary" title="Reducir tamaño de letra (A-)">A-</button>
+                      <input id="rangeEditorFontSize" type="range" min="14" max="320" value="54" class="editor-range">
+                      <button type="button" id="btnEditorFontInc" class="btn btn-xs btn-primary" title="Agrandar tamaño de letra (A+)">A+</button>
+                      <input id="inputEditorFontSizeNum" type="number" min="12" max="420" value="54" class="form-input editor-num-input" style="width:58px;" title="Tamaño exacto en px (hasta 420px)">
                     </div>
                   </div>
                 </div>

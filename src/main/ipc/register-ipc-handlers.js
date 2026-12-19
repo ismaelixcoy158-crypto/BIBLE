@@ -458,6 +458,10 @@ function registerIpcHandlers() {
     return preachingService.restoreSlideOriginal(preachingId, slideIndex);
   });
 
+  ipcMain.handle('preaching:duplicate-slide', async (_event, { preachingId, slideIndex }) => {
+    return preachingService.duplicateSlide(preachingId, slideIndex);
+  });
+
   ipcMain.handle('preaching:delete', async (_event, id) => {
     return preachingService.delete(id);
   });

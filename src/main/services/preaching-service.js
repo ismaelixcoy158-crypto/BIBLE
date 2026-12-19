@@ -399,7 +399,10 @@ class PreachingService {
     const sceneSourcePptx = fs.existsSync(untouchedPptxPath) ? untouchedPptxPath : originalPptxPath;
     if (fs.existsSync(sceneSourcePptx)) {
       try {
-        const extracted = await PresentationConverter.extractPptxScene(sceneSourcePptx, idx);
+        const pptxSourceIdx = (slide.source_slide_index !== null && slide.source_slide_index !== undefined)
+          ? Number(slide.source_slide_index)
+          : idx;
+        const extracted = await PresentationConverter.extractPptxScene(sceneSourcePptx, pptxSourceIdx);
         if (extracted && extracted.slide) {
           return {
             mode: 'pptx-scene',
@@ -521,7 +524,10 @@ class PreachingService {
         };
       }
 
-      const rawUntouched = untouchedSlides?.[sIdx];
+      const srcIdx = (s.source_slide_index !== null && s.source_slide_index !== undefined)
+        ? Number(s.source_slide_index)
+        : sIdx;
+      const rawUntouched = untouchedSlides?.[srcIdx];
       if (rawUntouched) {
         return {
           fill: rawUntouched.fill || null,
@@ -785,7 +791,10 @@ class PreachingService {
     const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
     if (fs.existsSync(untouchedBackup)) {
       const metaList = PresentationConverter.extractPptxMetadata(untouchedBackup);
-      const meta = metaList[idx];
+      const metaIdx = (slide.source_slide_index !== null && slide.source_slide_index !== undefined)
+        ? Number(slide.source_slide_index)
+        : idx;
+      const meta = metaList[metaIdx];
       if (meta) {
         restoredTitle = meta.title;
         restoredText = meta.text;
@@ -816,6 +825,88 @@ class PreachingService {
     return {
       presentation: this.getById(id),
       slide: restoredSlide
+    };
+  }
+
+  /**
+   * Duplica una diapositiva completa justo después de su posición actual,
+   * conservando su diseño, escena editable y sincronizando el archivo .pptx si existe.
+   */
+  async duplicateSlide(preachingId, slideIndex) {
+    this.init();
+    const id = Number(preachingId);
+    const idx = Number(slideIndex);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(idx) || idx < 0) {
+      throw new Error('Identificador de presentación o diapositiva inválido.');
+    }
+
+    const preaching = this.repo.getById(id);
+    if (!preaching) throw new Error('Presentación no encontrada.');
+    const slide = preaching.slides?.[idx];
+    if (!slide) throw new Error(`Diapositiva #${idx + 1} no encontrada.`);
+
+    const insertAt = idx + 1;
+    const { relDir, folderAbs } = this.resolveSlideFolder(id, slide);
+    const stamp = Date.now();
+    const padNum = String(insertAt + 1).padStart(3, '0');
+
+    const copySlideImage = (relPath, tag) => {
+      if (!relPath) return relPath;
+      const cleanRel = String(relPath).replace(/^\/+/, '');
+      const srcAbs = path.join(this.mediaDir, cleanRel);
+      if (!fs.existsSync(srcAbs)) return cleanRel;
+      const ext = path.extname(cleanRel) || '.png';
+      const newFilename = `slide-${padNum}-dup-${tag}-${stamp}${ext}`;
+      fs.copyFileSync(srcAbs, path.join(folderAbs, newFilename));
+      return `${relDir}/${newFilename}`;
+    };
+
+    const srcSlideRel = (slide.slide_image_path || '').replace(/^\/+/, '');
+    const srcBaseRel = (slide.base_image_path || slide.slide_image_path || '').replace(/^\/+/, '');
+    const dupSlideRel = copySlideImage(srcSlideRel, 'view');
+    const dupBaseRel = (srcBaseRel && srcBaseRel !== srcSlideRel)
+      ? copySlideImage(srcBaseRel, 'base')
+      : dupSlideRel;
+
+    const duplicatedSceneJson = slide.overlays_json || (slide.editorScene ? JSON.stringify(slide.editorScene) : null);
+    const sourceSlideIndex = (slide.source_slide_index !== null && slide.source_slide_index !== undefined)
+      ? Number(slide.source_slide_index)
+      : idx;
+
+    this.repo.duplicateSlideRow(id, idx, {
+      slideImagePath: dupSlideRel || srcSlideRel,
+      baseImagePath: dupBaseRel || dupSlideRel || srcBaseRel,
+      slideTitle: slide.slide_title,
+      slideText: slide.slide_text,
+      notes: slide.notes,
+      overlaysJson: duplicatedSceneJson,
+      sourceSlideIndex
+    });
+
+    const originalPptxPath = path.join(folderAbs, 'original.pptx');
+    const untouchedBackup = path.join(folderAbs, 'original.untouched.pptx');
+    if (fs.existsSync(originalPptxPath)) {
+      try {
+        if (!fs.existsSync(untouchedBackup)) {
+          fs.copyFileSync(originalPptxPath, untouchedBackup);
+        }
+        const updatedPresForExport = this.repo.getById(id);
+        const allScenes = await this.buildExportScenesForPresentation(updatedPresForExport, folderAbs);
+        await PresentationConverter.exportScenesToPptx(allScenes, originalPptxPath);
+      } catch (err) {
+        console.warn('[PreachingService] No se pudo sincronizar .pptx al duplicar diapositiva:', err.message);
+      }
+    }
+
+    if (this.activePresentationState?.preachingId === id && this.activePresentationState.slideIndex > idx) {
+      this.activePresentationState.slideIndex += 1;
+    }
+
+    const updatedPres = this.getById(id);
+    return {
+      presentation: updatedPres,
+      slideIndex: insertAt,
+      slide: updatedPres?.slides?.[insertAt] || null
     };
   }
 

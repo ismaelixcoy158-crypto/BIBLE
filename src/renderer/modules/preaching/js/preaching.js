@@ -33,6 +33,7 @@ export class PreachingController {
     this.btnNext = document.getElementById('btnNextSlide');
     this.btnProject = document.getElementById('btnProjectSlideDirect');
     this.btnEditSlide = document.getElementById('btnEditSlide');
+    this.btnDuplicateSlide = document.getElementById('btnDuplicateSlide');
     this.btnResume = document.getElementById('btnResumePreaching');
     this.btnImport = document.getElementById('btnImportPresentation');
     this.btnDelete = document.getElementById('btnDeletePreaching');
@@ -60,6 +61,7 @@ export class PreachingController {
     this.slideEditorModal = new PreachingSlideEditorModal({
       onSaved: (result) => this.handleSlideEdited(result),
       onExternalSync: (updated) => this.handlePresentationSynced(updated),
+      onSlideDuplicated: (result) => this.handleSlideDuplicated(result),
       onSlideActivated: (idx) => {
         this.selectSlide(idx);
       }
@@ -330,6 +332,12 @@ export class PreachingController {
         ? '<span class="slide-edited-badge" title="Diapositiva editada en vivo">Editada</span>'
         : '';
       const editBtnHtml = `
+        <button type="button" class="slide-duplicate-btn" data-duplicate-slide="${index}" title="Duplicar esta diapositiva">
+          <svg class="icon icon-xs" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;">
+            <rect width="14" height="14" x="8" y="8" rx="2" />
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+          </svg>
+        </button>
         <button type="button" class="slide-edit-btn" data-edit-slide="${index}" title="Editar texto o agregar capa en esta diapositiva">
           <svg class="icon icon-xs" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;">
             <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
@@ -361,6 +369,12 @@ export class PreachingController {
       }
 
       card.title = `${slideTitle}\n${slideSnippet}`;
+
+      const cardDuplicateBtn = card.querySelector('.slide-duplicate-btn');
+      cardDuplicateBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.duplicateSlide(index);
+      });
 
       const cardEditBtn = card.querySelector('.slide-edit-btn');
       cardEditBtn?.addEventListener('click', (e) => {
@@ -586,6 +600,10 @@ export class PreachingController {
       this.openSlideEditor(this.activeSlideIndex);
     });
 
+    this.btnDuplicateSlide?.addEventListener('click', () => {
+      this.duplicateSlide(this.activeSlideIndex);
+    });
+
     // Control Remoto Móvil (Atril / Púlpito)
     window.addEventListener('remote-control:action', (e) => {
       if (e.detail?.action === 'next') {
@@ -641,6 +659,45 @@ export class PreachingController {
       this.highlightProjectedSlideCard(this.projectedSlideIndex);
       const cards = this.slidesContainer.querySelectorAll('.deck-slide-card');
       cards.forEach((card, idx) => card.classList.toggle('active', idx === this.activeSlideIndex));
+    }
+  }
+
+  handleSlideDuplicated(result) {
+    if (!result?.presentation) return;
+    const updated = result.presentation;
+    const targetIdx = Math.max(0, Math.min((updated.slides?.length || 1) - 1, Number(result.slideIndex ?? this.activeSlideIndex)));
+    this.currentPreaching = updated;
+    const pIdx = this.presentations.findIndex(p => p.id === updated.id);
+    if (pIdx >= 0) {
+      this.presentations[pIdx] = { ...this.presentations[pIdx], slide_count: updated.slide_count || updated.slides?.length || 0 };
+      this.renderList();
+    }
+    const speakerTxt = updated.preacher ? ` • Predicador: ${updated.preacher}` : '';
+    const bibleTxt = updated.bible_passage ? ` • Pasaje: ${updated.bible_passage}` : '';
+    if (this.metaLabel) {
+      this.metaLabel.textContent = `${updated.slide_count || updated.slides?.length || 0} Diapositivas (${String(updated.file_type || 'pptx').toUpperCase()})${speakerTxt}${bibleTxt}`;
+    }
+    this.activeSlideIndex = targetIdx;
+    this.renderSlides(updated.slides || []);
+    this.updateIndicator();
+    if (this.isProjecting && typeof this.projectedSlideIndex === 'number') {
+      this.highlightProjectedSlideCard(this.projectedSlideIndex);
+    }
+  }
+
+  async duplicateSlide(slideIndex = this.activeSlideIndex) {
+    if (!this.currentPreaching || !window.bibleAPI?.preaching?.duplicateSlide) return;
+    try {
+      if (this.btnDuplicateSlide) this.btnDuplicateSlide.disabled = true;
+      const res = await window.bibleAPI.preaching.duplicateSlide(this.currentPreaching.id, slideIndex);
+      if (res?.presentation) {
+        this.handleSlideDuplicated(res);
+        this.selectSlide(res.slideIndex);
+      }
+    } catch (err) {
+      alert(`No se pudo duplicar la diapositiva: ${err.message}`);
+    } finally {
+      if (this.btnDuplicateSlide) this.btnDuplicateSlide.disabled = false;
     }
   }
 }

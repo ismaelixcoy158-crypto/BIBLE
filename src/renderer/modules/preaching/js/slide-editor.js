@@ -21,9 +21,10 @@ const SELECTION_STYLE = {
  * e integración directa con LibreOffice Impress (MPL 2.0) para editar libremente sin parches.
  */
 export class PreachingSlideEditorModal {
-  constructor({ onSaved, onExternalSync, onSlideActivated } = {}) {
+  constructor({ onSaved, onExternalSync, onSlideDuplicated, onSlideActivated } = {}) {
     this.onSaved = typeof onSaved === 'function' ? onSaved : () => {};
     this.onExternalSync = typeof onExternalSync === 'function' ? onExternalSync : () => {};
+    this.onSlideDuplicated = typeof onSlideDuplicated === 'function' ? onSlideDuplicated : () => {};
     this.onSlideActivated = typeof onSlideActivated === 'function' ? onSlideActivated : () => {};
     this.preaching = null;
     this.slideIndex = 0;
@@ -52,6 +53,7 @@ export class PreachingSlideEditorModal {
     this.titleLabel = document.getElementById('slideEditorTitleBadge');
     this.btnSlidePrev = document.getElementById('btnEditorSlidePrev');
     this.btnSlideNext = document.getElementById('btnEditorSlideNext');
+    this.btnDuplicateSlide = document.getElementById('btnEditorDuplicateSlide');
     this.dirtyBanner = document.getElementById('editorDirtyBanner');
     this.btnDirtySaveGo = document.getElementById('btnEditorDirtySaveGo');
     this.btnDirtyDiscardGo = document.getElementById('btnEditorDirtyDiscardGo');
@@ -92,6 +94,8 @@ export class PreachingSlideEditorModal {
     this.btnClearTextFragment = document.getElementById('btnEditorClearTextFragment');
     this.selectFontFamily = document.getElementById('selectEditorFontFamily');
     this.rangeFontSize = document.getElementById('rangeEditorFontSize');
+    this.btnFontDec = document.getElementById('btnEditorFontDec');
+    this.btnFontInc = document.getElementById('btnEditorFontInc');
     this.inputFontSizeNum = document.getElementById('inputEditorFontSizeNum');
     this.labelFontSize = document.getElementById('labelEditorFontSize');
     this.inputTextColor = document.getElementById('inputEditorTextColor');
@@ -346,7 +350,7 @@ export class PreachingSlideEditorModal {
     if (sx === 1 && sy === 1) return;
 
     const nextWidth = Math.max(80, Math.round((tb.width || 400) * sx));
-    const nextFontSize = Math.max(12, Math.min(260, Math.round((tb.fontSize || 54) * sy)));
+    const nextFontSize = Math.max(12, Math.min(420, Math.round((tb.fontSize || 54) * sy)));
 
     if (tb.styles && sy !== 1) {
       for (const lineKey of Object.keys(tb.styles)) {
@@ -354,7 +358,7 @@ export class PreachingSlideEditorModal {
         if (!lineObj) continue;
         for (const charKey of Object.keys(lineObj)) {
           if (lineObj[charKey]?.fontSize) {
-            lineObj[charKey].fontSize = Math.max(12, Math.min(260, Math.round(lineObj[charKey].fontSize * sy)));
+            lineObj[charKey].fontSize = Math.max(12, Math.min(420, Math.round(lineObj[charKey].fontSize * sy)));
           }
         }
       }
@@ -630,9 +634,10 @@ export class PreachingSlideEditorModal {
     this.btnCancel?.addEventListener('click', () => this.close());
     this.backdropEl?.addEventListener('click', () => this.close());
 
-    // Navegación entre diapositivas dentro del editor
+    // Navegación y duplicación de diapositivas dentro del editor
     this.btnSlidePrev?.addEventListener('click', () => this.requestNavigateSlide(this.slideIndex - 1));
     this.btnSlideNext?.addEventListener('click', () => this.requestNavigateSlide(this.slideIndex + 1));
+    this.btnDuplicateSlide?.addEventListener('click', () => this.duplicateCurrentSlide());
     this.btnDirtySaveGo?.addEventListener('click', async () => {
       const target = this._pendingNavIndex;
       this.hideDirtyBanner();
@@ -849,13 +854,23 @@ export class PreachingSlideEditorModal {
     });
 
     const applyFontSizePx = (rawVal, record = true) => {
-      const val = Math.max(12, Math.min(260, Math.round(Number(rawVal) || 54)));
-      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(240, val)));
+      const val = Math.max(12, Math.min(420, Math.round(Number(rawVal) || 54)));
+      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(320, val)));
       if (this.inputFontSizeNum) this.inputFontSizeNum.value = String(val);
       if (this.labelFontSize) this.labelFontSize.textContent = `${val}px`;
       this.applyTextFormat({ fontSize: val }, record);
     };
 
+    const stepFontSize = (direction) => {
+      const eff = this.getEffectiveTextSelectionOrObjectStyle();
+      if (!eff) return;
+      const cur = Number(eff.fontSize || 54);
+      const step = cur < 40 ? 4 : (cur < 120 ? 8 : 16);
+      applyFontSizePx(cur + (direction > 0 ? step : -step), true);
+    };
+
+    this.btnFontDec?.addEventListener('click', () => stepFontSize(-1));
+    this.btnFontInc?.addEventListener('click', () => stepFontSize(1));
     this.rangeFontSize?.addEventListener('input', () => applyFontSizePx(this.rangeFontSize.value, false));
     this.rangeFontSize?.addEventListener('change', () => applyFontSizePx(this.rangeFontSize.value, true));
     this.inputFontSizeNum?.addEventListener('change', () => applyFontSizePx(this.inputFontSizeNum.value, true));
@@ -1884,9 +1899,9 @@ export class PreachingSlideEditorModal {
         if (opt) this.selectFontFamily.value = opt.value;
       }
       const effSize = eff ? eff.fontSize : Math.round((obj.fontSize || 54) * (obj.scaleY || 1));
-      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(240, effSize)));
+      if (this.rangeFontSize) this.rangeFontSize.value = String(Math.max(14, Math.min(320, effSize)));
       if (this.inputFontSizeNum && document.activeElement !== this.inputFontSizeNum) {
-        this.inputFontSizeNum.value = String(Math.max(12, Math.min(260, effSize)));
+        this.inputFontSizeNum.value = String(Math.max(12, Math.min(420, effSize)));
       }
       if (this.labelFontSize) this.labelFontSize.textContent = `${effSize}px`;
 
@@ -2175,6 +2190,35 @@ export class PreachingSlideEditorModal {
     } finally {
       this.isSaving = false;
       if (this.btnRestore) this.btnRestore.disabled = false;
+    }
+  }
+
+  async duplicateCurrentSlide() {
+    if (this.isSaving || !this.preaching || !window.bibleAPI?.preaching?.duplicateSlide) return;
+    this.hideDirtyBanner();
+    if (this.btnDuplicateSlide) this.btnDuplicateSlide.disabled = true;
+
+    try {
+      if (this.isDirty()) {
+        const savedOk = await this.save({ closeAfterSave: false });
+        if (!savedOk) return;
+      }
+
+      const res = await window.bibleAPI.preaching.duplicateSlide(this.preaching.id, this.slideIndex);
+      if (res?.presentation) {
+        this.preaching = res.presentation;
+        this.onSlideDuplicated(res);
+        this.onSlideActivated(res.slideIndex);
+        await this.open(res.presentation, res.slideIndex);
+        if (this.statusLabel) {
+          this.statusLabel.textContent = `Diapositiva duplicada (#${res.slideIndex + 1}): ya puedes editarla libremente`;
+        }
+      }
+    } catch (err) {
+      console.error('[SlideEditor] Error al duplicar diapositiva:', err);
+      alert(`No se pudo duplicar la diapositiva: ${err.message}`);
+    } finally {
+      if (this.btnDuplicateSlide) this.btnDuplicateSlide.disabled = false;
     }
   }
 }

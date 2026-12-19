@@ -268,4 +268,70 @@ test('Preaching Slide Editor — Motor PowerPoint MIT (Fabric.js + pptxtojson + 
     assert.equal(tb.stylesByChar[1][0]?.fill, '#FACC15');
     assert.equal(tb.stylesByChar[1][5]?.fill, '#38BDF8');
   });
+
+  await t.test('Duplicación de diapositiva conserva archivos, orden PPTX, source_slide_index y controles A+/A-', async () => {
+    const { buildPptxFromEditorScenes } = require('../../src/main/services/pptx-scene-parser.js');
+    const presFolder = `pres_dup_${Date.now()}`;
+    const absFolder = path.join(mediaDir, presFolder);
+    fs.mkdirSync(absFolder, { recursive: true });
+    fs.writeFileSync(path.join(absFolder, 'slide-001.png'), Buffer.from(TINY_PNG_BASE64.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(absFolder, 'slide-002.png'), Buffer.from(TINY_PNG_BASE64.split(',')[1], 'base64'));
+
+    await buildPptxFromEditorScenes([
+      {
+        fill: { type: 'color', color: '#0F172A' },
+        objects: [{ kind: 'textbox', left: 100, top: 100, width: 1400, height: 200, text: 'Primera Diapositiva', fontSize: 64, color: '#FFFFFF' }]
+      },
+      {
+        fill: { type: 'color', color: '#1E293B' },
+        objects: [{ kind: 'textbox', left: 100, top: 100, width: 1400, height: 200, text: 'Segunda Diapositiva Original', fontSize: 64, color: '#FACC15' }]
+      }
+    ], path.join(absFolder, 'original.pptx'));
+
+    const created = repo.create({
+      title: 'Prueba Duplicar',
+      original_filename: 'dup.pptx',
+      file_type: 'pptx',
+      slides: [
+        { imagePath: `${presFolder}/slide-001.png`, title: 'Primera Diapositiva', text: 'Uno' },
+        { imagePath: `${presFolder}/slide-002.png`, title: 'Segunda Diapositiva', text: 'Dos' }
+      ]
+    });
+
+    const dupRes = await service.duplicateSlide(created.id, 0);
+    assert.equal(dupRes.slideIndex, 1);
+    assert.equal(dupRes.presentation.slide_count, 3);
+    assert.equal(dupRes.presentation.slides.length, 3);
+    assert.notEqual(
+      dupRes.presentation.slides[0].slide_image_path,
+      dupRes.presentation.slides[1].slide_image_path,
+      'La copia debe tener su propio archivo de imagen independiente en disco'
+    );
+    assert.equal(dupRes.presentation.slides[1].source_slide_index, 0);
+    assert.equal(dupRes.presentation.slides[2].source_slide_index, 1, 'La diapositiva posterior desplazada conserva su índice origen');
+
+    // Al abrir el editor en la diapositiva desplazada #3 (index 2), debe extraer "Segunda Diapositiva Original"
+    const shiftedScene = await service.getSlideEditorScene(created.id, 2);
+    assert.ok(shiftedScene.scene.objects.some(o => o.kind === 'textbox' && o.text === 'Segunda Diapositiva Original'));
+
+    // Y el original.pptx exportado ahora debe tener 3 diapositivas con copia insertada en medio
+    const reReadPptx = await PresentationConverter.extractPptxScene(path.join(absFolder, 'original.pptx'));
+    assert.equal(reReadPptx.slides.length, 3);
+    assert.ok(reReadPptx.slides[1].objects.some(o => o.kind === 'textbox' && o.text === 'Primera Diapositiva'));
+    assert.ok(reReadPptx.slides[2].objects.some(o => o.kind === 'textbox' && o.text === 'Segunda Diapositiva Original'));
+
+    // Validar UI / Preload / IPC para A+/A- y Duplicar Diapositiva
+    const htmlSrc = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/preaching.html'), 'utf8');
+    const preloadSrc = fs.readFileSync(path.join(__dirname, '../../src/preload/preload.js'), 'utf8');
+    const ipcSrc = fs.readFileSync(path.join(__dirname, '../../src/main/ipc/register-ipc-handlers.js'), 'utf8');
+    const editorSrc = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/preaching/js/slide-editor.js'), 'utf8');
+    assert.match(htmlSrc, /id="btnEditorFontInc"/);
+    assert.match(htmlSrc, /id="btnEditorFontDec"/);
+    assert.match(htmlSrc, /id="btnEditorDuplicateSlide"/);
+    assert.match(htmlSrc, /id="btnDuplicateSlide"/);
+    assert.match(preloadSrc, /duplicateSlide:.*preaching:duplicate-slide/);
+    assert.match(ipcSrc, /ipcMain\.handle\('preaching:duplicate-slide'/);
+    assert.match(editorSrc, /duplicateCurrentSlide\(/);
+    assert.match(editorSrc, /Math\.min\(420/);
+  });
 });

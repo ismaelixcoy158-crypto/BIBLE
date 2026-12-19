@@ -50,7 +50,7 @@ class PreachingRepository {
     if (!preaching) return null;
 
     const rawSlides = this.db.prepare(`
-      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
+      SELECT slide_index, source_slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       FROM preaching_slides 
       WHERE preaching_id = ? 
       ORDER BY slide_index ASC
@@ -66,7 +66,7 @@ class PreachingRepository {
 
   getSlide(preachingId, slideIndex) {
     const s = this.db.prepare(`
-      SELECT slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
+      SELECT slide_index, source_slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       FROM preaching_slides
       WHERE preaching_id = ? AND slide_index = ?
     `).get(preachingId, slideIndex);
@@ -87,9 +87,9 @@ class PreachingRepository {
 
     const insertSlideStmt = this.db.prepare(`
       INSERT INTO preaching_slides (
-        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
+        preaching_id, slide_index, source_slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const createTransaction = this.db.transaction(() => {
@@ -115,6 +115,7 @@ class PreachingRepository {
           : null;
         insertSlideStmt.run(
           preachingId,
+          index,
           index,
           imgPath,
           basePath,
@@ -212,13 +213,74 @@ class PreachingRepository {
   /**
    * Reemplaza todas las diapositivas de una presentación tras editar/guardar desde LibreOffice Impress
    */
+  duplicateSlideRow(preachingId, sourceIndex, fields = {}) {
+    const existing = this.getSlide(preachingId, sourceIndex);
+    if (!existing) {
+      throw new Error(`Diapositiva #${sourceIndex + 1} no encontrada en la presentación ${preachingId}`);
+    }
+
+    const insertAt = sourceIndex + 1;
+    const rowsToShift = this.db.prepare(`
+      SELECT id, slide_index
+      FROM preaching_slides
+      WHERE preaching_id = ? AND slide_index > ?
+      ORDER BY slide_index DESC
+    `).all(preachingId, sourceIndex);
+
+    const shiftStmt = this.db.prepare(`
+      UPDATE preaching_slides
+      SET slide_index = ?
+      WHERE id = ?
+    `);
+
+    const insertStmt = this.db.prepare(`
+      INSERT INTO preaching_slides (
+        preaching_id, slide_index, source_slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const rawScene = fields.overlaysJson !== undefined ? fields.overlaysJson : existing.overlays_json;
+    const editorSceneJson = rawScene
+      ? (typeof rawScene === 'object' ? JSON.stringify(rawScene) : rawScene)
+      : null;
+
+    const tx = this.db.transaction(() => {
+      for (const r of rowsToShift) {
+        shiftStmt.run(r.slide_index + 1, r.id);
+      }
+
+      insertStmt.run(
+        preachingId,
+        insertAt,
+        fields.sourceSlideIndex !== undefined ? fields.sourceSlideIndex : (existing.source_slide_index ?? sourceIndex),
+        fields.slideImagePath || existing.slide_image_path,
+        fields.baseImagePath || fields.slideImagePath || existing.base_image_path || existing.slide_image_path,
+        fields.slideTitle !== undefined ? fields.slideTitle : existing.slide_title,
+        fields.slideText !== undefined ? fields.slideText : existing.slide_text,
+        fields.notes !== undefined ? fields.notes : existing.notes,
+        editorSceneJson
+      );
+
+      this.db.prepare(`
+        UPDATE preachings
+        SET slide_count = (SELECT COUNT(*) FROM preaching_slides WHERE preaching_id = ?),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(preachingId, preachingId);
+    });
+
+    tx();
+    return this.getSlide(preachingId, insertAt);
+  }
+
   replacePresentationSlides(preachingId, slides = []) {
     const deleteStmt = this.db.prepare('DELETE FROM preaching_slides WHERE preaching_id = ?');
     const insertStmt = this.db.prepare(`
       INSERT INTO preaching_slides (
-        preaching_id, slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
+        preaching_id, slide_index, source_slide_index, slide_image_path, base_image_path, slide_title, slide_text, notes, overlays_json
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const tx = this.db.transaction(() => {
@@ -228,6 +290,7 @@ class PreachingRepository {
         const basePath = slide.baseImagePath || slide.base_image_path || imgPath;
         insertStmt.run(
           preachingId,
+          index,
           index,
           imgPath,
           basePath,
