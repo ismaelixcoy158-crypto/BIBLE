@@ -53,13 +53,63 @@
   animation: imaTextSlideRightOut var(--ima-trans-ms, 400ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* 3. Zoom Cinematográfico (Escala sutil sin distorsionar letras) */
-.slide-enter-zoom {
-  animation: imaSlideZoomIn var(--ima-trans-ms, 400ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+/* 3. Zoom Suave Cinematográfico (Profundidad óptica sedosa bidireccional y cross-zoom continuo en diapositivas) */
+.slide-enter-zoom,
+.slide-enter-zoom-solo {
+  transform-origin: center center;
+  animation: imaSlideZoomSoloIn calc(var(--ima-trans-zoom-ms, 800ms) * 0.88) linear both;
 }
 
-.slide-exit-zoom {
-  animation: imaSlideZoomOut var(--ima-trans-ms, 400ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+.slide-enter-zoom-forward {
+  transform-origin: center center;
+  animation: imaSlideZoomForwardIn var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.slide-exit-zoom,
+.slide-exit-zoom-forward {
+  transform-origin: center center;
+  animation: imaSlideZoomForwardOut var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.slide-enter-zoom-backward {
+  transform-origin: center center;
+  animation: imaSlideZoomBackwardIn var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.slide-exit-zoom-backward {
+  transform-origin: center center;
+  animation: imaSlideZoomBackwardOut var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+/* Diapositivas a pantalla completa: cross-zoom sin encoger por debajo de 1.0 para evitar márgenes negros */
+.projection-slide-img.slide-enter-zoom-forward,
+.preview-slide-img.slide-enter-zoom-forward {
+  transform-origin: center center;
+  animation: imaSlideImgZoomForwardIn var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.projection-slide-img.slide-exit-zoom-forward,
+.preview-slide-img.slide-exit-zoom-forward {
+  transform-origin: center center;
+  animation: imaSlideImgZoomForwardOut var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.projection-slide-img.slide-enter-zoom-backward,
+.preview-slide-img.slide-enter-zoom-backward {
+  transform-origin: center center;
+  animation: imaSlideImgZoomBackwardIn var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.projection-slide-img.slide-exit-zoom-backward,
+.preview-slide-img.slide-exit-zoom-backward {
+  transform-origin: center center;
+  animation: imaSlideImgZoomBackwardOut var(--ima-trans-zoom-ms, 800ms) linear both;
+}
+
+.projection-slide-img.slide-enter-zoom-solo,
+.preview-slide-img.slide-enter-zoom-solo {
+  transform-origin: center center;
+  animation: imaSlideImgZoomSoloIn calc(var(--ima-trans-zoom-ms, 800ms) * 0.88) linear both;
 }
 
 /* 4. Subir Suave (Elevación vertical serena para versículos, coros y puntos) */
@@ -304,14 +354,72 @@
   to { opacity: 0; transform: translate3d(4%, 0, 0); }
 }
 
-@keyframes imaSlideZoomIn {
-  from { opacity: 0; transform: scale(0.965); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes imaSlideZoomSoloIn {
+  0% { opacity: 0; transform: scale(0.86) translateZ(0); }
+  36% { opacity: 0.72; transform: scale(0.945) translateZ(0); }
+  70% { opacity: 0.96; transform: scale(0.986) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
 }
 
-@keyframes imaSlideZoomOut {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(1.03); }
+@keyframes imaSlideZoomForwardIn {
+  0%, 24% { opacity: 0; transform: scale(0.85) translateZ(0); }
+  48% { opacity: 0.68; transform: scale(0.935) translateZ(0); }
+  74% { opacity: 0.94; transform: scale(0.982) translateZ(0); }
+  90% { opacity: 0.99; transform: scale(0.996) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes imaSlideZoomForwardOut {
+  0% { opacity: 1; transform: scale(1) translateZ(0); }
+  22% { opacity: 0.64; transform: scale(1.062) translateZ(0); }
+  42%, 100% { opacity: 0; transform: scale(1.135) translateZ(0); }
+}
+
+@keyframes imaSlideZoomBackwardIn {
+  0%, 24% { opacity: 0; transform: scale(1.14) translateZ(0); }
+  48% { opacity: 0.68; transform: scale(1.058) translateZ(0); }
+  74% { opacity: 0.94; transform: scale(1.016) translateZ(0); }
+  90% { opacity: 0.99; transform: scale(1.004) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes imaSlideZoomBackwardOut {
+  0% { opacity: 1; transform: scale(1) translateZ(0); }
+  22% { opacity: 0.64; transform: scale(0.942) translateZ(0); }
+  42%, 100% { opacity: 0; transform: scale(0.87) translateZ(0); }
+}
+
+@keyframes imaSlideImgZoomSoloIn {
+  0% { opacity: 0; transform: scale(1.10) translateZ(0); }
+  40% { opacity: 0.78; transform: scale(1.045) translateZ(0); }
+  74% { opacity: 0.97; transform: scale(1.012) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes imaSlideImgZoomForwardIn {
+  0%, 14% { opacity: 0; transform: scale(1.115) translateZ(0); }
+  46% { opacity: 0.74; transform: scale(1.055) translateZ(0); }
+  76% { opacity: 0.96; transform: scale(1.014) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes imaSlideImgZoomForwardOut {
+  0% { opacity: 1; transform: scale(1) translateZ(0); }
+  40% { opacity: 1; transform: scale(1.046) translateZ(0); }
+  84%, 100% { opacity: 0; transform: scale(1.095) translateZ(0); }
+}
+
+@keyframes imaSlideImgZoomBackwardIn {
+  0%, 14% { opacity: 0; transform: scale(1.085) translateZ(0); }
+  46% { opacity: 0.74; transform: scale(1.040) translateZ(0); }
+  76% { opacity: 0.96; transform: scale(1.010) translateZ(0); }
+  100% { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes imaSlideImgZoomBackwardOut {
+  0% { opacity: 1; transform: scale(1) translateZ(0); }
+  40% { opacity: 1; transform: scale(1.028) translateZ(0); }
+  84%, 100% { opacity: 0; transform: scale(1.06) translateZ(0); }
 }
 
 @keyframes imaSlideUpIn {

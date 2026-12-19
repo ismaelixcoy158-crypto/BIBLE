@@ -437,5 +437,43 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     engine.cancelTextTimers();
     assert.equal(stageClasses.has('stage-wipe-backward'), false);
   });
+
+  await t.test('Zoom Suave cinematográfico escala duración, dirección bidireccional y cross-zoom sin bordes en diapositivas', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const root = path.join(__dirname, '../..');
+
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const preachingCss = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/css/preaching.css'), 'utf8');
+    const engineMod = await import(pathToFileURL(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js')).href);
+
+    assert.match(transCss, /\.slide-enter-zoom-forward[\s\S]*var\(--ima-trans-zoom-ms/);
+    assert.match(transCss, /\.slide-exit-zoom-forward[\s\S]*imaSlideZoomForwardOut/);
+    assert.match(transCss, /\.slide-enter-zoom-backward[\s\S]*imaSlideZoomBackwardIn/);
+    assert.match(transCss, /\.slide-exit-zoom-backward[\s\S]*imaSlideZoomBackwardOut/);
+    assert.match(transCss, /\.slide-enter-zoom-solo[\s\S]*imaSlideZoomSoloIn/);
+    assert.match(transCss, /\.projection-slide-img\.slide-enter-zoom-forward[\s\S]*imaSlideImgZoomForwardIn/);
+    assert.match(transCss, /\.projection-slide-img\.slide-exit-zoom-backward[\s\S]*imaSlideImgZoomBackwardOut/);
+    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-zoom[\s\S]*720ms/);
+    assert.match(preachingCss, /@keyframes\s+prePreviewZoom[\s\S]*scale\(0\.84\)/);
+
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP.zoom.forward.enter, 'slide-enter-zoom-forward');
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP.zoom.forward.enterSolo, 'slide-enter-zoom-solo');
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP.zoom.backward.exit, 'slide-exit-zoom-backward');
+
+    const engine = new engineMod.SlideTransitionEngine({ syncRootTiming: false });
+    const vars = {};
+    const mockEl = {
+      style: { setProperty: (k, v) => { vars[k] = v; } },
+      getBoundingClientRect: () => ({ width: 1280, height: 720 })
+    };
+
+    assert.equal(engine.applyTimingForModule('choruses', 'zoom', [mockEl], 1280), 720);
+    assert.equal(engine.applyTimingForModule('bible', 'zoom', [mockEl], 1280), 800);
+    const durPreach = engine.applyTimingForModule('preaching', 'zoom', [mockEl], 1280);
+    assert.equal(durPreach, 920);
+    assert.equal(vars['--ima-trans-zoom-ms'], '920ms');
+  });
 });
 
