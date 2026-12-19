@@ -96,20 +96,38 @@
   animation: imaSlideFadeOut var(--ima-trans-ms, 400ms) cubic-bezier(0.37, 0, 0.63, 1) both;
 }
 
-/* 6. Difuminado Óptico Cinematográfico (Desenfoque suave + enfoque progresivo proporcional a pantalla) */
+/* 6. Difuminado Óptico Cinematográfico (Salida en niebla luminosa -> Entrada con enfoque de lente progresivo) */
 .slide-enter-blur {
   transform-origin: center center;
-  animation: imaSlideBlurIn var(--ima-trans-blur-ms, 760ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: imaSlideBlurIn var(--ima-trans-blur-ms, 1020ms) linear both;
 }
 
 .slide-enter-blur-solo {
   transform-origin: center center;
-  animation: imaSlideBlurSoloIn calc(var(--ima-trans-blur-ms, 760ms) * 0.85) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: imaSlideBlurSoloIn calc(var(--ima-trans-blur-ms, 1020ms) * 0.88) linear both;
 }
 
 .slide-exit-blur {
   transform-origin: center center;
-  animation: imaSlideBlurOut var(--ima-trans-blur-ms, 760ms) cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: imaSlideBlurOut var(--ima-trans-blur-ms, 1020ms) linear both;
+}
+
+.projection-slide-img.slide-enter-blur,
+.preview-slide-img.slide-enter-blur {
+  transform-origin: center center;
+  animation: imaSlideImgBlurIn var(--ima-trans-blur-ms, 1020ms) linear both;
+}
+
+.projection-slide-img.slide-enter-blur-solo,
+.preview-slide-img.slide-enter-blur-solo {
+  transform-origin: center center;
+  animation: imaSlideImgBlurSoloIn calc(var(--ima-trans-blur-ms, 1020ms) * 0.88) linear both;
+}
+
+.projection-slide-img.slide-exit-blur,
+.preview-slide-img.slide-exit-blur {
+  transform-origin: center center;
+  animation: imaSlideImgBlurOut var(--ima-trans-blur-ms, 1020ms) linear both;
 }
 
 /* 7. Giro 3D Profesional Fluido 60 FPS (Transform + Opacity puros en GPU, sin parpadeos) */
@@ -252,24 +270,29 @@
 }
 
 @keyframes imaSlideBlurIn {
-  0% {
+  0%, 26% {
     opacity: 0;
-    filter: blur(var(--ima-stage-blur-px, 18px));
-    transform: scale(0.968) translateZ(0);
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 1.35)) brightness(1.26);
+    transform: scale(0.90) translateZ(0);
   }
-  38% {
-    opacity: 0.48;
-    filter: blur(calc(var(--ima-stage-blur-px, 18px) * 0.72));
-    transform: scale(0.985) translateZ(0);
+  48% {
+    opacity: 0.72;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.72)) brightness(1.15);
+    transform: scale(0.95) translateZ(0);
   }
-  78% {
-    opacity: 0.96;
-    filter: blur(calc(var(--ima-stage-blur-px, 18px) * 0.14));
-    transform: scale(0.998) translateZ(0);
+  70% {
+    opacity: 0.94;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.28)) brightness(1.06);
+    transform: scale(0.984) translateZ(0);
+  }
+  88% {
+    opacity: 0.99;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.08)) brightness(1.015);
+    transform: scale(0.997) translateZ(0);
   }
   100% {
     opacity: 1;
-    filter: blur(0px);
+    filter: blur(0px) brightness(1);
     transform: scale(1) translateZ(0);
   }
 }
@@ -277,17 +300,22 @@
 @keyframes imaSlideBlurSoloIn {
   0% {
     opacity: 0;
-    filter: blur(var(--ima-stage-blur-px, 18px));
-    transform: scale(0.975) translateZ(0);
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 1.35)) brightness(1.24);
+    transform: scale(0.90) translateZ(0);
   }
-  70% {
-    opacity: 0.94;
-    filter: blur(calc(var(--ima-stage-blur-px, 18px) * 0.18));
-    transform: scale(0.998) translateZ(0);
+  38% {
+    opacity: 0.68;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.68)) brightness(1.12);
+    transform: scale(0.958) translateZ(0);
+  }
+  72% {
+    opacity: 0.95;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.22)) brightness(1.04);
+    transform: scale(0.988) translateZ(0);
   }
   100% {
     opacity: 1;
-    filter: blur(0px);
+    filter: blur(0px) brightness(1);
     transform: scale(1) translateZ(0);
   }
 }
@@ -295,18 +323,92 @@
 @keyframes imaSlideBlurOut {
   0% {
     opacity: 1;
-    filter: blur(0px);
+    filter: blur(0px) brightness(1);
     transform: scale(1) translateZ(0);
   }
-  55% {
-    opacity: 0.42;
-    filter: blur(calc(var(--ima-stage-blur-px, 18px) * 0.85));
-    transform: scale(1.022) translateZ(0);
+  18% {
+    opacity: 0.88;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.68)) brightness(1.16);
+    transform: scale(1.032) translateZ(0);
+  }
+  36% {
+    opacity: 0.45;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 1.15)) brightness(1.24);
+    transform: scale(1.068) translateZ(0);
+  }
+  52%, 100% {
+    opacity: 0;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 1.40)) brightness(1.28);
+    transform: scale(1.092) translateZ(0);
+  }
+}
+
+@keyframes imaSlideImgBlurIn {
+  0%, 20% {
+    opacity: 0;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.60)) brightness(1.15);
+    transform: scale(1.112) translateZ(0);
+  }
+  48% {
+    opacity: 0.78;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.42)) brightness(1.08);
+    transform: scale(1.082) translateZ(0);
+  }
+  76% {
+    opacity: 0.96;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.16)) brightness(1.03);
+    transform: scale(1.032) translateZ(0);
   }
   100% {
+    opacity: 1;
+    filter: blur(0px) brightness(1);
+    transform: scale(1) translateZ(0);
+  }
+}
+
+@keyframes imaSlideImgBlurSoloIn {
+  0% {
     opacity: 0;
-    filter: blur(var(--ima-stage-blur-px, 18px));
-    transform: scale(1.035) translateZ(0);
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.58)) brightness(1.14);
+    transform: scale(1.108) translateZ(0);
+  }
+  44% {
+    opacity: 0.78;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.34)) brightness(1.06);
+    transform: scale(1.068) translateZ(0);
+  }
+  76% {
+    opacity: 0.96;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.12)) brightness(1.02);
+    transform: scale(1.024) translateZ(0);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px) brightness(1);
+    transform: scale(1) translateZ(0);
+  }
+}
+
+@keyframes imaSlideImgBlurOut {
+  0% {
+    opacity: 1;
+    filter: blur(0px) brightness(1);
+    transform: scale(1) translateZ(0);
+  }
+  24% {
+    opacity: 1;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.44)) brightness(1.10);
+    transform: scale(1.085) translateZ(0);
+  }
+  48% {
+    opacity: 0.48;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.58)) brightness(1.15);
+    transform: scale(1.105) translateZ(0);
+  }
+  68%, 100% {
+    opacity: 0;
+    filter: blur(calc(var(--ima-stage-blur-px, 32px) * 0.65)) brightness(1.18);
+    transform: scale(1.115) translateZ(0);
   }
 }
 

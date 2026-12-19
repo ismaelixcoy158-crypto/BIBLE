@@ -355,8 +355,8 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.match(transCss, /@keyframes\s+imaSlideBlurOut[\s\S]*var\(--ima-stage-blur-px/);
     assert.match(shellCss, /\.preview-content[\s\S]*will-change:\s*transform,\s*opacity,\s*filter/);
     assert.match(shellCss, /\.preview-slide-img[\s\S]*will-change:\s*transform,\s*opacity,\s*filter/);
-    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-blur[\s\S]*640ms/);
-    assert.match(preachingCss, /@keyframes\s+prePreviewBlur[\s\S]*blur\(8px\)/);
+    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-blur[\s\S]*880ms/);
+    assert.match(preachingCss, /@keyframes\s+prePreviewBlur[\s\S]*blur\(14px\)/);
 
     const engine = new engineMod.SlideTransitionEngine({ syncRootTiming: false });
     const vars = {};
@@ -368,16 +368,16 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     };
 
     const durPreach = engine.applyTimingForModule('preaching', 'blur', [mockEl], 1920);
-    assert.ok(durPreach >= 620 && durPreach <= 820, `Duración de difuminado debe estar entre 620-820ms, fue ${durPreach}`);
+    assert.ok(durPreach >= 920 && durPreach <= 1120, `Duración de difuminado debe estar entre 920-1120ms, fue ${durPreach}`);
     assert.equal(vars['--ima-trans-blur-ms'], `${durPreach}ms`);
-    assert.equal(vars['--ima-stage-blur-px'], '28px');
+    assert.equal(vars['--ima-stage-blur-px'], '40px');
 
     const durChorus = engine.applyTimingForModule('choruses', 'blur', [{
       style: { setProperty: (k, v) => { vars[k] = v; } },
       getBoundingClientRect: () => ({ width: 320, height: 180 })
     }], 320);
-    assert.equal(durChorus, 620);
-    assert.equal(vars['--ima-stage-blur-px'], '6px');
+    assert.equal(durChorus, 920);
+    assert.equal(vars['--ima-stage-blur-px'], '10px');
   });
 });
 
