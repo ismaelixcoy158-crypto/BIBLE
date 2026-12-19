@@ -12,7 +12,7 @@ export const SLIDE_ANIMATION_CLASSES = [
   'slide-enter-push-up-backward', 'slide-exit-push-up-backward',
   'slide-enter-wipe-forward', 'slide-exit-wipe-forward',
   'slide-enter-wipe-backward', 'slide-exit-wipe-backward',
-  'slide-enter-blur', 'slide-exit-blur',
+  'slide-enter-blur', 'slide-enter-blur-solo', 'slide-exit-blur',
   'slide-enter-flip-forward', 'slide-exit-flip-forward',
   'slide-enter-flip-backward', 'slide-exit-flip-backward',
   'slide-enter-flip-solo-forward', 'slide-enter-flip-solo-backward'
@@ -40,8 +40,16 @@ export const SLIDE_TRANSITION_MAP = {
     backward: { enter: 'slide-enter-wipe-backward', exit: 'slide-exit-wipe-backward' }
   },
   blur: {
-    forward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' },
-    backward: { enter: 'slide-enter-blur', exit: 'slide-exit-blur' }
+    forward: {
+      enter: 'slide-enter-blur',
+      enterSolo: 'slide-enter-blur-solo',
+      exit: 'slide-exit-blur'
+    },
+    backward: {
+      enter: 'slide-enter-blur',
+      enterSolo: 'slide-enter-blur-solo',
+      exit: 'slide-exit-blur'
+    }
   },
   flip: {
     forward: {
@@ -80,6 +88,8 @@ export function syncStagePerspectiveVars(stageEl, fallbackWidth = 1280) {
   stageEl.style.setProperty('--ima-stage-persp-slide', `${Math.round(width * 1.45)}px`);
   stageEl.style.setProperty('--ima-stage-flip-z', `-${Math.round(width * 0.34)}px`);
   stageEl.style.setProperty('--ima-stage-flip-solo-z', `-${Math.round(width * 0.24)}px`);
+  const blurPx = Math.max(6, Math.min(28, Math.round(width * 0.015)));
+  stageEl.style.setProperty('--ima-stage-blur-px', `${blurPx}px`);
 }
 
 export function waitForImageReady(img, maxWaitMs = 180) {
@@ -115,10 +125,12 @@ export class SlideTransitionEngine {
 
   applyTimingForModule(moduleName, transitionName, stageTargets = [], fallbackWidth = 1280) {
     const baseMs = getModuleTransitionDurationMs(moduleName);
+    const blurMs = Math.min(820, Math.max(620, Math.round(baseMs * 1.75)));
     const flipMs = Math.min(1160, Math.max(960, Math.round(baseMs * 2.65)));
 
     if (this.syncRootTiming && document.documentElement?.style) {
       document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
+      document.documentElement.style.setProperty('--ima-trans-blur-ms', `${blurMs}ms`);
       document.documentElement.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
       syncStagePerspectiveVars(document.documentElement, window.innerWidth || fallbackWidth);
     }
@@ -126,11 +138,14 @@ export class SlideTransitionEngine {
     for (const el of stageTargets) {
       if (!el || !el.style) continue;
       el.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
+      el.style.setProperty('--ima-trans-blur-ms', `${blurMs}ms`);
       el.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
       syncStagePerspectiveVars(el, fallbackWidth);
     }
 
-    return transitionName === 'flip' ? flipMs : baseMs;
+    if (transitionName === 'flip') return flipMs;
+    if (transitionName === 'blur') return blurMs;
+    return baseMs;
   }
 
   cancelSlideTimers() {

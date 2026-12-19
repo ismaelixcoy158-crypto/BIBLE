@@ -313,7 +313,7 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     }
   });
 
-  test('Giro 3D compartido en Ventana Pública y Monitor En Vivo usa GPU puro (>=960ms) sin filter ni doble emisión por clic', () => {
+  await t.test('Giro 3D compartido en Ventana Pública y Monitor En Vivo usa GPU puro (>=960ms) sin filter ni doble emisión por clic', () => {
     const fs = require('fs');
     const path = require('path');
     const root = path.join(__dirname, '../..');
@@ -336,6 +336,48 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.match(preachingJs, /if\s*\(!wasProjecting\)/);
     assert.match(chorusesJs, /if\s*\(!wasProjecting\)/);
     assert.match(bibleJs, /if\s*\(!wasProjecting\)/);
+  });
+
+  await t.test('Difuminado óptico compartido escala desenfoque y duración proporcional entre preview y TV', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const root = path.join(__dirname, '../..');
+
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const shellCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/shell.css'), 'utf8');
+    const preachingCss = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/css/preaching.css'), 'utf8');
+    const engineMod = await import(pathToFileURL(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js')).href);
+
+    assert.match(transCss, /\.slide-enter-blur-solo/);
+    assert.match(transCss, /@keyframes\s+imaSlideBlurIn[\s\S]*var\(--ima-stage-blur-px/);
+    assert.match(transCss, /@keyframes\s+imaSlideBlurSoloIn[\s\S]*var\(--ima-stage-blur-px/);
+    assert.match(transCss, /@keyframes\s+imaSlideBlurOut[\s\S]*var\(--ima-stage-blur-px/);
+    assert.match(shellCss, /\.preview-content[\s\S]*will-change:\s*transform,\s*opacity,\s*filter/);
+    assert.match(shellCss, /\.preview-slide-img[\s\S]*will-change:\s*transform,\s*opacity,\s*filter/);
+    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-blur[\s\S]*640ms/);
+    assert.match(preachingCss, /@keyframes\s+prePreviewBlur[\s\S]*blur\(8px\)/);
+
+    const engine = new engineMod.SlideTransitionEngine({ syncRootTiming: false });
+    const vars = {};
+    const mockEl = {
+      style: {
+        setProperty: (k, v) => { vars[k] = v; }
+      },
+      getBoundingClientRect: () => ({ width: 1920, height: 1080 })
+    };
+
+    const durPreach = engine.applyTimingForModule('preaching', 'blur', [mockEl], 1920);
+    assert.ok(durPreach >= 620 && durPreach <= 820, `Duración de difuminado debe estar entre 620-820ms, fue ${durPreach}`);
+    assert.equal(vars['--ima-trans-blur-ms'], `${durPreach}ms`);
+    assert.equal(vars['--ima-stage-blur-px'], '28px');
+
+    const durChorus = engine.applyTimingForModule('choruses', 'blur', [{
+      style: { setProperty: (k, v) => { vars[k] = v; } },
+      getBoundingClientRect: () => ({ width: 320, height: 180 })
+    }], 320);
+    assert.equal(durChorus, 620);
+    assert.equal(vars['--ima-stage-blur-px'], '6px');
   });
 });
 

@@ -415,7 +415,7 @@ body.resizing-columns * {
   color: #FFFFFF;
   transform-origin: center center;
   backface-visibility: hidden;
-  will-change: transform, opacity;
+  will-change: transform, opacity, filter;
 }
 
 .preview-content-back {
@@ -444,7 +444,7 @@ body.resizing-columns * {
   object-fit: contain;
   transform-origin: center center;
   backface-visibility: hidden;
-  will-change: transform, opacity;
+  will-change: transform, opacity, filter;
 }
 
 .preview-slide-layer .slide-buffer-back {
