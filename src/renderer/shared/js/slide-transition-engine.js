@@ -18,6 +18,11 @@ export const SLIDE_ANIMATION_CLASSES = [
   'slide-enter-flip-solo-forward', 'slide-enter-flip-solo-backward'
 ];
 
+export const SLIDE_STAGE_ANIMATION_CLASSES = [
+  'stage-wipe-forward',
+  'stage-wipe-backward'
+];
+
 export const SLIDE_TRANSITION_MAP = {
   fade: {
     forward: { enter: 'slide-enter-fade', exit: 'slide-exit-fade' },
@@ -36,8 +41,16 @@ export const SLIDE_TRANSITION_MAP = {
     backward: { enter: 'slide-enter-push-up-backward', exit: 'slide-exit-push-up-backward' }
   },
   wipe: {
-    forward: { enter: 'slide-enter-wipe-forward', exit: 'slide-exit-wipe-forward' },
-    backward: { enter: 'slide-enter-wipe-backward', exit: 'slide-exit-wipe-backward' }
+    forward: {
+      enter: 'slide-enter-wipe-forward',
+      exit: 'slide-exit-wipe-forward',
+      stage: 'stage-wipe-forward'
+    },
+    backward: {
+      enter: 'slide-enter-wipe-backward',
+      exit: 'slide-exit-wipe-backward',
+      stage: 'stage-wipe-backward'
+    }
   },
   blur: {
     forward: {
@@ -75,6 +88,11 @@ export function getModuleTransitionDurationMs(moduleName) {
 export function clearSlideAnimClasses(el) {
   if (!el || !el.classList) return;
   el.classList.remove(...SLIDE_ANIMATION_CLASSES);
+}
+
+export function clearStageAnimClasses(stageEl) {
+  if (!stageEl || !stageEl.classList) return;
+  stageEl.classList.remove(...SLIDE_STAGE_ANIMATION_CLASSES);
 }
 
 /**
@@ -121,15 +139,19 @@ export class SlideTransitionEngine {
     this.textAnimToken = 0;
     this.slideCleanupTimer = null;
     this.contentSlideCleanupTimer = null;
+    this.activeSlideStage = null;
+    this.activeTextStage = null;
   }
 
   applyTimingForModule(moduleName, transitionName, stageTargets = [], fallbackWidth = 1280) {
     const baseMs = getModuleTransitionDurationMs(moduleName);
+    const wipeMs = Math.min(860, Math.max(660, Math.round(baseMs * 1.85)));
     const blurMs = Math.min(1120, Math.max(920, Math.round(baseMs * 2.4)));
     const flipMs = Math.min(1160, Math.max(960, Math.round(baseMs * 2.65)));
 
     if (this.syncRootTiming && document.documentElement?.style) {
       document.documentElement.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
+      document.documentElement.style.setProperty('--ima-trans-wipe-ms', `${wipeMs}ms`);
       document.documentElement.style.setProperty('--ima-trans-blur-ms', `${blurMs}ms`);
       document.documentElement.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
       syncStagePerspectiveVars(document.documentElement, window.innerWidth || fallbackWidth);
@@ -138,6 +160,7 @@ export class SlideTransitionEngine {
     for (const el of stageTargets) {
       if (!el || !el.style) continue;
       el.style.setProperty('--ima-trans-ms', `${baseMs}ms`);
+      el.style.setProperty('--ima-trans-wipe-ms', `${wipeMs}ms`);
       el.style.setProperty('--ima-trans-blur-ms', `${blurMs}ms`);
       el.style.setProperty('--ima-trans-flip-ms', `${flipMs}ms`);
       syncStagePerspectiveVars(el, fallbackWidth);
@@ -145,6 +168,7 @@ export class SlideTransitionEngine {
 
     if (transitionName === 'flip') return flipMs;
     if (transitionName === 'blur') return blurMs;
+    if (transitionName === 'wipe') return wipeMs;
     return baseMs;
   }
 
@@ -154,6 +178,8 @@ export class SlideTransitionEngine {
       clearTimeout(this.slideCleanupTimer);
       this.slideCleanupTimer = null;
     }
+    clearStageAnimClasses(this.activeSlideStage);
+    this.activeSlideStage = null;
   }
 
   cancelTextTimers() {
@@ -162,6 +188,8 @@ export class SlideTransitionEngine {
       clearTimeout(this.contentSlideCleanupTimer);
       this.contentSlideCleanupTimer = null;
     }
+    clearStageAnimClasses(this.activeTextStage);
+    this.activeTextStage = null;
   }
 
   async runImageSlideTransition({
@@ -206,6 +234,8 @@ export class SlideTransitionEngine {
     }
     clearSlideAnimClasses(slideImg);
     clearSlideAnimClasses(slideImgBack);
+    clearStageAnimClasses(slideLayer);
+    this.activeSlideStage = slideLayer;
 
     const hasOutgoingSlide = Boolean(
       wasVisible &&
@@ -233,6 +263,9 @@ export class SlideTransitionEngine {
 
     const enterClass = hasOutgoingSlide ? spec.enter : (spec.enterSolo || spec.enter);
     void slideLayer.offsetWidth;
+    if (spec.stage) {
+      slideLayer.classList.add(spec.stage);
+    }
     slideImg.classList.add(enterClass);
     if (hasOutgoingSlide && slideImgBack) {
       slideImgBack.classList.add(spec.exit);
@@ -245,6 +278,8 @@ export class SlideTransitionEngine {
       if (token !== this.slideAnimToken) return;
       clearSlideAnimClasses(slideImg);
       clearSlideAnimClasses(slideImgBack);
+      clearStageAnimClasses(slideLayer);
+      if (this.activeSlideStage === slideLayer) this.activeSlideStage = null;
       if (slideImgBack) {
         slideImgBack.style.display = 'none';
         slideImgBack.removeAttribute('src');
@@ -272,6 +307,8 @@ export class SlideTransitionEngine {
     }
     clearSlideAnimClasses(frontLayer);
     clearSlideAnimClasses(backLayer);
+    clearStageAnimClasses(textStage);
+    this.activeTextStage = textStage || null;
 
     if (textStage) {
       syncStagePerspectiveVars(textStage, textStage.clientWidth || 1280);
@@ -289,6 +326,9 @@ export class SlideTransitionEngine {
 
     const enterClass = hasOutgoing ? spec.enter : (spec.enterSolo || spec.enter);
     void (textStage || frontLayer).offsetWidth;
+    if (spec.stage && textStage) {
+      textStage.classList.add(spec.stage);
+    }
     frontLayer.classList.add(enterClass);
     if (hasOutgoing && backLayer) {
       backLayer.classList.add(spec.exit);
@@ -298,6 +338,8 @@ export class SlideTransitionEngine {
       if (token !== this.textAnimToken) return;
       clearSlideAnimClasses(frontLayer);
       clearSlideAnimClasses(backLayer);
+      clearStageAnimClasses(textStage);
+      if (this.activeTextStage === textStage) this.activeTextStage = null;
       if (typeof onCleanupBack === 'function') onCleanupBack();
       this.contentSlideCleanupTimer = null;
     }, durationMs + 70);

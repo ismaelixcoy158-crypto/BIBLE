@@ -104,8 +104,8 @@ body {
   grid-area: 1 / 1;
   position: relative;
   z-index: 3;
-  width: 96%;
-  max-width: 98vw;
+  width: 100%;
+  max-width: 100vw;
   max-height: 96vh;
   box-sizing: border-box;
   display: flex;
@@ -113,7 +113,7 @@ body {
   justify-content: center;
   align-items: center;
   text-align: center;
-  padding: 1vh 2vw;
+  padding: 1vh 4vw;
   will-change: transform, opacity, filter, clip-path;
   backface-visibility: hidden;
 }
@@ -197,7 +197,7 @@ body {
   image-rendering: high-quality;
   transform-origin: center center;
   backface-visibility: hidden;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity, filter, clip-path;
 }
 
 .slide-buffer-back {

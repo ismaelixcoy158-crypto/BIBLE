@@ -379,5 +379,63 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.equal(durChorus, 920);
     assert.equal(vars['--ima-stage-blur-px'], '10px');
   });
+
+  await t.test('Cortina de Luz (wipe) sincroniza máscara suave, haz luminoso y limpieza de escenario entre preview y TV', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const root = path.join(__dirname, '../..');
+
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const projCss = fs.readFileSync(path.join(root, 'src/renderer/projection/css/projection.css'), 'utf8');
+    const shellCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/shell.css'), 'utf8');
+    const preachingCss = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/css/preaching.css'), 'utf8');
+    const engineMod = await import(pathToFileURL(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js')).href);
+
+    assert.match(transCss, /\.slide-enter-wipe-forward[\s\S]*mask-size:\s*208%\s*100%/);
+    assert.match(transCss, /\.slide-exit-wipe-forward[\s\S]*mask-size:\s*208%\s*100%/);
+    assert.match(transCss, /\.slide-enter-wipe-backward[\s\S]*mask-size:\s*208%\s*100%/);
+    assert.match(transCss, /\.slide-exit-wipe-backward[\s\S]*mask-size:\s*208%\s*100%/);
+    assert.match(transCss, /\.projection-slide-img\.slide-exit-wipe-forward[\s\S]*imaWipeImgBackHold/);
+    assert.match(transCss, /\.projection-text-stage\.stage-wipe-forward::after[\s\S]*imaWipeBeamForward/);
+    assert.match(transCss, /\.projection-slide-layer\.stage-wipe-backward::after[\s\S]*imaWipeBeamBackward/);
+    assert.match(transCss, /@keyframes\s+imaWipeImgBackHold[\s\S]*translate3d\(0,\s*0,\s*0\)/);
+    assert.match(projCss, /\.projection-content[\s\S]*width:\s*100%[\s\S]*clip-path/);
+    assert.match(shellCss, /\.preview-content[\s\S]*width:\s*100%[\s\S]*clip-path/);
+    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-wipe[\s\S]*680ms/);
+    assert.match(preachingCss, /@keyframes\s+prePreviewWipeBeam/);
+
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP.wipe.forward.stage, 'stage-wipe-forward');
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP.wipe.backward.stage, 'stage-wipe-backward');
+
+    const engine = new engineMod.SlideTransitionEngine({ syncRootTiming: false });
+    const vars = {};
+    const stageClasses = new Set(['stage-wipe-forward']);
+    const mockStage = {
+      style: { setProperty: (k, v) => { vars[k] = v; } },
+      getBoundingClientRect: () => ({ width: 1280, height: 720 }),
+      classList: {
+        add: (...cls) => cls.forEach(c => stageClasses.add(c)),
+        remove: (...cls) => cls.forEach(c => stageClasses.delete(c))
+      }
+    };
+
+    const durChorus = engine.applyTimingForModule('choruses', 'wipe', [mockStage], 1280);
+    const durBible = engine.applyTimingForModule('bible', 'wipe', [mockStage], 1280);
+    const durPreach = engine.applyTimingForModule('preaching', 'wipe', [mockStage], 1280);
+
+    assert.equal(durChorus, 660);
+    assert.equal(durBible, 740);
+    assert.equal(durPreach, 851);
+    assert.equal(vars['--ima-trans-wipe-ms'], '851ms');
+
+    engine.activeSlideStage = mockStage;
+    engine.activeTextStage = mockStage;
+    engine.cancelSlideTimers();
+    assert.equal(stageClasses.has('stage-wipe-forward'), false);
+    stageClasses.add('stage-wipe-backward');
+    engine.cancelTextTimers();
+    assert.equal(stageClasses.has('stage-wipe-backward'), false);
+  });
 });
 
