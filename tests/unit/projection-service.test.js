@@ -475,5 +475,43 @@ test('ProjectionService - Máquina de Estados de Emisión', async (t) => {
     assert.equal(durPreach, 920);
     assert.equal(vars['--ima-trans-zoom-ms'], '920ms');
   });
+
+  await t.test('Subir Suave (push-up) usa elevación secuencial, parallax continuo en diapositivas y tiempos proporcionales', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const root = path.join(__dirname, '../..');
+
+    const transCss = fs.readFileSync(path.join(root, 'src/renderer/shared/css/slide-transitions.css'), 'utf8');
+    const preachingCss = fs.readFileSync(path.join(root, 'src/renderer/modules/preaching/css/preaching.css'), 'utf8');
+    const engineMod = await import(pathToFileURL(path.join(root, 'src/renderer/shared/js/slide-transition-engine.js')).href);
+
+    assert.match(transCss, /\.slide-enter-push-up-solo[\s\S]*imaSlideUpSoloIn/);
+    assert.match(transCss, /\.slide-enter-push-up-forward[\s\S]*var\(--ima-trans-push-ms/);
+    assert.match(transCss, /\.slide-exit-push-up-forward[\s\S]*imaSlideUpOut/);
+    assert.match(transCss, /\.slide-enter-push-up-backward[\s\S]*imaSlideDownIn/);
+    assert.match(transCss, /\.slide-exit-push-up-backward[\s\S]*imaSlideDownOut/);
+    assert.match(transCss, /\.projection-slide-img\.slide-enter-push-up-forward[\s\S]*imaSlideImgPushUpIn/);
+    assert.match(transCss, /\.projection-slide-img\.slide-exit-push-up-backward[\s\S]*imaSlideImgPushDownOut/);
+    assert.match(preachingCss, /\.deck-slide-card\.preview-anim-push-up[\s\S]*680ms/);
+    assert.match(preachingCss, /@keyframes\s+prePreviewUp[\s\S]*22px/);
+
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP['push-up'].forward.enter, 'slide-enter-push-up-forward');
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP['push-up'].forward.enterSolo, 'slide-enter-push-up-solo');
+    assert.equal(engineMod.SLIDE_TRANSITION_MAP['push-up'].backward.exit, 'slide-exit-push-up-backward');
+
+    const engine = new engineMod.SlideTransitionEngine({ syncRootTiming: false });
+    const vars = {};
+    const mockEl = {
+      style: { setProperty: (k, v) => { vars[k] = v; } },
+      getBoundingClientRect: () => ({ width: 1280, height: 720 })
+    };
+
+    assert.equal(engine.applyTimingForModule('choruses', 'push-up', [mockEl], 1280), 680);
+    assert.equal(engine.applyTimingForModule('bible', 'push-up', [mockEl], 1280), 740);
+    const durPreach = engine.applyTimingForModule('preaching', 'push-up', [mockEl], 1280);
+    assert.equal(durPreach, 851);
+    assert.equal(vars['--ima-trans-push-ms'], '851ms');
+  });
 });
 
